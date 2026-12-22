@@ -61,6 +61,8 @@ from agent_terminal import Terminal
 answer = Terminal().price("TSLA")
 ```
 
+While `agent-terminal serve` is running, other programs on your computer can ask it too, at `http://127.0.0.1:8125/v1/price?target=TSLA`.
+
 ### Real share prices
 
 Prices for the actual US shares come from [Alpaca](https://alpaca.markets), which needs a free key. You can open a paper trading account there with only an email address, and it can't touch real money. Your agent can tell you where to put the key. Please don't paste it into a chat.
