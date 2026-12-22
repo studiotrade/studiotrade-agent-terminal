@@ -9,12 +9,15 @@ COMMODITIES = {
 INDICES = {"USA500": "SP500", "SPX": "SP500", "S&P 500": "SP500", "S&P500": "SP500", "NIKKEI": "JP225"}
 CURRENCIES = {"EUR": "EURUSD", "GBP": "GBPUSD", "JPY": "USDJPY", "KRW": "USDKRW", "EURO": "EURUSD",
               "POUND": "GBPUSD", "YEN": "USDJPY"}
+YIELDS = {form.format(years): f"US{years}Y" for years in (1, 2, 3, 5, 7, 10, 20, 30)
+          for form in ("{}Y", "{}-YEAR", "{} YEAR")}
+YIELDS |= {form.format(months): f"US{months}M" for months in (1, 2, 3, 4, 6) for form in ("{}-MONTH", "{} MONTH")}
 MARKET_WORDS = {"BONDS", "COCOA", "COFFEE", "CORN", "COTTON", "DJI", "DOW", "DXY", "MOVE", "NDX", "RUT", "SOYBEANS", "SUGAR",
                 "VIX", "WHEAT"}
 
 
 def asset_name(kind: str, ticker: str) -> str:
-    table = {"commodity": COMMODITIES, "index": INDICES, "fx": CURRENCIES}.get(kind, {})
+    table = {"commodity": COMMODITIES, "index": INDICES, "fx": CURRENCIES, "yield": YIELDS}.get(kind, {})
     return f"{kind}:{table.get(ticker.upper(), ticker.upper())}"
 
 

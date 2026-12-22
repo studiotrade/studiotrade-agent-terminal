@@ -24,8 +24,11 @@ def quote(terminal: "Terminal", market: Market) -> Quote:
 
 
 def candles(terminal: "Terminal", market: Market, interval: str, limit: int) -> list[Candle]:
-    return [Candle(time=raw.time, open=raw.open / market.units, high=raw.high / market.units, low=raw.low / market.units,
-                   close=raw.close / market.units, volume=raw.volume * market.units)
+    def one(price: float | None) -> float | None:
+        return None if price is None else price / market.units
+
+    return [Candle(time=raw.time, open=one(raw.open), high=one(raw.high), low=one(raw.low), close=raw.close / market.units,
+                   volume=None if raw.volume is None else raw.volume * market.units)
             for raw in terminal.sources[market.source].history(market, interval, limit)]
 
 

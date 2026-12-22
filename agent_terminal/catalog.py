@@ -67,7 +67,7 @@ class Catalog:
         by_id = next((name for name in assets if name.upper() == upper), None)
         if by_id:
             return [by_id]
-        names = {asset_name(kind, upper) for kind in ("stock", "crypto", "commodity", "index", "fx", "other")}
+        names = {asset_name(kind, upper) for kind in ("stock", "crypto", "commodity", "index", "fx", "yield", "other")}
         found = [name for name in assets if name in names]
         if not found:
             found = [name for name, markets in assets.items() if any(m.symbol.upper() == upper for m in markets)]

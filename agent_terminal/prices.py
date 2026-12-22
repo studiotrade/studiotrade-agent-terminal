@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from . import events
 from .errors import TerminalError
 from .hours import us_session
-from .model import Kind, Link, Market, Quote, Unit, from_iso, iso, name_of
+from .model import REAL, Kind, Link, Market, Quote, Unit, from_iso, iso, name_of
 from .text import say, span, tidy
 
 if TYPE_CHECKING:
@@ -25,7 +25,7 @@ def price(terminal: "Terminal", target: str, futures: bool = False) -> dict:
         if isinstance(quote, Exception):
             last = terminal.store.load(f"last:{market.id}")
             missing.append({"what": f"price on {market.id}", "why": say(quote), **({"last_seen": last} if last else {})})
-        elif market.kind == Kind.STOCK:
+        elif market.kind in REAL:
             real = _row(terminal, market, quote)
         else:
             rows.append(_row(terminal, market, quote))
@@ -68,16 +68,27 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
             warnings.append(f"{row['market']} is old: " + ("no time given" if age is None else span(age)))
     base, compared = (real["price"], "vs_real_pct") if real else (statistics.median(prices), "vs_median_pct") \
         if len(prices) > 2 else (None, "")
-    if base:
+    official = asset.startswith("yield:")
+    if base and official:
+        for row in rows:
+            row["vs_official_points" if real else "vs_median_points"] = round(row["price"] - base, 4)
+    elif base:
         for row in rows:
             row[compared] = round((row["price"] / base - 1) * 100, 3)
-    warnings += strangers({row["market"]: row["price"] for row in rows}, real["price"] if real else None)
+    if not official:
+        warnings += strangers({row["market"]: row["price"] for row in rows}, real["price"] if real else None)
+    elif rows:
+        warnings.append("These perps are priced as the yield itself, so buying one gains when the yield rises. "
+                        "That's when bonds fall.")
+    if official and real and rows:
+        warnings.append(f"The official yield is {span(real['age_seconds'])} old and only comes out once a business day, "
+                        "so a gap may just be news since then.")
     for row in rows:
         if row["link"] == Link.TICKER_ONLY and len(prices) > 1 and abs(row["price"] / statistics.median(prices) - 1) < 0.02:
             row["link"] = Link.TICKER_AND_PRICE
     if asset.startswith("stock:"):
         warnings += _real_share(terminal, real, missing, region)
-    if real and {row["unit"] for row in rows} & {Unit.USDT, Unit.USDC}:
+    if real and not official and {row["unit"] for row in rows} & {Unit.USDT, Unit.USDC}:
         warnings.append("USDT and USDC are counted as one dollar each.")
     return warnings
 
@@ -114,7 +125,7 @@ def busiest(terminal: "Terminal", asset: str, markets: list[Market]) -> Market:
     match = next((m for m in markets if m.id == saved), None)
     if match:
         return match
-    live = [(m, q) for m, q in terminal.quotes([m for m in markets if m.kind not in (Kind.FUTURE, Kind.STOCK)])
+    live = [(m, q) for m, q in terminal.quotes([m for m in markets if m.kind not in {Kind.FUTURE, *REAL}])
             if isinstance(q, Quote)]
     if not live:
         raise TerminalError("no_price", f"No market for {asset} has a price right now", problems=terminal.problems())

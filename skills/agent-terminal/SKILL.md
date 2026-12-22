@@ -1,6 +1,6 @@
 ---
 name: agent-terminal
-description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options and price alerts for crypto, US stocks and commodities on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca. Use it when someone asks what something trades at, what a trade would cost, how options are priced, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
+description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options and price alerts for crypto, US stocks, commodities and currencies on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca, plus official US Treasury yields. Use it when someone asks what something trades at, what a trade would cost, how options are priced, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
 license: MIT
 ---
 
@@ -15,18 +15,19 @@ agent-terminal status                                   # what's connected, and 
 agent-terminal find tesla
 agent-terminal price TSLA
 agent-terminal price BTC --futures                      # include dated futures
+agent-terminal price US10Y                              # Treasury yields, in percent
 agent-terminal history TSLA --interval 1h --limit 48    # 1m 5m 15m 1h 4h 1d
 agent-terminal history BTC --funding --limit 30
 agent-terminal book TSLA --usd 20000                    # what $20,000 would cost to buy or sell
-agent-terminal book BTC --size 1.5                      # or give the number of units
+agent-terminal book BTC --size 1.5                      # or in units
 agent-terminal options BTC                              # every expiry
 agent-terminal options BTC --expiry 2027-01-29          # the 10 strikes nearest the price
 agent-terminal options BTC --expiry 2027-01-29 --around 60000 --strikes 5
 ```
 
-You can name an asset (`TSLA`, `stock:STX`) or one market (`bybit:TSLAUSDT`). If a name could mean several things, the error lists them. Choose, or ask. Don't guess.
+You can name an asset (`TSLA`, `stock:STX`) or one market (`bybit:TSLAUSDT`). If a name could mean several things, the error lists them. Don't guess.
 
-`history` uses the real share when a source has it, and otherwise the busiest market. Each row's `time` is when it starts, and `complete` is false while it's still filling. `volume` is in shares or coins.
+`history` uses `real` if it can, and otherwise the busiest market. Each row's `time` is when it starts, and `complete` is false while it's still filling. `volume` is in shares or coins.
 
 `book` lists the cheapest place to buy first. Compare `average` between markets. `cost_pct` starts from each market's own middle price, before fees, so don't rank markets by it. A `perp` or `future` is a contract. `spot` and `token` are things you'd hold.
 
@@ -45,8 +46,8 @@ Every answer is JSON. A failed command returns `error` and `message`, and exits 
 - **`warnings`**: what could make the numbers misleading. Pass on any that matter.
 - **`missing`**: what it couldn't find out, and why. Say so instead of filling the gap yourself.
 - **`time` and `age_seconds`**: when the price was true. `time_from` says whether that's the exchange's clock or the last trade.
-- **`real`**: the actual share, from Alpaca or a source someone added. Alpaca needs a free key, and the `AGENTS.md` beside the command explains how. It's old when the US market is closed, so a gap may only be news since then.
-- **`vs_real_pct` or `vs_median_pct`**: how far a market is from the real share, or from the middle of all its markets when there's no real share.
+- **`real`**: the actual share, from Alpaca or an added source, or the official yield. Alpaca needs a free key, and the `AGENTS.md` beside the command explains how. It's old when the US market is closed, so a gap may only be news since then.
+- **`vs_real_pct` or `vs_median_pct`**: how far a market is from `real`, or from the middle of all its markets. `vs_official_points` is for yields.
 - **`price`**: halfway between the best buy and sell orders. For a real share, it's the last trade.
 - **`link`**: how sure we are what a market tracks. `confirmed` is the venue's word, `ticker_and_price` means the name matches and the price is within 2% of the others, and `ticker_only` is the name alone, so be careful.
 - **`unit`**: USDT and USDC count as one dollar each in comparisons.

@@ -20,14 +20,19 @@ class Kind(StrEnum):
     TOKEN = "token"
     STOCK = "stock"
     OPTIONS = "options"
+    OFFICIAL = "official"
+
+
+REAL = {Kind.STOCK, Kind.OFFICIAL}
 
 
 class Unit(StrEnum):
-    """What prices are quoted in. All of these are counted as a dollar."""
+    """What prices are quoted in. The first three are counted as a dollar."""
 
     USD = "USD"
     USDT = "USDT"
     USDC = "USDC"
+    PERCENT = "percent"
 
 
 class Link(StrEnum):
@@ -52,6 +57,7 @@ class Happening(StrEnum):
 class TimeFrom(StrEnum):
     EXCHANGE = "exchange"
     LAST_TRADE = "last_trade"
+    PUBLISHED = "published"
 
 
 @dataclass(kw_only=True)
@@ -107,14 +113,14 @@ class Quote:
 
 @dataclass(kw_only=True)
 class Candle:
-    """Prices and volume over one stretch of time, which starts at `time`."""
+    """Prices and volume over one stretch of time, which starts at `time`. Official figures only have a close."""
 
     time: float
-    open: float
-    high: float
-    low: float
     close: float
-    volume: float
+    open: float | None = None
+    high: float | None = None
+    low: float | None = None
+    volume: float | None = None
 
 
 @dataclass(kw_only=True)
