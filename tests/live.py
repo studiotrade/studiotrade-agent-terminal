@@ -7,6 +7,7 @@ import math
 import statistics
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -16,13 +17,16 @@ from typing import Any
 from agent_terminal import feed
 from agent_terminal.greeks import greeks, price
 from agent_terminal.hours import us_session
-from agent_terminal.model import Chain, Happening, Kind, Market, Option, Unit, from_iso, iso
+from agent_terminal.model import Chain, Happening, Kind, Market, Option, Side, Unit, from_iso, iso
 from agent_terminal.sources import bybit, deribit, hyperliquid, load_sources
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
 
 FRESH_SECONDS = 60
-PRICE_WITHIN_PCT = 0.05
+ROUNDING_PCT = 0.002
+MOVES_BETWEEN_UPDATES_PCT = 0.048
+PUBLISHED_WITHIN_PCT = 0.3
+LOOKS, SECONDS_BETWEEN_LOOKS = 4, 3
 GREEKS_WITHIN = 0.02
 TOO_SMALL_TO_COMPARE = {"delta": 0.005, "vega_per_iv_point": 0.00002, "theta_per_day": 0.00002}
 DERIBIT_LOOKUPS = 2
@@ -116,16 +120,17 @@ def options(terminal: Terminal, market: Market) -> Iterator[str]:
         yield "there are no options"
     if abs(terminal.now() - chain.time) > FRESH_SECONDS:
         yield f"the prices are {terminal.now() - chain.time:.0f} seconds old"
-    off = [option.market for option in chain.options if option.iv and not _adds_up(chain, option)]
-    if off:
-        yield f"{len(off)} of {len(chain.options)} marks don't match their own volatility, such as {off[0]}"
-    for option, theirs in _venue_greeks(terminal, market, chain):
-        ours = greeks(option.side, option.forward, option.strike, option.expiry - chain.time, option.iv or 0)
-        wrong = [name for name, smallest in TOO_SMALL_TO_COMPARE.items() if abs(ours[name] - theirs[name])
-                 > max(abs(theirs[name]) * GREEKS_WITHIN, smallest * (1 if name == "delta" else option.forward))]
-        if wrong:
-            yield f"{option.market}: {', '.join(wrong)} should be {theirs}, and we get {ours}"
-            return
+    _, unpaired = _at_one_moment(chain)
+    if unpaired:
+        yield f"no strike has both a call and a put for {', '.join(unpaired)}, so those can't be checked"
+    found = _misfits(terminal, market, chain)
+    for _ in range(LOOKS - 1):
+        if found:
+            time.sleep(SECONDS_BETWEEN_LOOKS)
+            found &= _misfits(terminal, market, feed.chain(terminal, market))
+    for problem in sorted({problem for problem, _ in found}):
+        names = sorted(name for kind, name in found if kind == problem)
+        yield f"{len(names)} of {len(chain.options)} {problem}, such as {names[0]}"
 
 
 def volatility(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -239,10 +244,55 @@ def _split_or_paying(terminal: Terminal) -> set[str]:
             | {f"bybit:options/{row['baseCoin']}" for row in ask("option")})
 
 
+def _misfits(terminal: Terminal, market: Market, chain: Chain) -> set[tuple[str, str]]:
+    """What's wrong, and with which option.
+
+    Look again before you believe it. A mistake is there every time, and bad timing isn't.
+    """
+    published = {option.market: option.forward for option in chain.options}
+    level, _ = _at_one_moment(chain)
+    found = {(f"are priced over {PUBLISHED_WITHIN_PCT}% away from the asset", option.market) for option in level.options
+             if abs(published[option.market] / option.forward - 1) * 100 > PUBLISHED_WITHIN_PCT}
+    found |= {("don't match their own volatility", option.market) for option in level.options
+              if option.iv and not _adds_up(level, option)}
+    for option, theirs in _venue_greeks(terminal, market, level):
+        ours = greeks(option.side, option.forward, option.strike, option.expiry - level.time, option.iv or 0)
+        found |= {(f"have a different {name} from the venue's", option.market)
+                  for name, smallest in TOO_SMALL_TO_COMPARE.items() if abs(ours[name] - theirs[name])
+                  > max(abs(theirs[name]) * GREEKS_WITHIN, smallest * (1 if name == "delta" else option.forward))}
+    return found
+
+
+def _at_one_moment(chain: Chain) -> tuple[Chain, list[str]]:
+    """The asset's price and the options' are published at slightly different times, so comparing them misleads.
+
+    A call and a put at one strike show the price both were worked out from. Use that, and name any expiry without a pair.
+    """
+    options, unpaired = [], []
+    for expiry in sorted({option.expiry for option in chain.options}):
+        group = [option for option in chain.options if option.expiry == expiry]
+        calls, puts = ({option.strike: option for option in group if option.side == side} for side in Side)
+        prices = [_priced_on(calls[strike], puts[strike]) for strike in calls.keys() & puts.keys()
+                  if calls[strike].mark and puts[strike].mark]
+        if prices:
+            options += [replace(option, forward=statistics.median(prices)) for option in group]
+        else:
+            unpaired.append(iso(expiry) or "")
+    return replace(chain, options=options), unpaired
+
+
+def _priced_on(call: Option, put: Option) -> float:
+    if call.coin_mark is not None and put.coin_mark is not None:
+        return call.strike / (1 - call.coin_mark + put.coin_mark)
+    return call.strike + (call.mark or 0) - (put.mark or 0)
+
+
 def _adds_up(chain: Chain, option: Option) -> bool:
-    fair = price(option.side, option.forward, option.strike, option.expiry - chain.time, option.iv or 0)
+    """Options are repriced a moment apart. How much that shows depends on delta, so one that barely moves gets no slack."""
+    about = (option.side, option.forward, option.strike, option.expiry - chain.time, option.iv or 0)
+    fair, slack = price(*about), abs(greeks(*about)["delta"]) * MOVES_BETWEEN_UPDATES_PCT
     mark = (option.mark or 0) if option.coin_mark is None else option.coin_mark * option.forward
-    return abs(fair - mark) / max(option.forward, option.strike) * 100 < PRICE_WITHIN_PCT
+    return abs(fair - mark) / max(option.forward, option.strike) * 100 < ROUNDING_PCT + slack
 
 
 def _venue_greeks(terminal: Terminal, market: Market, chain: Chain) -> Iterator[tuple[Option, dict[str, float]]]:
