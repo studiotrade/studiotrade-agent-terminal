@@ -16,7 +16,7 @@ def line(chance, above=None, below=None, gap=0.02, **more):
 
 def question(lines, pays_on=PaysOn.TOUCH, ends=DECEMBER, source="other", **more):
     return Question(**{"source": source, "title": "What will it hit?", "pays_on": pays_on, "ends": ends,
-                       "decided_by": "An invented price", "lines": lines, **more})
+                       "decided_by": "An invented price", "lines": lines, "time": NIGHT, **more})
 
 
 def smile(expiry=NEW_YEAR, iv=0.6):
@@ -124,6 +124,11 @@ class Odds(unittest.TestCase):
         self.assertEqual(answer["questions"][0]["lines"],
                          [{"market": "other:1", "outcome": "No change", "chance": 0.145, "bid": 0.14, "ask": 0.15}])
         self.assertEqual(answer["missing"], [])
+
+    def test_says_when_a_venue_doesnt_say_how_old_its_prices_are(self):
+        answer = self.ask(question([line(0.3, above=110.0, counting_since=NIGHT)], time=None))
+        self.assertEqual([item["what"] for item in answer["missing"]], ["how old the prices on other are"])
+        self.assertNotIn("age_seconds", answer["questions"][0])
 
     def test_one_venue_being_down_doesnt_hide_the_others(self):
         self.t.catalog.markets()

@@ -32,7 +32,7 @@ SETTLED = {"bybit:options/BTC", "bybit:options/ETH", "bybit:options/TSLA", "bybi
            "deribit:options/BTC", "deribit:options/ETH", "deribit:options/SOL_USDC"}
 YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y", "10Y", "30Y")}
 POINTS_APART = 0.5
-ODDS = ("hyperliquid", "polymarket")
+ODDS = ("hyperliquid", "kalshi", "polymarket")
 ODDS_APART = 0.15
 BITCOIN = {"bybit:BTCUSDT", "bybit:spot/BTCUSDT", "hyperliquid:BTC", "coinbase:BTC-USD"}
 
