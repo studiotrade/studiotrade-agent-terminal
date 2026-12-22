@@ -20,7 +20,7 @@ from agent_terminal.hours import us_session
 from agent_terminal.model import Chain, Happening, Kind, Market, Option, Side, Unit, from_iso, iso
 from agent_terminal.sources import bybit, deribit, hyperliquid, load_sources
 from agent_terminal.store import Store
-from agent_terminal.terminal import Terminal
+from agent_terminal.terminal import Terminal, load_config
 
 FRESH_SECONDS = 60
 ROUNDING_PCT = 0.002
@@ -38,6 +38,8 @@ YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y"
 OVERNIGHT = {"nyfed:TARGET", "nyfed:EFFR", "nyfed:SOFR", "nyfed:RRP"}
 CENTRAL_BANKS = {"bis:JP", "bis:XM", "bis:GB", "bis:CN"}
 HALF_THE_FEDS_RANGE = 0.125
+SHARES = ("SPY", "QQQ", "NVDA")
+SHARE_FRESH_SECONDS, SHARE_WITHIN_PCT, WHOLE_MARKET_VOLUME = 1800, 5, 5_000_000
 BORROWING = {"bybit:borrow/USDT", "bybit:borrow/BTC"}
 POINTS_APART = 0.5
 VOLATILITY = {"deribit:BTC-DVOL": "deribit:options/BTC", "deribit:ETH-DVOL": "deribit:options/ETH"}
@@ -112,6 +114,22 @@ def borrowing(terminal: Terminal, market: Market) -> Iterator[str]:
     quote = feed.quote(terminal, market)
     if quote.time is None or abs(terminal.now() - quote.time) > FRESH_SECONDS or not 0 < (quote.price or 0) < 100:
         yield f"it says {quote.price}% a year, from {iso(quote.time)}"
+
+
+def shares(terminal: Terminal, market: Market) -> Iterator[str]:
+    """A quiet share can stop trading before 8 pm in New York, so after hours it only has to be from today's session."""
+    quote, days = feed.quote(terminal, market), feed.candles(terminal, market, "1d", 300)
+    session = us_session(terminal.now())
+    oldest = (terminal.now() if session["open"] else from_iso(session["closed"])) - SHARE_FRESH_SECONDS
+    if quote.time is None or quote.time < oldest:
+        yield f"the last trade is from {iso(quote.time)}"
+    if [day.time for day in days] != sorted({day.time for day in days}) or len(days) != 300:
+        yield "the last 300 days aren't all there, oldest first"
+    if min(day.volume or 0 for day in days) < WHOLE_MARKET_VOLUME:
+        yield f"{market.symbol} traded too little on some days for this to be the whole market"
+    perp = next(m for m in terminal.catalog.markets() if m.id == f"bybit:{market.symbol}USDT")
+    if abs((quote.price or 0) / (feed.quote(terminal, perp).price or 1) - 1) * 100 > SHARE_WITHIN_PCT:
+        yield f"it says {quote.price}, which is over {SHARE_WITHIN_PCT}% from {perp.id}"
 
 
 def options(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -312,8 +330,10 @@ def _venue_greeks(terminal: Terminal, market: Market, chain: Chain) -> Iterator[
 
 def main() -> int:
     with tempfile.TemporaryDirectory() as folder:
-        terminal = Terminal(load_sources({})[0], Store(Path(folder) / "live.db"))
+        terminal = Terminal(load_sources(load_config())[0], Store(Path(folder) / "live.db"))
         everything, changing = terminal.catalog.markets(), _split_or_paying(terminal)
+        alpaca = terminal.sources["alpaca"]
+        real = [] if alpaca.problem() else [alpaca.market_for(f"stock:{ticker}", "US", "") for ticker in SHARES]
         checks: list[tuple[Callable[[Terminal, Market], Iterator[str]], Market]] = [
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((yields, market) for market in everything if market.id in YIELDS),
@@ -321,6 +341,7 @@ def main() -> int:
             *((same_target, market) for market in everything if market.id == "nyfed:TARGET"),
             *((central_banks, market) for market in everything if market.id in CENTRAL_BANKS),
             *((borrowing, market) for market in everything if market.id in BORROWING),
+            *((shares, market) for market in real),
             *((volatility, market) for market in everything if market.id in VOLATILITY),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
             *((look, market) for look in (odds, counted_twice) for market in everything if market.id == "hyperliquid:BTC"),
@@ -343,7 +364,8 @@ def main() -> int:
             print("\n".join(f"WRONG  {name}: {problem}" for problem in problems) or f"ok     {name}")
         for name in sorted(missing):
             print(f"WRONG  {name}: it isn't listed any more, or its exchange can't be reached from here")
-        print("Not checked: alpaca, which needs a key.")
+        if not real:
+            print("Not checked: alpaca, which needs a key.")
         return int(bool(missing or any(found)))
 
 

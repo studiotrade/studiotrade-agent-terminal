@@ -27,8 +27,8 @@ def candles(terminal: "Terminal", market: Market, interval: str, limit: int) -> 
     def one(price: float | None) -> float | None:
         return None if price is None else price / market.units
 
-    return [Candle(time=raw.time, open=one(raw.open), high=one(raw.high), low=one(raw.low), close=raw.close / market.units,
-                   volume=None if raw.volume is None else raw.volume * market.units)
+    return [replace(raw, open=one(raw.open), high=one(raw.high), low=one(raw.low), close=raw.close / market.units,
+                    volume=None if raw.volume is None else raw.volume * market.units)
             for raw in terminal.sources[market.source].history(market, interval, limit)]
 
 
