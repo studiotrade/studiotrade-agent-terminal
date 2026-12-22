@@ -31,6 +31,8 @@ SETTLED = {"bybit:options/BTC", "bybit:options/ETH", "bybit:options/TSLA", "bybi
            "deribit:options/BTC", "deribit:options/ETH", "deribit:options/SOL_USDC"}
 YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y", "10Y", "30Y")}
 POINTS_APART = 0.5
+VOLATILITY = {"deribit:BTC-DVOL": "deribit:options/BTC", "deribit:ETH-DVOL": "deribit:options/ETH"}
+VOLATILITY_POINTS_APART = 10
 ODDS = ("hyperliquid", "kalshi", "polymarket")
 ODDS_APART = 0.15
 OTHERS_LIST_HERE = "xyz"
@@ -84,6 +86,17 @@ def options(terminal: Terminal, market: Market) -> Iterator[str]:
         if wrong:
             yield f"{option.market}: {', '.join(wrong)} should be {theirs}, and we get {ours}"
             return
+
+
+def volatility(terminal: Terminal, market: Market) -> Iterator[str]:
+    """It's made from options about 30 days out, so it should be close to what those say."""
+    quote = feed.quote(terminal, market)
+    expiries = terminal.options(VOLATILITY[market.id])["options"][0]["expiries"]
+    month_out = min(expiries, key=lambda expiry: abs(expiry["days"] - 30))["atm_iv"] * 100
+    if quote.last is None or abs(quote.last - month_out) > VOLATILITY_POINTS_APART:
+        yield f"it says {quote.last}, and options a month out say {month_out:.1f}"
+    if len(feed.candles(terminal, market, "1d", 300)) != 300:
+        yield "the last 300 days aren't all there"
 
 
 def odds(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -214,6 +227,7 @@ def main() -> int:
         checks: list[tuple[Callable[[Terminal, Market], Iterator[str]], Market]] = [
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((yields, market) for market in everything if market.id in YIELDS),
+            *((volatility, market) for market in everything if market.id in VOLATILITY),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
             *((look, market) for look in (odds, counted_twice) for market in everything if market.id == "hyperliquid:BTC"),
             *((settlements, market) for market in everything if market.id in SETTLED),
@@ -228,7 +242,7 @@ def main() -> int:
 
         with ThreadPoolExecutor(4) as pool:
             found = list(pool.map(run, checks))
-        missing = (BITCOIN | SETTLED | set(YIELDS)) - {market.id for market in everything}
+        missing = (BITCOIN | SETTLED | set(YIELDS) | set(VOLATILITY)) - {market.id for market in everything}
         for (look, market), problems in zip(checks, found, strict=True):
             name = f"{market.id} {look.__name__}"
             print("\n".join(f"WRONG  {name}: {problem}" for problem in problems) or f"ok     {name}")

@@ -34,10 +34,13 @@ class Deribit(unittest.TestCase):
             return {"result": listed if "/get_instruments" in url else summaries}
         return deribit.Source({}, fetch)
 
+    def option_sets(self, source):
+        return [found for found in source.markets() if found.kind == "options"]
+
     def test_one_set_of_options_for_each_way_they_pay(self):
-        found = {m.id: m for m in self.source([
+        found = {m.id: m for m in self.option_sets(self.source([
             listing("BTC-1JAN28-100-C"), listing("BTC-1JAN28-100-P"), listing("BTC_USDC-1JAN28-100-C", settled="USDC"),
-            listing("NEW_EURR-1JAN28-100-C", base="NEW", settled="EURR")]).markets()}
+            listing("NEW_EURR-1JAN28-100-C", base="NEW", settled="EURR")]))}
         self.assertEqual({name: (m.asset, m.unit, m.kind) for name, m in found.items()},
                          {"deribit:options/BTC": ("crypto:BTC", "USD", "options"),
                           "deribit:options/BTC_USDC": ("crypto:BTC", "USDC", "options")})
@@ -53,7 +56,7 @@ class Deribit(unittest.TestCase):
             self.traded("WTIOIL_USDC-PERPETUAL", "WTIOIL", tracks="commodity"),
             self.traded("NEW-PERPETUAL", "NEW", tracks="?"), {**self.traded("OLD-PERPETUAL", "OLD"), "state": "closed"},
             self.traded("BTC_USDC", period=None, kind="spot"),
-            self.traded("ETH_BTC", "ETH", "BTC", None, kind="spot")]).markets()}
+            self.traded("ETH_BTC", "ETH", "BTC", None, kind="spot")]).markets() if m.kind != "index"}
         self.assertEqual(found, {
             "BTC-PERPETUAL": ("crypto:BTC", "perp", "USD", 1), "BTC_USDC-26MAR27": ("crypto:BTC", "future", "USDC", 1),
             "1000PEPE_USDC-PERPETUAL": ("crypto:PEPE", "perp", "USDC", 1000),
@@ -76,6 +79,22 @@ class Deribit(unittest.TestCase):
             quote = source.quote(traded)
             self.assertEqual((quote.open_interest_usd, quote.ask, quote.funding_hours), (dollars, None, 8), name)
 
+    def test_the_volatility_index_is_the_newest_figure_and_not_a_price(self):
+        rows = [[START, 60, 62, 59, 61], [START + 1000, 61, 66, 61, 65.3]]
+
+        def fetch(url):
+            self.asked = url
+            return {"result": {"data": rows}}
+        source = deribit.Source({}, fetch)
+        index = source._volatility_index("ETH")
+        quote = source.quote(index)
+        self.assertEqual((index.asset, quote.last, quote.time, quote.bid), ("index:ETHDVOL", 65.3, START / 1000 + 1, None))
+        self.assertIn("currency=ETH&", self.asked)
+        self.assertEqual([row.close for row in source.history(index, "1d", 1)], [65.3])
+        self.assertRaises(TerminalError, source.history, index, "5m", 1)
+        rows.clear()
+        self.assertRaises(TerminalError, source.quote, index)
+
     def test_a_market_that_disappears_is_an_error(self):
         with self.assertRaisesRegex(TerminalError, "no price for GONE"):
             self.source([]).quote(market("deribit:GONE", "crypto:BTC", unit="USDC"))
@@ -84,7 +103,7 @@ class Deribit(unittest.TestCase):
         """The dollars are what it costs today, so they use the index. Volatility uses the forward."""
         fair = price(Side.CALL, 100, 100, YEAR, 0.2) / 100
         source = self.source([listing("BTC-1JAN28-100-C")], [summary("BTC-1JAN28-100-C", fair, None, fair)])
-        chain = source.options(source.markets()[0])
+        chain = source.options(self.option_sets(source)[0])
         option, = chain.options
         self.assertEqual((option.coin_bid, option.coin_mark, option.coin_ask, option.ask, option.ask_iv),
                          (fair, fair, None, None, None))
@@ -98,7 +117,7 @@ class Deribit(unittest.TestCase):
         source = self.source([listing(name, base=name[:3], settled="USDC", kind="linear", contract_size=1000)
                               for name in names],
                              [summary(name, fair, fair, fair, mark_iv=68.91) for name in names])
-        chain = source.options(source.markets()[0])
+        chain = source.options(self.option_sets(source)[0])
         option, = chain.options
         self.assertEqual((option.market, option.bid, option.coin_bid, option.bid_iv, option.iv),
                          ("deribit:XRP_USDC-1JAN28-100-P", fair, None, 0.2, 0.6891))
@@ -108,5 +127,5 @@ class Deribit(unittest.TestCase):
     def test_an_option_at_its_last_moment_has_no_greeks(self):
         source = self.source([listing("BTC-1JAN28-100-C", expiration_timestamp=START)],
                              [summary("BTC-1JAN28-100-C", 0.1, 0.2, 0.1)])
-        option, = source.options(source.markets()[0]).options
+        option, = source.options(self.option_sets(source)[0]).options
         self.assertEqual((option.delta, option.bid_iv), (None, None))

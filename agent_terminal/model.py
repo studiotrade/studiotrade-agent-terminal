@@ -21,9 +21,11 @@ class Kind(StrEnum):
     STOCK = "stock"
     OPTIONS = "options"
     OFFICIAL = "official"
+    INDEX = "index"
 
 
 REAL = {Kind.STOCK, Kind.OFFICIAL}
+NOT_TRADED = {Kind.OFFICIAL, Kind.INDEX}
 
 
 class Unit(StrEnum):

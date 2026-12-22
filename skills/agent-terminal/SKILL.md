@@ -16,6 +16,7 @@ agent-terminal find tesla
 agent-terminal price TSLA
 agent-terminal price BTC --futures                      # include dated futures
 agent-terminal price US10Y                              # Treasury yields, in percent
+agent-terminal price DVOL                               # expected bitcoin volatility, in percent a year
 agent-terminal history TSLA --interval 1h --limit 48    # 1m 5m 15m 1h 4h 1d
 agent-terminal history BTC --funding --limit 30
 agent-terminal book TSLA --usd 20000                    # what $20,000 would cost, or use --size
