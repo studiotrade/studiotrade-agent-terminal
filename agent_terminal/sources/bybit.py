@@ -54,10 +54,12 @@ class Source(base.Source):
                       name=label(row.get("fullName")), region=row.get("marketRegion") or "", units=units, link=link)
 
     def _spot(self, row: dict) -> Market:
-        # Spot and derivatives share symbols on Bybit, so spot ones get a prefix.
+        """Spot and derivatives share symbols on Bybit, so spot ones get a prefix.
+
+        A tokenized share is worth slightly more than one share, because its dividends are reinvested.
+        """
         coin, market_id = row["baseCoin"], f"bybit:spot/{row['symbol']}"
         if row.get("symbolType") == "xstocks" and coin.endswith("X"):
-            # A tokenized US share. Reinvested dividends make one token slightly more than one share.
             return Market(id=market_id, source=self.name, symbol=row["symbol"], asset=f"stock:{coin[:-1]}",
                           kind=Kind.TOKEN, unit=Unit(row["quoteCoin"]), region="US",
                           units=number(row.get("xstockMultiplier")) or 1.0, link=Link.TICKER_ONLY)

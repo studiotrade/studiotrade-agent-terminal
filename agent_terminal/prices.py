@@ -11,8 +11,8 @@ from .text import say, span, tidy
 if TYPE_CHECKING:
     from .terminal import Terminal
 
-OLD_AFTER = 60  # seconds before a live market's price counts as old
-FAR_APART = 10  # percent; further than this and it may not be the same thing
+OLD_AFTER_SECONDS = 60
+FAR_APART_PCT = 10
 
 
 def price(terminal: "Terminal", target: str, futures: bool = False) -> dict:
@@ -59,7 +59,7 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
     warnings, prices = [], [row["price"] for row in rows]
     for row in rows:
         age = row["age_seconds"]
-        if age is None or age > OLD_AFTER:
+        if age is None or age > OLD_AFTER_SECONDS:
             warnings.append(f"{row['market']} is old: " + ("no time given" if age is None else span(age)))
     base, against = (real["price"], "real") if real else (statistics.median(prices), "median") if len(prices) > 2 \
         else (None, "")
@@ -78,10 +78,10 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
 
 
 def _real_share(terminal: "Terminal", real: dict | None, missing: list[dict], region: str) -> list[str]:
+    """Adds what we know about the real share. If Alpaca has a key and failed, that's already in `missing`."""
     session = us_session(terminal.now()) if region == "US" else {}
     closed = "The US market is closed" if session and not session["open"] else ""
     if not real:
-        # Only offer a key when nothing has gone wrong with a source that already has one.
         if not any(entry["what"].startswith("price on alpaca:") for entry in missing):
             source = terminal.sources.get("alpaca")
             if region != "US":
@@ -123,8 +123,8 @@ def strangers(prices: dict[str, float], real: float | None = None) -> list[str]:
     if not real and len(prices) == 2:
         (one, a), (two, b) = prices.items()
         far = abs(a / b - 1) * 100
-        return [f"{one} and {two} are {far:.0f}% apart. They may not track the same thing."] if far > FAR_APART else []
+        return [f"{one} and {two} are {far:.0f}% apart. They may not track the same thing."] if far > FAR_APART_PCT else []
     middle = real or (statistics.median(prices.values()) if prices else 0)
     return [f"{market} is {(price / middle - 1) * 100:+.0f}% from the {'real share' if real else 'middle price'}. "
             "It may not track the same thing." for market, price in prices.items()
-            if abs(price / middle - 1) * 100 > FAR_APART]
+            if abs(price / middle - 1) * 100 > FAR_APART_PCT]

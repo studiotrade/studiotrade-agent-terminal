@@ -58,8 +58,8 @@ class Source(base.Source):
                      note="Last trade on IEX, one small US exchange")
 
     def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
+        """Markets are shut most of the week, so this looks back much further than it seems to need."""
         name, seconds = INTERVALS[interval]
-        # Markets are shut most of the week, so look back much further than limit x interval.
         start = iso(time.time() - max(seconds * limit * 6, 7 * 86400))
         answer = self._get(f"{escape(market.symbol)}/bars", timeframe=name, limit=limit, sort="desc", start=start,
                            adjustment="split")

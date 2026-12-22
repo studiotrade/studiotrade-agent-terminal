@@ -71,8 +71,6 @@ class Terminal:
                                "last_seen": iso(beat["time"]) if beat else None},
                 "us_stock_market": us_session(self.now()), "data_folder": str(home())}
 
-    # What the commands share
-
     def quote(self, market: Market) -> Quote | Exception:
         try:
             quote = feed.quote(self, market)

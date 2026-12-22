@@ -1,4 +1,7 @@
-"""An invented market. No test needs the internet."""
+"""An invented market. No test needs the internet.
+
+NIGHT is a Tuesday at 3:22 am in New York. TESLA trades on two venues, and its real share last traded at CLOSED_AT.
+"""
 
 import tempfile
 from pathlib import Path
@@ -9,7 +12,7 @@ from agent_terminal.sources.base import Source
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
 
-NIGHT = from_iso("2026-12-22T08:22:00Z")  # Tuesday, 3:22 am in New York
+NIGHT = from_iso("2026-12-22T08:22:00Z")
 MIDDAY = from_iso("2026-12-22T17:00:00Z")
 
 
@@ -90,7 +93,6 @@ def terminal(now=NIGHT, shares=None, **venues):
     return made
 
 
-# Tesla on two venues, with the real share last traded at the close.
 TESLA = {"bybit": [market("bybit:TSLAUSDT", "stock:TSLA", name="Tesla Inc", region="US")],
          "other": [market("other:TSLA", "stock:TSLA", unit="USD")]}
 CLOSED_AT = from_iso("2026-12-21T21:00:00Z")

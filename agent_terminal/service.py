@@ -72,6 +72,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def _look_after(terminal: "Terminal", stop: threading.Event) -> None:
+    """Keep checking watches, whatever goes wrong."""
     tidied = 0.0
     while not stop.is_set():
         try:
@@ -80,9 +81,9 @@ def _look_after(terminal: "Terminal", stop: threading.Event) -> None:
             if time.monotonic() - tidied > 3600 or not tidied:
                 terminal.store.forget_events_before(terminal.now() - KEEP_DAYS * 86400)
                 tidied = time.monotonic()
-        except Exception as error:  # keep watching whatever happens
+        except Exception as error:
             print(f"Problem while checking watches: {type(error).__name__}: {error}", flush=True)
-        stop.wait(watch.CHECK_EVERY)
+        stop.wait(watch.CHECK_EVERY_SECONDS)
 
 
 def serve(terminal: "Terminal", port: int = PORT) -> None:

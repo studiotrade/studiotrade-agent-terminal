@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from . import feed
 from .errors import TerminalError
 from .model import Book, Kind, Market, iso
-from .prices import OLD_AFTER, strangers
+from .prices import OLD_AFTER_SECONDS, strangers
 from .text import say, span, tidy
 
 if TYPE_CHECKING:
@@ -40,7 +40,8 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
     if size or usd:
         rows.sort(key=lambda row: (not row["buy"]["filled"], row["buy"].get("average", 0)))
     warnings = strangers({row["market"]: row["ask"] for row in rows})
-    warnings += [f"{row['market']} is old: {span(row['age_seconds'])}" for row in rows if row["age_seconds"] > OLD_AFTER]
+    warnings += [f"{row['market']} is old: {span(row['age_seconds'])}" for row in rows
+                 if row["age_seconds"] > OLD_AFTER_SECONDS]
     if size or usd:
         warnings.append("Cheapest to buy comes first. Costs leave out trading fees, and orders can change before you trade.")
         if len({row["kind"] in (Kind.PERP, Kind.FUTURE) for row in rows}) > 1:

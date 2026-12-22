@@ -6,7 +6,7 @@ import time
 from typing import Any
 
 from ..model import Book, Candle, Kind, Link, Market, Quote, Rate, Unit, label, number
-from ..names import asset_name
+from ..names import asset_name, split_bundle
 from . import base
 
 API = "https://api.hyperliquid.xyz/info"
@@ -36,9 +36,9 @@ class Source(base.Source):
     def _market(self, symbol: str, about: dict | None) -> Market:
         market_id = f"hyperliquid:{symbol}"
         if ":" not in symbol:
-            bundle = re.fullmatch(r"k([A-Z]+)", symbol)  # kPEPE is a thousand PEPE
-            return Market(id=market_id, source=self.name, symbol=symbol, asset=f"crypto:{bundle[1] if bundle else symbol}",
-                          kind=Kind.PERP, unit=Unit.USD, units=1000.0 if bundle else 1.0, link=Link.TICKER_ONLY)
+            ticker, units = split_bundle(symbol)
+            return Market(id=market_id, source=self.name, symbol=symbol, asset=f"crypto:{ticker}",
+                          kind=Kind.PERP, unit=Unit.USD, units=units, link=Link.TICKER_ONLY)
         ticker, about = symbol.split(":")[1], about or {}
         kind = KINDS.get(about.get("category") or "", "other")
         if kind == "stock" and re.fullmatch(r"[A-Z0-9.]+", about.get("displayName") or ""):
