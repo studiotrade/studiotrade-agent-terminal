@@ -10,7 +10,7 @@ from . import book, feed, history, odds, options, prices, ratio
 from .catalog import Catalog
 from .errors import TerminalError
 from .hours import us_session
-from .model import Market, Quote, iso
+from .model import NOT_TRADED, Market, Quote, iso
 from .sources import load_sources
 from .store import Store, home
 from .text import say, tidy
@@ -87,7 +87,7 @@ class Terminal:
     def quote(self, market: Market) -> Quote | Exception:
         try:
             quote = feed.quote(self, market)
-            if quote.price is None:
+            if quote.price is None or (not quote.price and market.kind not in NOT_TRADED):
                 raise TerminalError("no_price", "The venue has no price for this market right now")
             self.note(market.source)
             self.store.save(f"last:{market.id}", {"price": tidy(quote.price), "time": iso(quote.time)}, self.now())

@@ -9,6 +9,7 @@ import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,8 @@ SETTLED = {"bybit:options/BTC", "bybit:options/ETH", "bybit:options/TSLA", "bybi
            "deribit:options/BTC", "deribit:options/ETH", "deribit:options/SOL_USDC"}
 YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y", "10Y", "30Y")}
 OVERNIGHT = {"nyfed:TARGET", "nyfed:EFFR", "nyfed:SOFR", "nyfed:RRP"}
+CENTRAL_BANKS = {"bis:JP", "bis:XM", "bis:GB", "bis:CN"}
+HALF_THE_FEDS_RANGE = 0.125
 POINTS_APART = 0.5
 VOLATILITY = {"deribit:BTC-DVOL": "deribit:options/BTC", "deribit:ETH-DVOL": "deribit:options/ETH"}
 VOLATILITY_POINTS_APART = 10
@@ -81,6 +84,23 @@ def overnight(terminal: Terminal, market: Market) -> Iterator[str]:
     target = feed.quote(terminal, next(m for m in terminal.catalog.markets() if m.id == "nyfed:TARGET")).last
     if market.unit == Unit.PERCENT and abs((quote.last or 0) - (target or 0)) > POINTS_APART:
         yield f"it says {quote.last}, and the Fed's target is {target}"
+
+
+def central_banks(terminal: Terminal, market: Market) -> Iterator[str]:
+    quote, days = feed.quote(terminal, market), feed.candles(terminal, market, "1d", 300)
+    if quote.time is None or terminal.now() - quote.time > 30 * DAY:
+        yield f"the newest figure is from {iso(quote.time)}"
+    if [day.time for day in days] != sorted({day.time for day in days}) or len(days) != 300 or days[-1].close != quote.last:
+        yield "the last 300 days aren't all there, oldest first"
+
+
+def same_target(terminal: Terminal, market: Market) -> Iterator[str]:
+    """The BIS has the middle of the Fed's range, so check it against the New York Fed's top of it, day by day."""
+    middle = {day.time: day.close
+              for day in feed.candles(terminal, replace(market, id="bis:US", source="bis"), "1d", 100)}
+    both = [(day.close, middle[day.time]) for day in feed.candles(terminal, market, "1d", 100) if day.time in middle]
+    if len(both) < 50 or any(abs(ours - theirs - HALF_THE_FEDS_RANGE) > 0.001 for ours, theirs in both):
+        yield f"the BIS and the New York Fed disagree about the Fed's target on some of {len(both)} days"
 
 
 def options(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -241,6 +261,8 @@ def main() -> int:
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((yields, market) for market in everything if market.id in YIELDS),
             *((overnight, market) for market in everything if market.id in OVERNIGHT),
+            *((same_target, market) for market in everything if market.id == "nyfed:TARGET"),
+            *((central_banks, market) for market in everything if market.id in CENTRAL_BANKS),
             *((volatility, market) for market in everything if market.id in VOLATILITY),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
             *((look, market) for look in (odds, counted_twice) for market in everything if market.id == "hyperliquid:BTC"),
@@ -256,7 +278,8 @@ def main() -> int:
 
         with ThreadPoolExecutor(4) as pool:
             found = list(pool.map(run, checks))
-        missing = (BITCOIN | SETTLED | OVERNIGHT | set(YIELDS) | set(VOLATILITY)) - {market.id for market in everything}
+        expected = BITCOIN | SETTLED | OVERNIGHT | CENTRAL_BANKS | set(YIELDS) | set(VOLATILITY)
+        missing = expected - {market.id for market in everything}
         for (look, market), problems in zip(checks, found, strict=True):
             name = f"{market.id} {look.__name__}"
             print("\n".join(f"WRONG  {name}: {problem}" for problem in problems) or f"ok     {name}")

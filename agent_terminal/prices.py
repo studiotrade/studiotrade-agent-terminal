@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from .terminal import Terminal
 
 OLD_AFTER_SECONDS = 60
+OLD_FIGURE_SECONDS = 5 * 86400
 FAR_APART_PCT = 10
 WIDE_PCT = 1
 
@@ -85,6 +86,8 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
     if official and real and rows:
         warnings.append(f"The official yield is {span(real['age_seconds'])} old and only comes out once a business day, "
                         "so a gap may just be news since then.")
+    if real and real["kind"] == Kind.OFFICIAL and real["age_seconds"] > OLD_FIGURE_SECONDS:
+        warnings.append(f"This figure is {span(real['age_seconds'])} old. Anything decided since then isn't in it.")
     for row in rows:
         if row["link"] == Link.TICKER_ONLY and len(prices) > 1 and abs(row["price"] / statistics.median(prices) - 1) < 0.02:
             row["link"] = Link.TICKER_AND_PRICE

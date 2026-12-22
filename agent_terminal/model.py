@@ -119,10 +119,10 @@ class Quote:
 
     @property
     def price(self) -> float | None:
-        """The middle of a two-sided market, or failing that the last trade or mark."""
+        """The middle of a two-sided market, or failing that the last trade or mark. A central bank's rate can be zero."""
         if self.bid and self.ask:
             return (self.bid + self.ask) / 2
-        return self.last or self.mark
+        return self.last or self.mark or self.last
 
 
 @dataclass(kw_only=True)
