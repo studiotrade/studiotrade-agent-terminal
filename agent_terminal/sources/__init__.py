@@ -1,0 +1,29 @@
+"""Where prices come from. One file per source.
+
+To add one, copy `coinbase.py`, change it, and save it here or in your own
+`~/.agent-terminal/sources/` folder. Any file there with a `Source` class is loaded.
+"""
+
+import importlib.util
+import pkgutil
+from pathlib import Path
+
+from .base import Source
+
+
+def load_sources(config: dict, extra: Path | None = None) -> tuple[dict[str, Source], list[dict]]:
+    """Start every source. A broken one is reported and doesn't stop the others."""
+    sources, broken = {}, []
+    files = [(m.name, Path(__file__).parent / f"{m.name}.py") for m in pkgutil.iter_modules(__path__) if m.name != "base"]
+    if extra and extra.is_dir():
+        files += [(path.stem, path) for path in sorted(extra.glob("*.py"))]
+    for name, path in files:
+        try:
+            spec = importlib.util.spec_from_file_location(f"agent_terminal.sources.{name}", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            source = module.Source(config.get(name) or {})
+            sources[source.name] = source
+        except Exception as error:  # someone else's code: anything can go wrong
+            broken.append({"source": name, "file": str(path), "problem": f"{type(error).__name__}: {error}"})
+    return sources, broken
