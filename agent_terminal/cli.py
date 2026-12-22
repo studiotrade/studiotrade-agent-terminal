@@ -2,7 +2,7 @@ import argparse
 import json
 import sys
 
-from . import __version__
+from . import __version__, service
 from .commands import COMMANDS
 from .errors import TerminalError
 from .terminal import Terminal
@@ -25,6 +25,8 @@ def parser() -> argparse.ArgumentParser:
                 sub.add_argument("target", nargs="?", help=about)
             else:
                 sub.add_argument(f"--{arg.name}", type=arg.type, default=arg.default, help=about, **choices)
+    serve = commands.add_parser("serve", help="Keep checking watches, and answer other programs on this computer.")
+    serve.add_argument("--port", type=int, default=service.PORT)
     return top
 
 
@@ -33,7 +35,10 @@ def main() -> int:
     name = given.pop("command")
     try:
         terminal = Terminal()
-        print(json.dumps(COMMANDS[name](terminal, given), indent=2))
+        if name == "serve":
+            service.serve(terminal, given["port"])
+        else:
+            print(json.dumps(COMMANDS[name](terminal, given), indent=2))
         return 0
     except TerminalError as error:
         print(json.dumps(error.as_dict(), indent=2))
