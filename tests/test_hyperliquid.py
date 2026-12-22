@@ -9,6 +9,12 @@ from agent_terminal.sources import hyperliquid
 
 from .fakes import market
 
+TOKENS = [("USDC", None), ("UBTC", "Unit Bitcoin"), ("UNI", "Uniswap"), ("FAKE", "Bitcoin"), ("USDH", "USDH")]
+PAIRS = [([1, 0], "50000"), ([2, 0], "20000"), ([3, 0], "9000"), ([1, 4], "50000")]
+SPOT = [{"tokens": [{"index": index, "name": name, "fullName": full} for index, (name, full) in enumerate(TOKENS)],
+         "universe": [{"tokens": pair, "name": f"@{number}"} for number, (pair, _) in enumerate(PAIRS)]},
+        [{"coin": f"@{number}", "dayNtlVlm": volume, "markPx": "7"} for number, (_, volume) in enumerate(PAIRS)]]
+
 
 class Hyperliquid(unittest.TestCase):
     def source(self, note):
@@ -18,13 +24,26 @@ class Hyperliquid(unittest.TestCase):
                     "allPerpMetas": [{"universe": [{"name": "BTC"}, {"name": "kPEPE"},
                                                    {"name": "GONE", "isDelisted": True}]},
                                      {"universe": [{"name": "xyz:TSLA"}, {"name": "xyz:CL"}, {"name": "io:MYSTERY"}]}],
-                    "perpAnnotation": {"description": note}}[body["type"]]
+                    "spotMetaAndAssetCtxs": SPOT, "perpAnnotation": {"description": note}}[body["type"]]
         return hyperliquid.Source({}, fetch)
 
     def test_what_each_market_tracks(self):
-        found = {m.symbol: (m.asset, m.units) for m in self.source("").markets()}
+        found = {m.symbol: (m.asset, m.units) for m in self.source("").markets() if m.kind == "perp"}
         self.assertEqual(found, {"BTC": ("crypto:BTC", 1), "kPEPE": ("crypto:PEPE", 1000), "xyz:TSLA": ("stock:TSLA", 1),
                                  "xyz:CL": ("commodity:WTI", 1), "io:MYSTERY": ("other:MYSTERY", 1)})
+
+    def test_spot_is_only_what_people_trade_for_usdc(self):
+        found = {m.id: (m.symbol, m.asset) for m in self.source("").markets() if m.kind == "spot"}
+        self.assertEqual(found, {"hyperliquid:spot/UBTC": ("@0", "crypto:BTC"),
+                                 "hyperliquid:spot/UNI": ("@1", "crypto:UNI")})
+
+    def test_spot_has_no_funding(self):
+        def fetch(url, body):
+            return {"spotMetaAndAssetCtxs": SPOT, "l2Book": {"time": 1000, "levels": [[], []]}}[body["type"]]
+        source, spot = hyperliquid.Source({}, fetch), market("hyperliquid:@0", "crypto:BTC", "spot", "USDC")
+        quote = source.quote(spot)
+        self.assertEqual((quote.mark, quote.volume_24h_usd, quote.funding_rate, quote.funding_hours), (7, 50000, None, None))
+        self.assertRaises(TerminalError, source.funding, spot, 5)
 
     def test_confirmed_only_when_the_venue_names_the_share(self):
         for note, expected in (("Tracks 1 share of Tesla (Nasdaq: TSLA)", "confirmed"), ("Tracks Tesla", "ticker_only"),

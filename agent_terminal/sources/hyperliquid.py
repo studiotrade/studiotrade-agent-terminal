@@ -1,4 +1,4 @@
-"""Hyperliquid: its own crypto perpetuals, plus the shares, commodities and indices other teams list there."""
+"""Hyperliquid: its own crypto perpetuals, the shares, commodities and indices other teams list there, and spot."""
 
 import re
 import time
@@ -30,20 +30,40 @@ API = "https://api.hyperliquid.xyz/info"
 SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
 KINDS = {"stocks": "stock", "stock": "stock", "commodities": "commodity", "indices": "index", "fx": "fx", "rates": "yield",
          "FX": "fx", "crypto": "crypto"}
+SPOT_TRADED_USD = 10_000
 LISTING = re.compile(r"\((?:Nasdaq|NYSE|NYSE Arca|NYSE American|Cboe BZX): ([A-Z.]+)\)")
 
 
 class Source(base.Source):
     name = "hyperliquid"
-    about = "Perpetuals. No account needed. Its terms restrict people in the US."
+    about = "Perpetuals and spot. No account needed. Its terms restrict people in the US."
 
     def _ask(self, kind: str, **query: Any) -> Any:
         return self.fetch(API, body={"type": kind, **query})
 
     def markets(self) -> list[Market]:
         labels = dict(self._ask("perpConciseAnnotations"))
-        return [self._market(asset["name"], labels.get(asset["name"])) for venue in self._ask("allPerpMetas")
-                for asset in venue["universe"] if not asset.get("isDelisted")]
+        perps = [self._market(asset["name"], labels.get(asset["name"])) for venue in self._ask("allPerpMetas")
+                 for asset in venue["universe"] if not asset.get("isDelisted")]
+        return perps + self._spot()
+
+    def _spot(self) -> list[Market]:
+        """Anyone can list a token here under any free name, and most never trade. So only the ones that do are included.
+
+        Bitcoin comes in through a service called Unit, which lists it as UBTC, or Unit Bitcoin. Its other coins match.
+        """
+        meta, numbers = self._ask("spotMetaAndAssetCtxs")
+        tokens, traded = {token["index"]: token for token in meta["tokens"]}, {row["coin"]: row for row in numbers}
+        found = []
+        for pair in meta["universe"]:
+            token, paid_in = (tokens[index] for index in pair["tokens"])
+            volume = number(traded.get(pair["name"], {}).get("dayNtlVlm")) or 0
+            if paid_in["name"] == Unit.USDC and volume >= SPOT_TRADED_USD:
+                name, called = token["name"], label(token.get("fullName"))
+                coin = name[1:] if name.startswith("U") and called.startswith("Unit ") else name
+                found.append(Market(id=f"hyperliquid:spot/{name}", source=self.name, symbol=pair["name"], words=called,
+                                    asset=f"crypto:{coin}", kind=Kind.SPOT, unit=Unit.USDC, link=Link.TICKER_ONLY))
+        return found
 
     def _market(self, symbol: str, about: dict | None) -> Market:
         market_id = f"hyperliquid:{symbol}"
@@ -72,10 +92,12 @@ class Source(base.Source):
         venue = market.symbol.split(":")[0] if ":" in market.symbol else ""
 
         def ask() -> dict:
+            if market.kind == Kind.SPOT:
+                return {row["coin"]: row for row in self._ask("spotMetaAndAssetCtxs")[1]}
             meta, numbers = self._ask("metaAndAssetCtxs", **({"dex": venue} if venue else {}))
             return {asset["name"]: row for asset, row in zip(meta["universe"], numbers, strict=True)}
 
-        return self.keep(venue, ask).get(market.symbol) or {}
+        return self.keep(f"{venue} {market.kind}", ask).get(market.symbol) or {}
 
     def quote(self, market: Market) -> Quote:
         """Its open interest adds buyers and sellers together. It doesn't say so, but its public accounts add up that way."""
@@ -83,7 +105,7 @@ class Source(base.Source):
         contracts, mark = number(row.get("openInterest")), number(row.get("markPx"))
         return Quote(market=market.id, time=book.time, bid=book.bids[0][0] if book.bids else None,
                      ask=book.asks[0][0] if book.asks else None, mark=mark,
-                     funding_rate=number(row.get("funding")), funding_hours=1.0,
+                     funding_rate=number(row.get("funding")), funding_hours=1.0 if market.kind == Kind.PERP else None,
                      volume_24h_usd=number(row.get("dayNtlVlm")),
                      open_interest_usd=None if contracts is None or mark is None else contracts * mark / 2)
 
@@ -95,6 +117,8 @@ class Source(base.Source):
                        volume=float(r["v"])) for r in rows][-limit:]
 
     def funding(self, market: Market, limit: int) -> list[Rate]:
+        if market.kind != Kind.PERP:
+            raise self.unsupported("funding")
         start = int((time.time() - 3600 * min(limit, 500)) * 1000)
         rows = self._ask("fundingHistory", coin=market.symbol, startTime=start)
         return [Rate(time=r["time"] / 1000, rate=float(r["fundingRate"])) for r in rows][-limit:]
