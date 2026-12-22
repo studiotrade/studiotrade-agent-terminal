@@ -2,6 +2,7 @@
 
 import ast
 import io
+import re
 import tokenize
 import unittest
 
@@ -9,6 +10,7 @@ from .test_promises import ROOT, SHIPPED
 
 ASKS_SOURCES = {"agent_terminal/feed.py", "agent_terminal/catalog.py"}
 LONGEST_DESCRIPTION = 420
+LONGEST_GUIDE = 1100
 OURS = [*SHIPPED, *sorted((ROOT / "tests").rglob("*.py"))]
 
 
@@ -34,6 +36,11 @@ def long_descriptions(name: str, code: str) -> list[str]:
             and len(text := ast.get_docstring(node) or "") > LONGEST_DESCRIPTION]
 
 
+def names_that_are_gone(page: str, shipped: str) -> list[str]:
+    """Anything written as `one_word` on a page has to be somewhere in the code we ship."""
+    return sorted({name for name in re.findall(r"`([a-z][a-z0-9_]*)`", page) if not re.search(rf"\b{name}\b", shipped)})
+
+
 class HouseRules(unittest.TestCase):
     def check(self, rule, files, bad: str) -> None:
         self.assertTrue(rule("agent_terminal/new.py", bad), "the rule should catch this")
@@ -48,3 +55,17 @@ class HouseRules(unittest.TestCase):
 
     def test_descriptions_stay_short(self):
         self.check(long_descriptions, OURS, f'"""{"This is fine because. " * 30}"""')
+
+    def test_the_agent_guide_stays_short(self):
+        words = len((ROOT / "AGENTS.md").read_text().split())
+        self.assertLessEqual(words, LONGEST_GUIDE,
+                             "AGENTS.md is too long. Let the answer explain itself with a better field name, a warning or "
+                             "an error message, then cut the explanation here.")
+
+    def test_the_docs_only_name_things_that_exist(self):
+        shipped = "\n".join(path.read_text() for path in SHIPPED)
+        for page in ("AGENTS.md", "README.md"):
+            with self.subTest(page=page):
+                self.assertEqual(names_that_are_gone((ROOT / page).read_text(), shipped), [],
+                                 f"{page} uses names the code doesn't have any more. Update the page.")
+        self.assertEqual(names_that_are_gone("Read `old_field` and `terms`.", "terms"), ["old_field"])

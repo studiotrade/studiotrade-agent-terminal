@@ -95,19 +95,19 @@ def _expiries(terminal: "Terminal", chain: Chain, options: list[Option]) -> list
 
 
 def _summary(terminal: "Terminal", chain: Chain, options: list[Option]) -> dict:
-    """One expiry. The middle strike is the one nearest the forward price that has both a call and a put."""
+    """One expiry. At the money (atm) is the strike nearest the forward price that has both a call and a put."""
     forward = options[0].forward
     row: dict = {"days": round((options[0].expiry - terminal.now()) / 86400, 2), "forward": tidy(forward)}
     pairs = {strike: pair for strike, pair in _by_strike(options).items() if len(pair) == 2}
     if pairs:
         strike = min(pairs, key=lambda strike: abs(strike - forward))
         call, put = pairs[strike][Side.CALL], pairs[strike][Side.PUT]
-        row |= {"middle_strike": strike, "middle_iv": call.iv}
+        row |= {"atm_strike": strike, "atm_iv": call.iv}
         if call.mark is not None and put.mark is not None and chain.index:
-            row["straddle_pct"] = round((call.mark + put.mark) / chain.index * 100, 2)
+            row["atm_straddle_pct_of_index"] = round((call.mark + put.mark) / chain.index * 100, 2)
     call_iv, put_iv = _iv_at_quarter_delta(options, Side.CALL), _iv_at_quarter_delta(options, Side.PUT)
     if call_iv is not None and put_iv is not None:
-        row["put_minus_call_iv"] = round(put_iv - call_iv, 4)
+        row["put_minus_call_iv_at_25_delta"] = round(put_iv - call_iv, 4)
     return {**row, "strikes": len({option.strike for option in options}),
             "open_interest": _total([option.open_interest for option in options]),
             "volume_24h": _total([option.volume_24h for option in options])}
@@ -137,8 +137,8 @@ def _strikes(terminal: "Terminal", chain: Chain, live: list[Option], shown: list
 
 def _contract(option: Option) -> dict:
     numbers = {name: getattr(option, name) for name in (
-        "bid", "ask", "mark", "iv", "bid_iv", "ask_iv", "delta", "gamma", "vega", "theta", "bid_size", "ask_size",
-        "open_interest", "volume_24h")}
+        "bid", "ask", "mark", "iv", "bid_iv", "ask_iv", "delta", "gamma", "vega_per_iv_point", "theta_per_day",
+        "bid_size", "ask_size", "open_interest", "volume_24h")}
     in_coins = {name: tidy(value) for name in ("coin_bid", "coin_ask", "coin_mark")
                 if (value := getattr(option, name)) is not None}
     return {"market": option.market, **in_coins,

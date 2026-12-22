@@ -133,8 +133,8 @@ class Option:
     """One contract, priced per unit of the asset. A side nobody is offering is None.
 
     Prices are in dollars. The `coin_` prices are what the venue shows, when it quotes in the coin instead.
-    `iv` is the volatility behind `mark`, as a fraction. `vega` is per point of volatility and
-    `theta` is per day, or for the time left on the last day. `forward` is what the asset is priced at for this expiry.
+    `iv` is the volatility behind `mark`, as a fraction. On the last day `theta_per_day` covers
+    only the time left. `forward` is what the asset is priced at for this expiry.
     """
 
     market: str
@@ -155,8 +155,8 @@ class Option:
     ask_iv: float | None = None
     delta: float | None = None
     gamma: float | None = None
-    vega: float | None = None
-    theta: float | None = None
+    vega_per_iv_point: float | None = None
+    theta_per_day: float | None = None
     open_interest: float | None = None
     volume_24h: float | None = None
 

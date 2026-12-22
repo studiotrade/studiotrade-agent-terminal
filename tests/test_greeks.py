@@ -9,7 +9,8 @@ class Greeks(unittest.TestCase):
         """A year to go, at the money, 20% volatility: a standard example."""
         self.assertAlmostEqual(price(Side.CALL, 100, 100, YEAR, 0.2), 7.9656, 4)
         found = greeks(Side.CALL, 100, 100, YEAR, 0.2)
-        for name, expected in {"delta": 0.53983, "gamma": 0.019848, "vega": 0.39695, "theta": -0.010875}.items():
+        for name, expected in {"delta": 0.53983, "gamma": 0.019848, "vega_per_iv_point": 0.39695,
+                               "theta_per_day": -0.010875}.items():
             self.assertAlmostEqual(found[name], expected, 5, name)
 
     def test_the_greeks_are_how_much_the_price_moves(self):
@@ -21,11 +22,11 @@ class Greeks(unittest.TestCase):
                 with self.subTest(side=side, strike=strike):
                     self.assertAlmostEqual(found["delta"], (at(forward=100.01) - at(forward=99.99)) / 0.02, 4)
                     self.assertAlmostEqual(found["gamma"], (at(forward=100.1) - 2 * at() + at(forward=99.9)) / 0.01, 4)
-                    self.assertAlmostEqual(found["vega"], (at(iv=0.605) - at(iv=0.595)), 4)
-                    self.assertAlmostEqual(found["theta"], (at(days=29.99) - at(days=30.01)) / 0.02, 4)
+                    self.assertAlmostEqual(found["vega_per_iv_point"], (at(iv=0.605) - at(iv=0.595)), 4)
+                    self.assertAlmostEqual(found["theta_per_day"], (at(days=29.99) - at(days=30.01)) / 0.02, 4)
 
     def test_theta_on_the_last_day_is_only_the_time_left(self):
-        whole, half = (greeks(Side.CALL, 100, 100, seconds, 0.6)["theta"] for seconds in (86400, 43200))
+        whole, half = (greeks(Side.CALL, 100, 100, seconds, 0.6)["theta_per_day"] for seconds in (86400, 43200))
         self.assertAlmostEqual(half, whole * 2 ** 0.5 / 2, 4)
 
     def test_volatility_undoes_the_price(self):

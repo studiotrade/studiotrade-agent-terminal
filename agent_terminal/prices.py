@@ -61,11 +61,11 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
         age = row["age_seconds"]
         if age is None or age > OLD_AFTER_SECONDS:
             warnings.append(f"{row['market']} is old: " + ("no time given" if age is None else span(age)))
-    base, against = (real["price"], "real") if real else (statistics.median(prices), "median") if len(prices) > 2 \
-        else (None, "")
+    base, compared = (real["price"], "vs_real_pct") if real else (statistics.median(prices), "vs_median_pct") \
+        if len(prices) > 2 else (None, "")
     if base:
         for row in rows:
-            row[f"vs_{against}_pct"] = round((row["price"] / base - 1) * 100, 3)
+            row[compared] = round((row["price"] / base - 1) * 100, 3)
     warnings += strangers({row["market"]: row["price"] for row in rows}, real["price"] if real else None)
     for row in rows:
         if row["link"] == Link.TICKER_ONLY and len(prices) > 1 and abs(row["price"] / statistics.median(prices) - 1) < 0.02:

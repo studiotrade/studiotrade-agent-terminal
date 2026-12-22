@@ -32,10 +32,11 @@ class Options(unittest.TestCase):
         first, second = self.t.options("BTC")["options"][0]["expiries"]
         self.assertEqual((first["expiry"], first["days"], first["strikes"], first["open_interest"]),
                          ("2026-12-25T08:00:00Z", 2.98, 3, 8.0))
-        self.assertEqual((first["middle_strike"], first["middle_iv"], first["straddle_pct"], first["put_minus_call_iv"]),
+        self.assertEqual((first["atm_strike"], first["atm_iv"], first["atm_straddle_pct_of_index"],
+                          first["put_minus_call_iv_at_25_delta"]),
                          (100.0, 0.6, 2.02, 0.3))
-        self.assertNotIn("middle_strike", second, "no strike has both a call and a put")
-        self.assertNotIn("put_minus_call_iv", second, "nothing is near a delta of 0.25")
+        self.assertNotIn("atm_strike", second, "no strike has both a call and a put")
+        self.assertNotIn("put_minus_call_iv_at_25_delta", second, "nothing is near a delta of 0.25")
 
     def test_every_answer_says_what_a_contract_is(self):
         for expiry in (None, "2026-12-25"):
