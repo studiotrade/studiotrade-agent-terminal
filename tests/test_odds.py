@@ -97,7 +97,9 @@ class Odds(unittest.TestCase):
 
     def test_options_that_expire_at_another_time_arent_used(self):
         self.t.sources["bybit"].contracts = {"bybit:options/BTC": smile(CHRISTMAS)}
-        self.assertNotIn("options_chance", self.lines(line(0.3, above=110.0))[0])
+        answer = self.ask(question([line(0.3, above=110.0, counting_since=NIGHT)]))
+        self.assertNotIn("options_chance", answer["questions"][0]["lines"][0])
+        self.assertIn("close enough", answer["missing"][0]["why"])
 
     def test_the_answer_says_which_options_it_used(self):
         self.assertEqual(self.ask(question([line(0.3, above=110.0)]))["questions"][0]["options_used"],
@@ -109,11 +111,19 @@ class Odds(unittest.TestCase):
         self.assertTrue(any("decided by" in warning for warning in self.ask(same, other)["warnings"]))
 
     def test_says_when_a_touch_doesnt_say_when_it_starts(self):
-        self.assertIn("starts to count", self.ask(question([line(0.3, above=110.0)]))["missing"][0]["what"])
+        self.assertIn("start to count", self.ask(question([line(0.3, above=110.0)]))["missing"][0]["what"])
         started = line(0.3, above=110.0, counting_since=NIGHT)
         answer = self.ask(question([started]))
         self.assertEqual(answer["missing"], [])
         self.assertEqual(answer["questions"][0]["lines"][0]["counting_since"], "2026-12-22T08:22:00Z")
+
+    def test_the_fed_has_odds_without_having_a_price(self):
+        decision = Line(market="other:1", outcome="No change", bid=0.14, ask=0.15)
+        self.t.sources["other"].asked = {"rate:FED": [question([decision], PaysOn.DECISION)]}
+        answer = self.t.odds("fed", by="2026-12-31")
+        self.assertEqual(answer["questions"][0]["lines"],
+                         [{"market": "other:1", "outcome": "No change", "chance": 0.145, "bid": 0.14, "ask": 0.15}])
+        self.assertEqual(answer["missing"], [])
 
     def test_one_venue_being_down_doesnt_hide_the_others(self):
         self.t.catalog.markets()

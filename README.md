@@ -85,9 +85,10 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | Coinbase | Crypto in dollars | None |
 | Deribit | Options on crypto | None |
 | Alpaca | Real US shares | Free key |
+| Polymarket | Odds on prices, and on what the Fed will do | None |
 | US Treasury | Official Treasury yields, once each business day | None |
 
-Options come from Bybit and Deribit, and odds from Hyperliquid. Your own positions are next, then decentralized exchanges.
+Options come from Bybit and Deribit, and odds from Hyperliquid and Polymarket. Your own positions are next, then decentralized exchanges.
 
 ## Is it safe?
 
@@ -102,7 +103,7 @@ Options come from Bybit and Deribit, and odds from Hyperliquid. Your own positio
 - Options on crypto exchanges aren't the same contracts as the ones on CME or US stock exchanges. On Bybit, one contract covers one coin or one share and pays out in USDT. Its Tesla options are options on Bybit's Tesla perpetual, and the perpetual can drift from the real share. Deribit has two kinds of Bitcoin option, and one is priced and paid in bitcoin. Every answer states these terms.
 - Free Alpaca prices come from IEX, one small US exchange. Its last trade can differ from the main market, especially for quieter stocks.
 - USDT and USDC are counted as one dollar each.
-- Bybit blocks people in the US and mainland China. Hyperliquid's and Deribit's terms restrict people in the US. Coinbase works there.
+- Bybit blocks people in the US and mainland China. Hyperliquid's and Deribit's terms restrict people in the US. Polymarket restricts people in a number of countries. Coinbase works in the US.
 - It's new. If a number looks wrong, please [open an issue](https://github.com/studiotrade/studiotrade-agent-terminal/issues).
 
 This is a tool for looking things up. It isn't financial advice.

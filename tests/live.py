@@ -9,6 +9,7 @@ import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +32,7 @@ SETTLED = {"bybit:options/BTC", "bybit:options/ETH", "bybit:options/TSLA", "bybi
            "deribit:options/BTC", "deribit:options/ETH", "deribit:options/SOL_USDC"}
 YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y", "10Y", "30Y")}
 POINTS_APART = 0.5
-ODDS = {"hyperliquid:BTC"}
+ODDS = ("hyperliquid", "polymarket")
 ODDS_APART = 0.15
 BITCOIN = {"bybit:BTCUSDT", "bybit:spot/BTCUSDT", "hyperliquid:BTC", "coinbase:BTC-USD"}
 
@@ -183,7 +184,8 @@ def main() -> int:
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((yields, market) for market in everything if market.id in YIELDS),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
-            *((odds, market) for market in everything if market.id in ODDS),
+            *((odds, replace(market, id=f"{source}:BTC", source=source)) for source in ODDS
+              for market in everything if market.id == "hyperliquid:BTC"),
             *((settlements, market) for market in everything if market.id in SETTLED),
             *((splits, market) for market in everything if market.id in changing)]
 
@@ -196,7 +198,7 @@ def main() -> int:
 
         with ThreadPoolExecutor(4) as pool:
             found = list(pool.map(run, checks))
-        missing = (BITCOIN | ODDS | SETTLED | set(YIELDS)) - {market.id for market in everything}
+        missing = (BITCOIN | SETTLED | set(YIELDS)) - {market.id for market in everything}
         for (look, market), problems in zip(checks, found, strict=True):
             name = f"{market.id} {look.__name__}"
             print("\n".join(f"WRONG  {name}: {problem}" for problem in problems) or f"ok     {name}")

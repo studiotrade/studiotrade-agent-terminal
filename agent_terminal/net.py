@@ -3,6 +3,7 @@
 import json
 import urllib.error
 import urllib.request
+import zlib
 from typing import Any
 
 from .errors import TerminalError
@@ -27,11 +28,14 @@ def fetch_text(url: str, *, body: dict | None = None, headers: dict | None = Non
     request = urllib.request.Request(
         url,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"User-Agent": "studiotrade-agent-terminal", "Content-Type": "application/json", **(headers or {})},
+        headers={"User-Agent": "studiotrade-agent-terminal", "Content-Type": "application/json", "Accept-Encoding": "gzip",
+                 **(headers or {})},
     )
     try:
         with _opener.open(request, timeout=timeout) as response:
             raw = response.read(MAX_BYTES + 1)
+            if response.headers.get("Content-Encoding") == "gzip":
+                raw = zlib.decompressobj(31).decompress(raw, MAX_BYTES + 1)
     except urllib.error.HTTPError as error:
         code = {401: "bad_key", 403: "refused", 404: "not_found", 429: "too_many_requests",
                 451: "refused"}.get(error.code, "source_error")
@@ -39,6 +43,8 @@ def fetch_text(url: str, *, body: dict | None = None, headers: dict | None = Non
         raise TerminalError(code, f"{host} answered {error.code}.{hint}") from None
     except OSError as error:
         raise TerminalError("unreachable", f"Couldn't reach {host}: {getattr(error, 'reason', error)}") from None
+    except zlib.error:
+        raise TerminalError("source_error", f"{host} sent something that can't be unpacked") from None
     if len(raw) > MAX_BYTES:
         raise TerminalError("source_error", f"{host} sent too much data")
     return raw.decode("utf-8", "replace")

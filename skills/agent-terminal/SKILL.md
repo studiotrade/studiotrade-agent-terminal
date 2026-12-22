@@ -1,6 +1,6 @@
 ---
 name: agent-terminal
-description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options, the odds of reaching a price, and price alerts for crypto, US stocks, commodities and currencies on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca, plus official US Treasury yields. Use it when someone asks what something trades at, what a trade would cost, how options are priced, how likely a level is, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
+description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options, the odds of reaching a price, and price alerts for crypto, US stocks, commodities and currencies on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca, plus official US Treasury yields and Polymarket odds, including what the Fed will do. Use it when someone asks what something trades at, what a trade would cost, how options are priced, how likely a level is, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
 license: MIT
 ---
 
@@ -24,6 +24,7 @@ agent-terminal options BTC                              # every expiry
 agent-terminal options BTC --expiry 2027-01-29 --around 60000 --strikes 5
 agent-terminal odds BTC                                 # every date with odds on it
 agent-terminal odds BTC --by 2026-12-31                 # odds of each level, beside options
+agent-terminal odds fed                                 # rate decisions
 ```
 
 You can name an asset (`TSLA`, `stock:STX`) or one market (`bybit:TSLAUSDT`). If a name could mean several things, the error lists them. Don't guess.

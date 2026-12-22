@@ -19,6 +19,7 @@ READ_ONLY = (
     "https://data.alpaca.markets/v2/stocks/",
     "https://www.deribit.com/api/v2/public/get_",
     "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/",
+    "https://gamma-api.polymarket.com/events/",
 )
 THIS_COMPUTER = "http://127.0.0.1:"
 

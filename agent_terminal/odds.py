@@ -9,6 +9,7 @@ from .errors import TerminalError
 from .greeks import price
 from .hours import NEW_YORK
 from .model import Chain, Kind, Line, Option, PaysOn, Question, Side, iso
+from .names import ONLY_ODDS
 from .text import say, tidy
 
 if TYPE_CHECKING:
@@ -33,7 +34,8 @@ def odds(terminal: "Terminal", target: str, by: str | None = None, pays_on: str 
     """Without a date, how many lines end on each one. With a date, the lines."""
     if not 1 <= lines <= 500:
         raise TerminalError("bad_lines", "Ask for between 1 and 500 lines")
-    asset = terminal.catalog.resolve(target)[0]
+    named = ONLY_ODDS.get(target.strip().upper(), target)
+    asset = named if named in ONLY_ODDS.values() else terminal.catalog.resolve(target)[0]
     found, missing = _everything(terminal, asset)
     found = [question for question in found if question.ends > terminal.now() and pays_on in (None, question.pays_on)]
     if not found:
@@ -49,6 +51,8 @@ def odds(terminal: "Terminal", target: str, by: str | None = None, pays_on: str 
                             choices=list(days))
     smiles, unknown = _smiles(terminal, asset)
     rows = [_row(terminal, question, smiles, lines, around) for question in days[by]]
+    if smiles and not all("options_used" in row for row in rows):
+        unknown.append({"what": "options_chance on some of these", "why": "No options expire close enough to when they end"})
     return terminal.answer({"asset": asset, "by": by, "questions": rows}, _warnings(days[by], rows),
                            missing + unknown + _unsaid(days[by]))
 
@@ -201,5 +205,5 @@ def _warnings(questions: list[Question], rows: list[dict]) -> list[str]:
 def _unsaid(questions: list[Question]) -> list[dict]:
     silent = sorted({question.source for question in questions if question.pays_on == PaysOn.TOUCH
                      and any(line.counting_since is None for line in question.lines)})
-    return [{"what": f"when each touch on {source} starts to count", "why": f"{source} doesn't say in its list"}
+    return [{"what": f"when some touches on {source} start to count", "why": "Its list gives no date, so read its rules"}
             for source in silent]
