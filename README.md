@@ -64,6 +64,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | `price` | The price everywhere it trades, compared with the real thing |
 | `history` | Past prices or funding rates |
 | `book` | The order book, and what a trade of a given size would cost |
+| `options` | Every expiry at a glance, or the prices, volatility and Greeks for one |
 | `watch` | Wakes your agent when a price crosses a level, or when the data stops |
 | `status` | What's connected, what's broken, and whether the US market is open |
 
@@ -74,7 +75,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | Coinbase | Crypto in dollars | None |
 | Alpaca | Real US shares | Free key |
 
-Options, your own positions, and decentralized exchanges come next, in that order.
+Options come from Bybit so far: Bitcoin, Ether, Tesla, Nvidia and a dozen or so others. Deribit is next, then your own positions, then decentralized exchanges.
 
 ## Is it safe?
 
@@ -86,6 +87,7 @@ Options, your own positions, and decentralized exchanges come next, in that orde
 ## What to watch out for
 
 - Exchanges don't always say which company or coin a market follows. When only the ticker matches, the answer says `ticker_only`. If the price is far from the others, you'll get a warning.
+- Options on crypto exchanges aren't the same contracts as the ones on CME or US stock exchanges. On Bybit, one contract covers one coin or one share and pays out in USDT. Its Tesla options are options on Bybit's Tesla perpetual, and the perpetual can drift from the real share. Every answer states these terms.
 - Free Alpaca prices come from IEX, one small US exchange. Its last trade can differ from the main market, especially for quieter stocks.
 - USDT and USDC are counted as one dollar each.
 - Bybit blocks people in the US and mainland China. Hyperliquid's terms restrict people in the US. Coinbase works there.

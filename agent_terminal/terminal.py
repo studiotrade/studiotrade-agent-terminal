@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
-from . import book, feed, history, prices
+from . import book, feed, history, options, prices
 from .catalog import Catalog
 from .errors import TerminalError
 from .hours import us_session
@@ -53,6 +53,10 @@ class Terminal:
     def book(self, target: str, size: float | None = None, usd: float | None = None) -> dict:
         """The best prices, how much is waiting, and what a given size would cost."""
         return book.book(self, target, size, usd)
+
+    def options(self, target: str, expiry: str | None = None, strikes: int = 10, around: float | None = None) -> dict:
+        """Every expiry at a glance, or one expiry strike by strike."""
+        return options.options(self, target, expiry, strikes, around)
 
     def status(self) -> dict:
         """What's connected, and what's old or broken."""

@@ -2,7 +2,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ..errors import TerminalError
-from ..model import Book, Candle, Market, Quote, Rate
+from ..model import Book, Candle, Chain, Market, Quote, Rate
 from ..net import fetch_json
 
 
@@ -45,6 +45,9 @@ class Source:
 
     def book(self, market: Market) -> Book:
         raise self.unsupported("an order book")
+
+    def options(self, market: Market) -> Chain:
+        raise self.unsupported("options")
 
     def unsupported(self, what: str, **details: Any) -> TerminalError:
         return TerminalError("not_available", f"{self.name} doesn't offer {what} for this market", **details)
