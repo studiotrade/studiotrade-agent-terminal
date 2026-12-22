@@ -1,15 +1,22 @@
 """Mistakes we've made once and don't want to make again, checked in the code itself."""
 
 import ast
+import contextlib
 import io
 import re
+import shlex
 import tokenize
 import unittest
+
+from agent_terminal.cli import parser
+from agent_terminal.commands import COMMANDS
 
 from .test_promises import ROOT, SHIPPED
 
 ASKS_SOURCES = {"agent_terminal/feed.py", "agent_terminal/catalog.py"}
 LONGEST_DESCRIPTION = 420
+SKILL = ROOT / "skills/agent-terminal/SKILL.md"
+GUIDES = (ROOT / "AGENTS.md", SKILL)
 LONGEST_GUIDE = 1100
 OURS = [*SHIPPED, *sorted((ROOT / "tests").rglob("*.py"))]
 
@@ -41,6 +48,18 @@ def names_that_are_gone(page: str, shipped: str) -> list[str]:
     return sorted({name for name in re.findall(r"`([a-z][a-z0-9_]*)`", page) if not re.search(rf"\b{name}\b", shipped)})
 
 
+def refused_examples(page: str) -> list[str]:
+    """Every command a page shows, if the terminal wouldn't take it."""
+    refused = []
+    for line in re.findall(r"^(?:\$ )?(?:\./)?agent-terminal (.+)", page, re.M):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                parser().parse_args(shlex.split(line, comments=True))
+        except SystemExit:
+            refused.append(line)
+    return refused
+
+
 class HouseRules(unittest.TestCase):
     def check(self, rule, files, bad: str) -> None:
         self.assertTrue(rule("agent_terminal/new.py", bad), "the rule should catch this")
@@ -56,16 +75,31 @@ class HouseRules(unittest.TestCase):
     def test_descriptions_stay_short(self):
         self.check(long_descriptions, OURS, f'"""{"This is fine because. " * 30}"""')
 
-    def test_the_agent_guide_stays_short(self):
-        words = len((ROOT / "AGENTS.md").read_text().split())
+    def test_the_guides_for_agents_stay_short(self):
+        words = sum(len(page.read_text().split("---\n", 2)[-1].split()) for page in GUIDES)
         self.assertLessEqual(words, LONGEST_GUIDE,
-                             "AGENTS.md is too long. Let the answer explain itself with a better field name, a warning or "
-                             "an error message, then cut the explanation here.")
+                             "AGENTS.md and the skill are too long together. Let the answer explain itself with a better "
+                             "field name, a warning or an error message, then cut the explanation there.")
 
     def test_the_docs_only_name_things_that_exist(self):
         shipped = "\n".join(path.read_text() for path in SHIPPED)
-        for page in ("AGENTS.md", "README.md"):
-            with self.subTest(page=page):
-                self.assertEqual(names_that_are_gone((ROOT / page).read_text(), shipped), [],
-                                 f"{page} uses names the code doesn't have any more. Update the page.")
+        for page in (*GUIDES, ROOT / "README.md"):
+            with self.subTest(page=page.name):
+                self.assertEqual(names_that_are_gone(page.read_text(), shipped), [],
+                                 f"{page.name} uses names the code doesn't have any more. Update the page.")
+                self.assertEqual(refused_examples(page.read_text()), [],
+                                 f"{page.name} shows commands the terminal refuses. Update the page.")
         self.assertEqual(names_that_are_gone("Read `old_field` and `terms`.", "terms"), ["old_field"])
+        self.assertEqual(refused_examples("agent-terminal find gold\nagent-terminal find --all"), ["find --all"])
+
+    def test_every_command_is_explained(self):
+        for page, form in ((SKILL, "agent-terminal {}"), (ROOT / "README.md", "| `{}` |")):
+            unexplained = [name for name in COMMANDS if form.format(name) not in page.read_text()]
+            self.assertEqual(unexplained, [], f"{page.name} doesn't mention these commands. Add them.")
+
+    def test_apps_can_load_the_skill(self):
+        """Apps need the name to match the folder, and stop reading a description at 1,024 letters."""
+        fields = dict(line.split(": ", 1) for line in SKILL.read_text().split("---\n")[1].splitlines())
+        self.assertEqual(fields["name"], SKILL.parent.name)
+        self.assertLessEqual(len(fields["description"]), 1024)
+        self.assertNotIn(": ", fields["description"], "a colon and a space would break the header")

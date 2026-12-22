@@ -46,8 +46,9 @@ Give this to your agent:
 Set up the Studiotrade Agent Terminal for me from
 https://github.com/studiotrade/studiotrade-agent-terminal
 
-Read AGENTS.md first. Then ask it for the price of Tesla and explain the
-answer to me, including any warnings and anything that's missing.
+Read AGENTS.md first, and set up the skill. Then ask it for the price of
+Tesla and explain the answer to me, including any warnings and anything
+that's missing.
 ```
 
 It needs Python 3.11 or newer. There's nothing else to install, and most prices work without an account.

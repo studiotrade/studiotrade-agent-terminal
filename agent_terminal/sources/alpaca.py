@@ -30,7 +30,7 @@ class Source(base.Source):
     def problem(self) -> str | None:
         key, secret = self._keys()
         if not key or not secret:
-            return "Needs a free Alpaca paper-trading key. See 'Real share prices' in the README."
+            return "Needs a free Alpaca paper-trading key. See 'Real share prices' in AGENTS.md."
         if not key.startswith("PK"):
             return "This isn't a paper-trading key (those start with PK). Keys that can trade real money are refused."
         return None
