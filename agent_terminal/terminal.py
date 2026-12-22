@@ -3,14 +3,16 @@
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 
+from . import prices
 from .catalog import Catalog
 from .errors import TerminalError
 from .hours import us_session
-from .model import iso
+from .model import Market, Quote, iso
 from .sources import load_sources
 from .store import Store, home
-from .text import say
+from .text import say, tidy
 
 
 def load_config() -> dict:
@@ -38,6 +40,10 @@ class Terminal:
         """The asset and every market it trades on."""
         return self.catalog.find(text)
 
+    def price(self, target: str, futures: bool = False) -> dict:
+        """What it costs everywhere it trades, next to the real thing."""
+        return prices.price(self, target, futures)
+
     def status(self) -> dict:
         """What's connected, and what's old or broken."""
         rows = []
@@ -52,6 +58,22 @@ class Terminal:
                 "us_stock_market": us_session(self.now()), "data_folder": str(home())}
 
     # What the commands share
+
+    def quote(self, market: Market) -> Quote | Exception:
+        try:
+            quote = self.sources[market.source].quote(market)
+            if quote.price is None:
+                raise TerminalError("no_price", "The venue has no price for this market right now")
+            self.note(market.source)
+            self.store.save(f"last:{market.id}", {"price": tidy(quote.price / market.units), "time": iso(quote.time)}, self.now())
+            return quote
+        except Exception as error:
+            self.note(market.source, error)
+            return error
+
+    def quotes(self, markets: list[Market]) -> list[tuple[Market, Quote | Exception]]:
+        with ThreadPoolExecutor(8) as pool:
+            return list(zip(markets, pool.map(self.quote, markets)))
 
     def note(self, source: str, error: Exception | None = None) -> None:
         key = f"health:{source}"
