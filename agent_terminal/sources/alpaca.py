@@ -11,17 +11,22 @@ from urllib.parse import quote as escape
 from urllib.parse import urlencode
 
 from ..errors import TerminalError
+from ..hours import closing_time
 from ..model import Candle, Kind, Link, Market, Quote, TimeFrom, Unit, from_iso, iso, number
 from . import base
 
 API = "https://data.alpaca.markets/v2/stocks/"
+FEEDS = {"iex": "Last trade on IEX, one small US exchange",
+         "delayed_sip": "Last trade on any US exchange, sent 15 minutes late"}
+WHOLE_MARKET_DELAY_SECONDS = 16 * 60
 INTERVALS = {"1m": ("1Min", 60), "5m": ("5Min", 300), "15m": ("15Min", 900), "1h": ("1Hour", 3600),
              "4h": ("4Hour", 14400), "1d": ("1Day", 86400)}
 
 
 class Source(base.Source):
     name = "alpaca"
-    about = "Real US shares. Needs a free paper-trading key. Free live prices come from one exchange, IEX."
+    about = ("Real US shares. Needs a free paper-trading key. Live trades come from one exchange, IEX, "
+             "and the whole market is 15 minutes late.")
 
     def _keys(self) -> tuple[str, str]:
         return (os.environ.get("ALPACA_KEY") or self.config.get("key") or "",
@@ -40,7 +45,7 @@ class Source(base.Source):
         if problem:
             raise TerminalError("needs_key", problem)
         key, secret = self._keys()
-        return self.fetch(API + path + "?" + urlencode({"feed": "iex", **query}),
+        return self.fetch(API + path + "?" + urlencode(query),
                           headers={"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret})
 
     def market_for(self, asset: str, region: str, name: str) -> Market | None:
@@ -51,17 +56,30 @@ class Source(base.Source):
                       link=Link.CONFIRMED, name=name, region=region)
 
     def quote(self, market: Market) -> Quote:
-        answer = self._get(f"{escape(market.symbol)}/snapshot")
-        trade = answer.get("latestTrade") or {}
-        return Quote(market=market.id, time=from_iso(trade["t"]) if trade.get("t") else None,
-                     time_from=TimeFrom.LAST_TRADE, last=number(trade.get("p")),
-                     note="Last trade on IEX, one small US exchange")
+        """A free key gets IEX straight away and the whole market 15 minutes late. Use whichever traded last."""
+        trades, problems = [], []
+        for feed, note in FEEDS.items():
+            try:
+                trade = self._get(f"{escape(market.symbol)}/snapshot", feed=feed).get("latestTrade") or {}
+            except TerminalError as error:
+                problems.append(error)
+                continue
+            if trade.get("t") and number(trade.get("p")):
+                trades.append((from_iso(trade["t"]), float(trade["p"]), note))
+        if not trades:
+            raise problems[0] if problems else TerminalError("no_price", f"Alpaca has no trades for {market.symbol}")
+        when, price, note = max(trades)
+        return Quote(market=market.id, time=when, time_from=TimeFrom.LAST_TRADE, last=price, note=note)
+
+    def _now(self) -> float:
+        return time.time()
 
     def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
-        """Markets are shut most of the week, so this looks back much further than it seems to need."""
+        """The whole market, up to 16 minutes ago. Markets are shut most of the week, so this looks back a long way."""
         name, seconds = INTERVALS[interval]
-        start = iso(time.time() - max(seconds * limit * 6, 7 * 86400))
-        answer = self._get(f"{escape(market.symbol)}/bars", timeframe=name, limit=limit, sort="desc", start=start,
-                           adjustment="split")
-        return [Candle(time=from_iso(r["t"]), open=r["o"], high=r["h"], low=r["l"], close=r["c"], volume=r["v"])
+        end = self._now() - WHOLE_MARKET_DELAY_SECONDS
+        answer = self._get(f"{escape(market.symbol)}/bars", timeframe=name, limit=limit, sort="desc", feed="sip",
+                           start=iso(end - max(seconds * limit * 6, 7 * 86400)), end=iso(end), adjustment="split")
+        return [Candle(time=(start := from_iso(r["t"])), open=r["o"], high=r["h"], low=r["l"], close=r["c"], volume=r["v"],
+                       complete=(closing_time(start) if interval == "1d" else start + seconds) <= end)
                 for r in reversed(answer.get("bars") or [])]

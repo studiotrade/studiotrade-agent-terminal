@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from . import feed
 from .errors import TerminalError
-from .model import REAL, Kind, Market, iso
+from .model import REAL, Candle, Kind, Market, iso
 from .prices import busiest
 from .text import tidy
 
@@ -43,13 +43,17 @@ def history(terminal: "Terminal", target: str, interval: str = "1d", limit: int 
     rows = [{"time": iso(candle.time),
              **{name: tidy(value) for name in ("open", "high", "low", "close", "volume")
                 if (value := getattr(candle, name)) is not None},
-             "complete": market.kind == Kind.OFFICIAL or candle.time + every <= terminal.now()} for candle in candles]
+             "complete": market.kind == Kind.OFFICIAL or finished(candle, every, terminal.now())} for candle in candles]
     if len(rows) < limit:
         warnings.append(f"Asked for {limit} rows and got {len(rows)}.")
     if rows and not rows[-1]["complete"]:
         warnings.append("The last row is still in progress.")
     return terminal.answer({"asset": asset, "market": market.id, "unit": market.unit, "interval": interval, "rows": rows},
                            warnings, missing)
+
+
+def finished(candle: Candle, every: float, now: float) -> bool:
+    return candle.time + every <= now if candle.complete is None else candle.complete
 
 
 def _funding(terminal: "Terminal", asset: str, markets: list[Market], limit: int) -> dict:

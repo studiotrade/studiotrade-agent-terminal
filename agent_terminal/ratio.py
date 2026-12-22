@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from . import feed
 from .errors import TerminalError
-from .history import INTERVALS
+from .history import INTERVALS, finished
 from .model import REAL, Kind, Market, Quote, iso
 from .prices import busiest, old
 from .text import say, tidy
@@ -24,14 +24,16 @@ def ratio(terminal: "Terminal", top: str, bottom: str, interval: str = "1d", lim
     if over == under:
         raise TerminalError("same_thing", f"{top} and {bottom} are both {over}. Use price to compare its markets.")
     one, two = _pair(terminal, (over, over_markets), (under, under_markets))
-    top_now, bottom_now, newest_finished = _now(terminal, one), _now(terminal, two), terminal.now() - INTERVALS[interval]
-    first, second = ({candle.time: candle.close for candle in feed.candles(terminal, market, interval, limit)}
+    top_now, bottom_now, every, now = _now(terminal, one), _now(terminal, two), INTERVALS[interval], terminal.now()
+    first, second = ({candle.time: candle for candle in feed.candles(terminal, market, interval, limit)}
                      for market in (one, two))
-    past = {time: first[time] / second[time] for time in sorted(first.keys() & second.keys())}
+    both = sorted(first.keys() & second.keys())
+    past = {time: first[time].close / second[time].close for time in both}
+    done = {time for time in both if finished(first[time], every, now) and finished(second[time], every, now)}
     current = top_now["price"] / bottom_now["price"]
-    rows = [{"time": iso(time), "ratio": tidy(value), "complete": time <= newest_finished} for time, value in past.items()]
+    rows = [{"time": iso(time), "ratio": tidy(value), "complete": time in done} for time, value in past.items()]
     return terminal.answer({"ratio": tidy(current), "top": top_now, "bottom": bottom_now, "interval": interval,
-                            **_range(current, [value for time, value in past.items() if time <= newest_finished]),
+                            **_range(current, [value for time, value in past.items() if time in done]),
                             "rows": rows}, _warnings(top_now, bottom_now, len(rows), limit))
 
 

@@ -128,7 +128,10 @@ class Quote:
 
 @dataclass(kw_only=True)
 class Candle:
-    """Prices and volume over one stretch of time, which starts at `time`. Official figures only have a close."""
+    """Prices and volume over one stretch of time, which starts at `time`. Official figures only have a close.
+
+    `complete` is for a source that knows better than the clock, such as one that runs late.
+    """
 
     time: float
     close: float
@@ -136,6 +139,7 @@ class Candle:
     high: float | None = None
     low: float | None = None
     volume: float | None = None
+    complete: bool | None = None
 
 
 @dataclass(kw_only=True)

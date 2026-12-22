@@ -51,6 +51,12 @@ def _trading_day(day: date) -> bool:
     return day.weekday() < 5 and day not in holidays(day.year)
 
 
+def closing_time(moment: float) -> float:
+    """When the regular session ends on that day in New York."""
+    day = datetime.fromtimestamp(moment, NEW_YORK).date()
+    return datetime.combine(day, _close(day), NEW_YORK).timestamp()
+
+
 def us_session(now: float) -> dict:
     """Is the regular session open, and when did it last close or next open?"""
     here = datetime.fromtimestamp(now, NEW_YORK)
