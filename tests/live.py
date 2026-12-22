@@ -3,6 +3,7 @@
 Run `python3 -m tests.live` after changing a source. It catches what the other tests can't: an exchange that changed.
 """
 
+import math
 import statistics
 import sys
 import tempfile
@@ -14,7 +15,7 @@ from typing import Any
 from agent_terminal import feed
 from agent_terminal.greeks import greeks, price
 from agent_terminal.hours import us_session
-from agent_terminal.model import Chain, Kind, Market, Option, from_iso, iso
+from agent_terminal.model import Chain, Happening, Kind, Market, Option, from_iso, iso
 from agent_terminal.sources import bybit, deribit, load_sources
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
@@ -99,6 +100,28 @@ def _deribit_settlements(terminal: Terminal, market: Market) -> Iterator[tuple[f
             yield row["delivery_price"], [value for time, value in index if end - HALF_HOUR <= time / 1000 <= end]
 
 
+def splits(terminal: Terminal, market: Market) -> Iterator[str]:
+    """`history` has no warning about splits because Bybit rewrites its old prices. Check that it still does."""
+    events = feed.events(terminal, market)
+    if not events:
+        yield "the exchange lists a split or dividend here and we don't show it"
+    for event in events:
+        if event.done and event.what != Happening.DIVIDEND and market.kind == Kind.PERP:
+            hours = feed.candles(terminal, market, "1h", 400)
+            before = [hour.close for hour in hours if hour.time < event.time]
+            after = [hour.open for hour in hours if hour.time >= event.time]
+            if before and after and abs(math.log(after[0] / before[-1])) > math.log(event.amount) / 2:
+                yield "its price history jumps at the split, so `history` needs a warning too"
+
+
+def _split_or_paying(terminal: Terminal) -> set[str]:
+    def ask(category: str) -> list:
+        return terminal.sources["bybit"].fetch(f"{bybit.API}corporate-action?category={category}")["result"]["list"]
+
+    return ({f"bybit:{row['symbol']}" for row in ask("linear")}
+            | {f"bybit:options/{row['baseCoin']}" for row in ask("option")})
+
+
 def _adds_up(chain: Chain, option: Option) -> bool:
     fair = price(option.side, option.forward, option.strike, option.expiry - chain.time, option.iv or 0)
     mark = (option.mark or 0) if option.coin_mark is None else option.coin_mark * option.forward
@@ -123,11 +146,12 @@ def _venue_greeks(terminal: Terminal, market: Market, chain: Chain) -> Iterator[
 def main() -> int:
     with tempfile.TemporaryDirectory() as folder:
         terminal = Terminal(load_sources({})[0], Store(Path(folder) / "live.db"))
-        everything = terminal.catalog.markets()
+        everything, changing = terminal.catalog.markets(), _split_or_paying(terminal)
         checks: list[tuple[Callable[[Terminal, Market], Iterator[str]], Market]] = [
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
-            *((settlements, market) for market in everything if market.id in SETTLED)]
+            *((settlements, market) for market in everything if market.id in SETTLED),
+            *((splits, market) for market in everything if market.id in changing)]
 
         def run(check: tuple[Callable[[Terminal, Market], Iterator[str]], Market]) -> list[str]:
             look, market = check

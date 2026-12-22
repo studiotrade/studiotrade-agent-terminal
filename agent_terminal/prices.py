@@ -3,9 +3,10 @@
 import statistics
 from typing import TYPE_CHECKING
 
+from . import events
 from .errors import TerminalError
 from .hours import us_session
-from .model import Kind, Link, Market, Quote, Unit, iso, name_of
+from .model import Kind, Link, Market, Quote, Unit, from_iso, iso, name_of
 from .text import say, span, tidy
 
 if TYPE_CHECKING:
@@ -30,6 +31,10 @@ def price(terminal: "Terminal", target: str, futures: bool = False) -> dict:
             rows.append(_row(terminal, market, quote))
     rows.sort(key=lambda row: -(row.get("volume_24h_usd") or 0))
     warnings = _compare(terminal, asset, next((m.region for m in markets if m.region), ""), rows, real, missing)
+    shown = {row["market"] for row in rows}
+    changes, unknown = events.notes(terminal, [market for market in markets if market.id in shown],
+                                    from_iso(real["time"]) if real else None)
+    warnings, missing = changes + warnings, missing + unknown
     if skipped:
         missing.append({"what": f"{len(skipped)} dated futures", "why": "Left out. Ask with futures on to include them."})
     return terminal.answer({"asset": asset, **({"name": name_of(markets)} if name_of(markets) else {}),

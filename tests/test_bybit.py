@@ -3,6 +3,7 @@
 import unittest
 
 from agent_terminal.errors import TerminalError
+from agent_terminal.model import Event
 from agent_terminal.sources import bybit
 
 from .fakes import market
@@ -70,3 +71,18 @@ class Bybit(unittest.TestCase):
         oil = source.options(market("bybit:options/CL", "commodity:OIL", "options"))
         self.assertIn("options on the perp", oil.terms.underlying)
         self.assertEqual((chain.index, chain.terms.contract_size, chain.terms.smallest_trade), (389, 1, 1))
+
+    def test_splits_and_dividends(self):
+        split = {"baseCoin": "TSLA", "actionType": "ReverseSplit", "status": "SUCCESS", "effectiveTime": 5000,
+                 "details": {"splitFactor": "10", "splitType": "REVERSE"}}
+        dividend = {"baseCoin": "TSLA", "actionType": "Dividend", "status": "WAITING", "effectiveTime": 6000,
+                    "details": {"dividendAmountPerShare": "0.25", "dividendCurrency": "USD",
+                                "installmentAmountPerShare": "5"}}
+        source = self.source(linear=[split], option=[dividend])
+        asked, fetch = [], source.fetch
+        source.fetch = lambda url: asked.append(url) or fetch(url)
+        perp, options = market("bybit:TSLAUSDT", "stock:TSLA"), market("bybit:options/TSLA", "stock:TSLA", "options")
+        options.symbol = "TSLA"
+        self.assertEqual(source.events(perp), [Event(what="reverse_split", time=5.0, done=True, amount=10.0)])
+        self.assertEqual(source.events(options), [Event(what="dividend", time=6.0, done=False, amount=0.25, currency="USD")])
+        self.assertTrue(all(url.endswith("baseCoin=TSLA") for url in asked), asked)
