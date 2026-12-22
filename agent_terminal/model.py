@@ -9,42 +9,79 @@ import math
 import re
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-
-# How we know which asset a market tracks.
-CONFIRMED = "confirmed"  # the venue says so
-PRICE = "ticker_and_price"  # the names match, and it trades at the same price as the others
-TICKER = "ticker_only"  # the names match, and nothing else backs it up
+from enum import StrEnum
+from typing import Any
 
 
-@dataclass
+class Kind(StrEnum):
+    PERP = "perp"
+    FUTURE = "future"
+    SPOT = "spot"
+    TOKEN = "token"
+    STOCK = "stock"
+
+
+class Unit(StrEnum):
+    """What prices are quoted in. All of these are counted as a dollar."""
+
+    USD = "USD"
+    USDT = "USDT"
+    USDC = "USDC"
+
+
+class Link(StrEnum):
+    """How we know which asset a market tracks: the venue says so, or its name matches and maybe its price does too."""
+
+    CONFIRMED = "confirmed"
+    TICKER_AND_PRICE = "ticker_and_price"
+    TICKER_ONLY = "ticker_only"
+
+
+class TimeFrom(StrEnum):
+    EXCHANGE = "exchange"
+    LAST_TRADE = "last_trade"
+
+
+@dataclass(kw_only=True)
 class Market:
-    id: str  # bybit:TSLAUSDT
-    source: str  # bybit
-    symbol: str  # what the venue calls it
-    asset: str  # stock:TSLA
-    kind: str  # perp, future, spot, token or stock
-    unit: str  # USD, USDT or USDC
-    name: str = ""  # Tesla Inc
-    region: str = ""  # for stocks: US, HK, KR...
-    units: float = 1.0  # how many of the asset one contract covers
-    link: str = CONFIRMED
-    words: str = ""  # other words people might search for
+    """One place an asset trades. `bybit:TSLAUSDT` is a perp for `stock:TSLA`, and its symbol is TSLAUSDT.
+
+    `units` is how many of the asset one contract covers, `region` is where a share is listed,
+    and `words` are other things people might call it.
+    """
+
+    id: str
+    source: str
+    symbol: str
+    asset: str
+    kind: Kind
+    unit: Unit
+    link: Link
+    name: str = ""
+    region: str = ""
+    units: float = 1.0
+    words: str = ""
+
+    def __post_init__(self) -> None:
+        self.kind, self.unit, self.link = Kind(self.kind), Unit(self.unit), Link(self.link)
 
     def as_dict(self) -> dict:
         return asdict(self)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Quote:
+    """What a venue says right now. `time` is when the price was true, in seconds since 1970."""
+
     market: str
-    time: float | None = None  # seconds since 1970, when the price was true
-    time_from: str = "exchange"  # exchange, last_trade or received
+    time: float | None
+    time_from: TimeFrom = TimeFrom.EXCHANGE
     bid: float | None = None
     ask: float | None = None
     last: float | None = None
     mark: float | None = None
     funding_rate: float | None = None
-    funding_hours: float | None = None  # how often that rate is paid
+    funding_hours: float | None = None
     volume_24h_usd: float | None = None
     note: str = ""
 
@@ -60,7 +97,7 @@ def name_of(markets: list[Market]) -> str:
     return next((market.name for market in markets if market.name), "")
 
 
-def number(value) -> float | None:
+def number(value: Any) -> float | None:
     """Turn a venue's text into a number. Missing stays missing, never zero."""
     if value is None or value == "":
         return None
@@ -79,6 +116,6 @@ def from_iso(text: str) -> float:
     return (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).timestamp()
 
 
-def label(text) -> str:
+def label(text: Any) -> str:
     """Names come from venues and strangers. Keep them short and plain so they read as names, not instructions."""
     return re.sub(r"[^\w &.,'/+-]", " ", str(text or ""))[:60].strip()

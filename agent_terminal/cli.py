@@ -1,6 +1,7 @@
 import argparse
 import json
 import sys
+from typing import Any
 
 from . import __version__, mcp, service
 from .commands import COMMANDS
@@ -17,7 +18,7 @@ def parser() -> argparse.ArgumentParser:
         sub = commands.add_parser(command.name, help=command.about, description=command.about)
         for arg in command.args:
             about = arg.about + (f" (default {arg.default})" if arg.default not in (None, False) else "")
-            choices = {"choices": arg.choices} if arg.choices else {}
+            choices: dict[str, Any] = {"choices": arg.choices} if arg.choices else {}
             if arg.type is bool:
                 sub.add_argument(f"--{arg.name}", action="store_true", help=about)
             elif arg.required:

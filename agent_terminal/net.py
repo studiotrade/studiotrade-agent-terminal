@@ -3,6 +3,7 @@
 import json
 import urllib.error
 import urllib.request
+from typing import Any
 
 from .errors import TerminalError
 
@@ -12,14 +13,14 @@ MAX_BYTES = 20_000_000
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Never follow a redirect, so a key can't be passed on to another host."""
 
-    def redirect_request(self, *args, **kwargs):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         return None
 
 
 _opener = urllib.request.build_opener(_NoRedirect)
 
 
-def fetch_json(url: str, *, body: dict | None = None, headers: dict | None = None, timeout: float = 12):
+def fetch_json(url: str, *, body: dict | None = None, headers: dict | None = None, timeout: float = 12) -> Any:
     if not url.startswith("https://"):
         raise TerminalError("bad_url", "Only https addresses are allowed")
     host = url.split("/")[2]

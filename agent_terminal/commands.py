@@ -2,10 +2,14 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from . import watch
 from .errors import TerminalError
 from .history import INTERVALS
+
+if TYPE_CHECKING:
+    from .terminal import Terminal
 
 MARKET = "An asset (TSLA, bitcoin, stock:STX) or one market (bybit:TSLAUSDT)"
 
@@ -25,17 +29,17 @@ class Command:
     name: str
     about: str
     args: list[Arg]
-    run: Callable
+    run: Callable[..., dict]
     changes: bool = False
 
-    def __call__(self, terminal, given: dict) -> dict:
+    def __call__(self, terminal: "Terminal", given: dict) -> dict:
         unknown = set(given) - {arg.name for arg in self.args}
         if unknown:
             raise TerminalError("bad_request", f"{self.name} doesn't take {', '.join(sorted(unknown))}")
         return self.run(terminal, **{arg.name: _clean(arg, given.get(arg.name)) for arg in self.args})
 
 
-def _clean(arg: Arg, value):
+def _clean(arg: Arg, value: Any) -> Any:
     if value is None:
         if arg.required:
             raise TerminalError("bad_request", f"{arg.name} is missing")
@@ -57,7 +61,8 @@ def _clean(arg: Arg, value):
     return value
 
 
-def _watch(terminal, action, target, above, below, id, seconds) -> dict:
+def _watch(terminal: "Terminal", action: str, target: str | None, above: float | None, below: float | None,
+           id: int | None, seconds: float) -> dict:
     if action == "add":
         if not target:
             raise TerminalError("bad_request", "Say what to watch")

@@ -3,8 +3,9 @@
 import re
 import threading
 import time
+from typing import Any
 
-from ..model import CONFIRMED, TICKER, Market, Quote, label, number
+from ..model import Kind, Link, Market, Quote, Unit, label, number
 from ..names import asset_name
 from . import base
 
@@ -19,12 +20,12 @@ class Source(base.Source):
     name = "hyperliquid"
     about = "Perpetuals. No account needed. Its terms restrict people in the US."
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._lock = threading.Lock()
         self._stats: dict[str, tuple[float, dict]] = {}
 
-    def _ask(self, kind: str, **query):
+    def _ask(self, kind: str, **query: Any) -> Any:
         return self.fetch(API, body={"type": kind, **query})
 
     def markets(self) -> list[Market]:
@@ -36,14 +37,14 @@ class Source(base.Source):
         market_id = f"hyperliquid:{symbol}"
         if ":" not in symbol:
             bundle = re.fullmatch(r"k([A-Z]+)", symbol)  # kPEPE is a thousand PEPE
-            return Market(market_id, self.name, symbol, f"crypto:{bundle[1] if bundle else symbol}", "perp", "USD",
-                          units=1000.0 if bundle else 1.0, link=TICKER)
+            return Market(id=market_id, source=self.name, symbol=symbol, asset=f"crypto:{bundle[1] if bundle else symbol}",
+                          kind=Kind.PERP, unit=Unit.USD, units=1000.0 if bundle else 1.0, link=Link.TICKER_ONLY)
         ticker, about = symbol.split(":")[1], about or {}
-        kind = KINDS.get(about.get("category"), "other")
+        kind = KINDS.get(about.get("category") or "", "other")
         if kind == "stock" and re.fullmatch(r"[A-Z0-9.]+", about.get("displayName") or ""):
             ticker = about["displayName"]
-        return Market(market_id, self.name, symbol, asset_name(kind, ticker), "perp", "USD",
-                      words=label(" ".join(about.get("keywords") or [])), link=TICKER)
+        return Market(id=market_id, source=self.name, symbol=symbol, asset=asset_name(kind, ticker), kind=Kind.PERP,
+                      unit=Unit.USD, words=label(" ".join(about.get("keywords") or [])), link=Link.TICKER_ONLY)
 
     def confirm(self, market: Market) -> Market:
         if ":" not in market.symbol or not market.asset.startswith("stock:"):
@@ -51,7 +52,7 @@ class Source(base.Source):
         text = (self._ask("perpAnnotation", coin=market.symbol) or {}).get("description") or ""
         listed = LISTING.search(text)
         if listed and f"stock:{listed[1]}" == market.asset:
-            market.link, market.region = CONFIRMED, "US"
+            market.link, market.region = Link.CONFIRMED, "US"
         return market
 
     def _numbers(self, market: Market) -> dict:
@@ -67,9 +68,10 @@ class Source(base.Source):
 
     def quote(self, market: Market) -> Quote:
         row, book = self._numbers(market), self.book(market)
-        return Quote(market.id, book["time"], "exchange", book["bids"][0][0] if book["bids"] else None,
-                     book["asks"][0][0] if book["asks"] else None, None, number(row.get("markPx")),
-                     number(row.get("funding")), 1.0, number(row.get("dayNtlVlm")))
+        return Quote(market=market.id, time=book["time"], bid=book["bids"][0][0] if book["bids"] else None,
+                     ask=book["asks"][0][0] if book["asks"] else None, mark=number(row.get("markPx")),
+                     funding_rate=number(row.get("funding")), funding_hours=1.0,
+                     volume_24h_usd=number(row.get("dayNtlVlm")))
 
     def history(self, market: Market, interval: str, limit: int) -> list[dict]:
         now = time.time()

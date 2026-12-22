@@ -8,24 +8,29 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl, urlsplit
 
 from . import watch
 from .commands import COMMANDS
 from .errors import TerminalError
 
+if TYPE_CHECKING:
+    from .terminal import Terminal
+
 PORT = 8125
 KEEP_DAYS = 90
 
 
 class Handler(BaseHTTPRequestHandler):
-    terminal = None
+    terminal: "Terminal"
+    server: ThreadingHTTPServer
     timeout = 15
 
-    def do_GET(self):
+    def do_GET(self) -> None:
         self._respond(dict(parse_qsl(urlsplit(self.path).query)), writing=False)
 
-    def do_POST(self):
+    def do_POST(self) -> None:
         try:
             length = int(self.headers.get("Content-Length") or 0)
             if self.headers.get_content_type() != "application/json" or not 0 <= length <= 65536:
@@ -37,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "bad_request", "message": "Send a small JSON object"})
         self._respond(body, writing=True)
 
-    def _respond(self, given: dict, writing: bool):
+    def _respond(self, given: dict, writing: bool) -> None:
         port = self.server.server_address[1]
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Origin"):
             return self._send(403, {"error": "refused", "message": "Only programs on this computer can use this"})
@@ -54,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as error:
             self._send(500, {"error": "bug", "message": f"Something broke: {type(error).__name__}: {error}"})
 
-    def _send(self, code: int, body: dict):
+    def _send(self, code: int, body: dict) -> None:
         raw = json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
@@ -62,11 +67,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
-    def log_message(self, *args):
+    def log_message(self, *args: Any) -> None:
         pass
 
 
-def _look_after(terminal, stop: threading.Event):
+def _look_after(terminal: "Terminal", stop: threading.Event) -> None:
     tidied = 0.0
     while not stop.is_set():
         try:
@@ -80,7 +85,7 @@ def _look_after(terminal, stop: threading.Event):
         stop.wait(watch.CHECK_EVERY)
 
 
-def serve(terminal, port: int = PORT):
+def serve(terminal: "Terminal", port: int = PORT) -> None:
     handler = type("Handler", (Handler,), {"terminal": terminal})
     try:
         server = ThreadingHTTPServer(("127.0.0.1", port), handler)

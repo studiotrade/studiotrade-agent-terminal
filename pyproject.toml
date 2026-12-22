@@ -19,7 +19,15 @@ agent-terminal = "agent_terminal.cli:main"
 include = ["agent_terminal*"]
 
 [dependency-groups]
-checks = ["ruff==0.17.8"]
+checks = ["ruff==0.17.8", "mypy==2.5.0"]
+
+[tool.mypy]
+packages = ["agent_terminal"]
+python_version = "3.11"
+check_untyped_defs = true
+disallow_untyped_defs = true
+warn_unreachable = true
+strict_equality = true
 
 [tool.ruff]
 line-length = 125

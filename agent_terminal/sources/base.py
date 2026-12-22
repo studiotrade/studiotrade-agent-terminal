@@ -1,3 +1,6 @@
+from collections.abc import Callable
+from typing import Any
+
 from ..errors import TerminalError
 from ..model import Market, Quote
 from ..net import fetch_json
@@ -9,7 +12,7 @@ class Source:
     name = ""
     about = ""
 
-    def __init__(self, config: dict, fetch=fetch_json):
+    def __init__(self, config: dict, fetch: Callable[..., Any] = fetch_json) -> None:
         self.config = config
         self.fetch = fetch
 
@@ -44,5 +47,5 @@ class Source:
         """time, bids and asks. Best price first, each as [price, size]."""
         raise self.unsupported("an order book")
 
-    def unsupported(self, what: str, **details) -> TerminalError:
+    def unsupported(self, what: str, **details: Any) -> TerminalError:
         return TerminalError("not_available", f"{self.name} doesn't offer {what} for this market", **details)

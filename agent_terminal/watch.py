@@ -3,10 +3,15 @@
 import json
 import threading
 import time
+from sqlite3 import Row
+from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import Quote, iso
+from .model import Market, Quote, iso
 from .prices import busiest
+
+if TYPE_CHECKING:
+    from .terminal import Terminal
 
 QUIET_AFTER = 300  # seconds without a fresh price before we say so
 CHECK_EVERY = 5
@@ -14,16 +19,19 @@ CHECK_EVERY = 5
 worker = threading.local()  # a waiting thread looks here for `stop`, so its caller can cancel it
 
 
-def add(terminal, target: str, above: float | None, below: float | None) -> dict:
-    if (above is None) == (below is None):
+def add(terminal: "Terminal", target: str, above: float | None, below: float | None) -> dict:
+    if above is not None and below is None:
+        rule, level = "above", above
+    elif below is not None and above is None:
+        rule, level = "below", below
+    else:
         raise TerminalError("bad_watch", "Give one level: above or below")
     asset, markets = terminal.catalog.resolve(target)
     market = busiest(terminal, asset, markets)
     quote = terminal.quote(market)
-    if isinstance(quote, Exception):
+    if isinstance(quote, Exception) or quote.price is None:
         raise TerminalError("no_price", f"Can't watch {market.id} yet: {quote}")
-    rule, level, price, now = "above" if above is not None else "below", above if above is not None else below, \
-        quote.price / market.units, terminal.now()
+    price, now = quote.price / market.units, terminal.now()
     if (price >= level) if rule == "above" else (price <= level):
         raise TerminalError("already_there", f"{market.id} is already {rule} {level}: it's {price:.10g}", price=price)
     with terminal.store.db as db:
@@ -35,20 +43,20 @@ def add(terminal, target: str, above: float | None, below: float | None) -> dict
                                             "or use watch wait, which checks while it waits."]}
 
 
-def show(terminal) -> dict:
+def show(terminal: "Terminal") -> dict:
     rows = terminal.store.db.execute("select * from watches where done is null order by id").fetchall()
     return {"watches": [{"watch": r["id"], "market": r["market"], "rule": f"{r['rule']} {r['level']}",
                          "last_price": r["last_price"], "last_checked": iso(r["last_seen"])} for r in rows]}
 
 
-def remove(terminal, number: int) -> dict:
+def remove(terminal: "Terminal", number: int) -> dict:
     with terminal.store.db as db:
         if not db.execute("update watches set done=? where id=? and done is null", (terminal.now(), number)).rowcount:
             raise TerminalError("not_found", f"No active watch {number}")
     return {"removed": number}
 
 
-def check(terminal) -> None:
+def check(terminal: "Terminal") -> None:
     """Look at every active watch once."""
     rows = terminal.store.db.execute("select * from watches where done is null").fetchall()
     if not rows:
@@ -60,10 +68,10 @@ def check(terminal) -> None:
         _check_one(terminal, row, *quotes.get(row["market"], (None, None)))
 
 
-def _check_one(terminal, row, market, quote) -> None:
+def _check_one(terminal: "Terminal", row: Row, market: Market | None, quote: Quote | Exception | None) -> None:
     now = terminal.now()
-    fresh = isinstance(quote, Quote) and quote.time is not None and now - quote.time <= QUIET_AFTER
-    if not fresh:
+    if market is None or not isinstance(quote, Quote) or quote.price is None or quote.time is None \
+            or now - quote.time > QUIET_AFTER:
         if not row["silent"] and now - row["last_seen"] > QUIET_AFTER:
             _record(terminal, row, "update watches set silent=1 where id=? and silent=0 and done is null", (row["id"],), {
                 "what": "no_data",
@@ -85,7 +93,7 @@ def _check_one(terminal, row, market, quote) -> None:
             (now, now, price, row["id"]), body)
 
 
-def _record(terminal, row, change: str, values: tuple, body: dict) -> None:
+def _record(terminal: "Terminal", row: Row, change: str, values: tuple, body: dict) -> None:
     """Change the watch and save the event together, once, even if two programs are checking."""
     body = {"watch": row["id"], "market": row["market"], "rule": f"{row['rule']} {row['level']}", **body}
     with terminal.store.db as db:
@@ -94,7 +102,7 @@ def _record(terminal, row, change: str, values: tuple, body: dict) -> None:
                        (row["id"], terminal.now(), json.dumps(body)))
 
 
-def wait(terminal, number: int | None, seconds: float) -> dict:
+def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
     """Return as soon as something happens, or when time's up. Each event is handed over once."""
     end, stop = time.monotonic() + seconds, getattr(worker, "stop", None) or threading.Event()
     db = terminal.store.db
