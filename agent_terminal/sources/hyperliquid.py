@@ -5,7 +5,7 @@ import threading
 import time
 from typing import Any
 
-from ..model import Kind, Link, Market, Quote, Unit, label, number
+from ..model import Book, Candle, Kind, Link, Market, Quote, Rate, Unit, label, number
 from ..names import asset_name
 from . import base
 
@@ -68,24 +68,24 @@ class Source(base.Source):
 
     def quote(self, market: Market) -> Quote:
         row, book = self._numbers(market), self.book(market)
-        return Quote(market=market.id, time=book["time"], bid=book["bids"][0][0] if book["bids"] else None,
-                     ask=book["asks"][0][0] if book["asks"] else None, mark=number(row.get("markPx")),
+        return Quote(market=market.id, time=book.time, bid=book.bids[0][0] if book.bids else None,
+                     ask=book.asks[0][0] if book.asks else None, mark=number(row.get("markPx")),
                      funding_rate=number(row.get("funding")), funding_hours=1.0,
                      volume_24h_usd=number(row.get("dayNtlVlm")))
 
-    def history(self, market: Market, interval: str, limit: int) -> list[dict]:
+    def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         now = time.time()
         rows = self._ask("candleSnapshot", req={"coin": market.symbol, "interval": interval, "endTime": int(now * 1000),
                                                 "startTime": int((now - SECONDS[interval] * limit) * 1000)})
-        return [{"time": r["t"] / 1000, "open": number(r["o"]), "high": number(r["h"]), "low": number(r["l"]),
-                 "close": number(r["c"]), "volume": number(r["v"])} for r in rows][-limit:]
+        return [Candle(time=r["t"] / 1000, open=float(r["o"]), high=float(r["h"]), low=float(r["l"]), close=float(r["c"]),
+                       volume=float(r["v"])) for r in rows][-limit:]
 
-    def funding(self, market: Market, limit: int) -> list[dict]:
+    def funding(self, market: Market, limit: int) -> list[Rate]:
         start = int((time.time() - 3600 * min(limit, 500)) * 1000)
         rows = self._ask("fundingHistory", coin=market.symbol, startTime=start)
-        return [{"time": r["time"] / 1000, "rate": number(r["fundingRate"])} for r in rows][-limit:]
+        return [Rate(time=r["time"] / 1000, rate=float(r["fundingRate"])) for r in rows][-limit:]
 
-    def book(self, market: Market) -> dict:
+    def book(self, market: Market) -> Book:
         answer = self._ask("l2Book", coin=market.symbol)
-        bids, asks = ([[float(x["px"]), float(x["sz"])] for x in side] for side in answer["levels"])
-        return {"time": answer["time"] / 1000, "bids": bids, "asks": asks}
+        bids, asks = ([(float(x["px"]), float(x["sz"])) for x in side] for side in answer["levels"])
+        return Book(time=answer["time"] / 1000, bids=bids, asks=asks)

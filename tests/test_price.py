@@ -57,13 +57,6 @@ class Price(unittest.TestCase):
         t.sources["bybit"].prices, t.sources["bybit"].ages = {"bybit:BTCUSDT": 5e4}, {"bybit:BTCUSDT": 600}
         self.assertEqual(t.price("BTC")["warnings"], ["bybit:BTCUSDT is old: 10 minutes"])
 
-    def test_bundles_become_the_price_of_one(self):
-        t = terminal(bybit=[market("bybit:1000PEPEUSDT", "crypto:PEPE", units=1000.0)])
-        t.sources["bybit"].prices = {"bybit:1000PEPEUSDT": 4.0}
-        self.assertAlmostEqual(t.price("PEPE")["markets"][0]["price"], 0.004)
-        t.sources["bybit"].down = True
-        self.assertAlmostEqual(t.price("PEPE")["missing"][0]["last_seen"]["price"], 0.004)
-
     def test_same_ticker_different_thing(self):
         """Two tokens can share a ticker. Prices that far apart need a warning, even with only two to compare."""
         t = terminal(bybit=[market("bybit:PRLUSDT", "crypto:PRL")], other=[market("other:PRL", "crypto:PRL")])

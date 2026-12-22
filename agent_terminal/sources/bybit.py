@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from ..errors import TerminalError
-from ..model import Kind, Link, Market, Quote, Unit, label, number
+from ..model import Book, Candle, Kind, Link, Market, Quote, Rate, Unit, label, number
 from ..names import asset_name, split_bundle
 from . import base
 
@@ -78,18 +78,18 @@ class Source(base.Source):
                      funding_hours=number(row.get("fundingIntervalHour")) if perp else None,
                      volume_24h_usd=number(row.get("turnover24h")))
 
-    def history(self, market: Market, interval: str, limit: int) -> list[dict]:
+    def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         rows = self._get("kline", interval=INTERVALS[interval], limit=limit, **self._where(market))["result"]["list"]
-        return [{"time": int(r[0]) / 1000, "open": number(r[1]), "high": number(r[2]), "low": number(r[3]),
-                 "close": number(r[4]), "volume": number(r[5])} for r in reversed(rows)]
+        return [Candle(time=int(r[0]) / 1000, open=float(r[1]), high=float(r[2]), low=float(r[3]), close=float(r[4]),
+                       volume=float(r[5])) for r in reversed(rows)]
 
-    def funding(self, market: Market, limit: int) -> list[dict]:
+    def funding(self, market: Market, limit: int) -> list[Rate]:
         if market.kind != Kind.PERP:
             raise self.unsupported("funding")
         rows = self._get("funding/history", limit=min(limit, 200), **self._where(market))["result"]["list"]
-        return [{"time": int(r["fundingRateTimestamp"]) / 1000, "rate": number(r["fundingRate"])} for r in reversed(rows)]
+        return [Rate(time=int(r["fundingRateTimestamp"]) / 1000, rate=float(r["fundingRate"])) for r in reversed(rows)]
 
-    def book(self, market: Market) -> dict:
+    def book(self, market: Market) -> Book:
         result = self._get("orderbook", limit=200, **self._where(market))["result"]
-        return {"time": result["ts"] / 1000, "bids": [[float(p), float(s)] for p, s in result["b"]],
-                "asks": [[float(p), float(s)] for p, s in result["a"]]}
+        return Book(time=result["ts"] / 1000, bids=[(float(p), float(s)) for p, s in result["b"]],
+                    asks=[(float(p), float(s)) for p, s in result["a"]])

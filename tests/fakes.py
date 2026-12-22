@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import Kind, Link, Market, Quote, TimeFrom, Unit, from_iso
+from agent_terminal.model import Book, Candle, Kind, Link, Market, Quote, Rate, TimeFrom, Unit, from_iso
 from agent_terminal.sources.base import Source
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
@@ -44,14 +44,15 @@ class Venue(Source):
                      volume_24h_usd=1000 * (len(self.rows) - place))
 
     def history(self, market, interval, limit):
-        return [{"time": self.clock() - 3600 * n, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0}
+        price = self.prices[market.id]
+        return [Candle(time=self.clock() - 3600 * n, open=price, high=price, low=price, close=price, volume=1.0)
                 for n in range(limit, 0, -1)]
 
     def funding(self, market, limit):
-        return [{"time": self.clock() - 8 * 3600 * n, "rate": 0.0001} for n in range(limit, 0, -1)]
+        return [Rate(time=self.clock() - 8 * 3600 * n, rate=0.0001) for n in range(limit, 0, -1)]
 
     def book(self, market):
-        return {"time": self.clock(), **self.books[market.id]}
+        return Book(time=self.clock(), **self.books[market.id])
 
 
 class Shares(Source):

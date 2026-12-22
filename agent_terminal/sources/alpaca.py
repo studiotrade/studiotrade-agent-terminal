@@ -11,7 +11,7 @@ from urllib.parse import quote as escape
 from urllib.parse import urlencode
 
 from ..errors import TerminalError
-from ..model import Kind, Link, Market, Quote, TimeFrom, Unit, from_iso, iso, number
+from ..model import Candle, Kind, Link, Market, Quote, TimeFrom, Unit, from_iso, iso, number
 from . import base
 
 API = "https://data.alpaca.markets/v2/stocks/"
@@ -57,11 +57,11 @@ class Source(base.Source):
                      time_from=TimeFrom.LAST_TRADE, last=number(trade.get("p")),
                      note="Last trade on IEX, one small US exchange")
 
-    def history(self, market: Market, interval: str, limit: int) -> list[dict]:
+    def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         name, seconds = INTERVALS[interval]
         # Markets are shut most of the week, so look back much further than limit x interval.
         start = iso(time.time() - max(seconds * limit * 6, 7 * 86400))
         answer = self._get(f"{escape(market.symbol)}/bars", timeframe=name, limit=limit, sort="desc", start=start,
                            adjustment="split")
-        return [{"time": from_iso(r["t"]), "open": r["o"], "high": r["h"], "low": r["l"], "close": r["c"],
-                 "volume": r["v"]} for r in reversed(answer.get("bars") or [])]
+        return [Candle(time=from_iso(r["t"]), open=r["o"], high=r["h"], low=r["l"], close=r["c"], volume=r["v"])
+                for r in reversed(answer.get("bars") or [])]

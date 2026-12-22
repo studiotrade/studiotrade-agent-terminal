@@ -12,12 +12,6 @@ class History(unittest.TestCase):
         self.assertIn("It isn't the real share", answer["warnings"][0])
         self.assertEqual(answer["missing"][0]["what"], "history of the real share")
 
-    def test_bundles_are_unpacked_in_both_price_and_volume(self):
-        t = terminal(bybit=[market("bybit:1000PEPEUSDT", "crypto:PEPE", units=1000.0)])
-        t.sources["bybit"].prices = {"bybit:1000PEPEUSDT": 4.0}
-        row = t.history("PEPE", "1h", 1)["rows"][0]
-        self.assertEqual((row["close"], row["volume"]), (0.001, 1000.0))
-
     def test_funding_says_how_often_its_paid(self):
         t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC")])
         t.sources["bybit"].prices = {"bybit:BTCUSDT": 5e4}

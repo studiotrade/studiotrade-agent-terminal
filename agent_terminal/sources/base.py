@@ -2,12 +2,12 @@ from collections.abc import Callable
 from typing import Any
 
 from ..errors import TerminalError
-from ..model import Market, Quote
+from ..model import Book, Candle, Market, Quote, Rate
 from ..net import fetch_json
 
 
 class Source:
-    """What a source has to answer. Leave out anything it can't do."""
+    """What a source has to answer. Leave out anything it can't do, and give prices the way the venue does."""
 
     name = ""
     about = ""
@@ -35,16 +35,15 @@ class Source:
     def quote(self, market: Market) -> Quote:
         raise self.unsupported("prices")
 
-    def history(self, market: Market, interval: str, limit: int) -> list[dict]:
-        """Oldest first: time, open, high, low, close, volume."""
+    def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
+        """Oldest first."""
         raise self.unsupported("price history")
 
-    def funding(self, market: Market, limit: int) -> list[dict]:
-        """Oldest first: time, rate."""
+    def funding(self, market: Market, limit: int) -> list[Rate]:
+        """Oldest first."""
         raise self.unsupported("funding")
 
-    def book(self, market: Market) -> dict:
-        """time, bids and asks. Best price first, each as [price, size]."""
+    def book(self, market: Market) -> Book:
         raise self.unsupported("an order book")
 
     def unsupported(self, what: str, **details: Any) -> TerminalError:

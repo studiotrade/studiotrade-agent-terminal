@@ -3,8 +3,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
+from . import feed
 from .errors import TerminalError
-from .model import Kind, Market, iso
+from .model import Book, Kind, Market, iso
 from .prices import OLD_AFTER, strangers
 from .text import say, span, tidy
 
@@ -21,21 +22,21 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
     asset, markets = terminal.catalog.resolve(target)
     markets = [m for m in markets if m.kind != Kind.STOCK and (m.kind != Kind.FUTURE or len(markets) == 1)]
 
-    def one(market: Market) -> tuple[Market, dict | Exception]:
+    def one(market: Market) -> Book | Exception:
         try:
-            return market, terminal.sources[market.source].book(market)
+            return feed.book(terminal, market)
         except Exception as error:
-            return market, error
+            return error
 
     rows, missing = [], []
     with ThreadPoolExecutor(8) as pool:
-        for market, book in pool.map(one, markets):
-            terminal.note(market.source, book if isinstance(book, Exception) else None)
-            if isinstance(book, Exception) or not book["bids"] or not book["asks"]:
-                missing.append({"what": f"order book on {market.id}",
-                                "why": say(book) if isinstance(book, Exception) else "One side is empty"})
+        for market, answer in zip(markets, pool.map(one, markets), strict=True):
+            if isinstance(answer, Book):
+                terminal.note(market.source)
+                rows.append(_depth(terminal, market, answer, size, usd))
             else:
-                rows.append(_depth(terminal, market, book, size, usd))
+                terminal.note(market.source, answer)
+                missing.append({"what": f"order book on {market.id}", "why": say(answer)})
     if size or usd:
         rows.sort(key=lambda row: (not row["buy"]["filled"], row["buy"].get("average", 0)))
     warnings = strangers({row["market"]: row["ask"] for row in rows})
@@ -47,11 +48,11 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
     return terminal.answer({"asset": asset, "books": rows}, warnings, missing)
 
 
-def _depth(terminal: "Terminal", market: Market, book: dict, size: float | None, usd: float | None) -> dict:
-    bids, asks = ([(p / market.units, s * market.units) for p, s in book[side]] for side in ("bids", "asks"))
+def _depth(terminal: "Terminal", market: Market, book: Book, size: float | None, usd: float | None) -> dict:
+    bids, asks = book.bids, book.asks
     middle = (bids[0][0] + asks[0][0]) / 2
-    row = {"market": market.id, "kind": market.kind, "unit": market.unit, "time": iso(book["time"]),
-           "age_seconds": round(max(terminal.now() - book["time"], 0), 1), "bid": tidy(bids[0][0]), "ask": tidy(asks[0][0]),
+    row: dict = {"market": market.id, "kind": market.kind, "unit": market.unit, "time": iso(book.time),
+           "age_seconds": round(max(terminal.now() - book.time, 0), 1), "bid": tidy(bids[0][0]), "ask": tidy(asks[0][0]),
            "spread_pct": round((asks[0][0] - bids[0][0]) / middle * 100, 4)}
     want = size or (usd / middle if usd else None)
     for name, side in (("buy", asks), ("sell", bids)):

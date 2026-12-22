@@ -39,9 +39,8 @@ def price(terminal: "Terminal", target: str, futures: bool = False) -> dict:
 def _row(terminal: "Terminal", market: Market, quote: Quote) -> dict:
     age = None if quote.time is None else terminal.now() - quote.time
     numbers = {"price": quote.price, "bid": quote.bid, "ask": quote.ask, "last": quote.last, "mark": quote.mark}
-    # Bundles such as 1000PEPE are turned into the price of one.
     row = {"market": market.id, "kind": market.kind,
-           **{key: tidy(value / market.units) for key, value in numbers.items() if value is not None}}
+           **{key: tidy(value) for key, value in numbers.items() if value is not None}}
     row |= {"unit": market.unit, "time": iso(quote.time), "time_from": quote.time_from,
             "age_seconds": None if age is None else round(max(age, 0), 1), "link": market.link}
     if quote.funding_rate is not None:

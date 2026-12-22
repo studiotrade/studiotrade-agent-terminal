@@ -1,0 +1,41 @@
+"""The one door every price comes in through.
+
+Some venues sell tokens in bundles, such as 1000PEPE. Everything is turned into the
+price and size of one here, so nothing past this door ever sees a bundle.
+"""
+
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+from .errors import TerminalError
+from .model import Book, Candle, Market, Quote, Rate
+
+if TYPE_CHECKING:
+    from .terminal import Terminal
+
+
+def quote(terminal: "Terminal", market: Market) -> Quote:
+    raw = terminal.sources[market.source].quote(market)
+
+    def one(price: float | None) -> float | None:
+        return None if price is None else price / market.units
+
+    return replace(raw, bid=one(raw.bid), ask=one(raw.ask), last=one(raw.last), mark=one(raw.mark))
+
+
+def candles(terminal: "Terminal", market: Market, interval: str, limit: int) -> list[Candle]:
+    return [Candle(time=raw.time, open=raw.open / market.units, high=raw.high / market.units, low=raw.low / market.units,
+                   close=raw.close / market.units, volume=raw.volume * market.units)
+            for raw in terminal.sources[market.source].history(market, interval, limit)]
+
+
+def rates(terminal: "Terminal", market: Market, limit: int) -> list[Rate]:
+    return terminal.sources[market.source].funding(market, limit)
+
+
+def book(terminal: "Terminal", market: Market) -> Book:
+    raw = terminal.sources[market.source].book(market)
+    if not raw.bids or not raw.asks:
+        raise TerminalError("one_sided", "One side is empty")
+    bids, asks = ([(price / market.units, size * market.units) for price, size in side] for side in (raw.bids, raw.asks))
+    return Book(time=raw.time, bids=bids, asks=asks)

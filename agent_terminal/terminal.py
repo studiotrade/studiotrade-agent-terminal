@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
-from . import book, history, prices
+from . import book, feed, history, prices
 from .catalog import Catalog
 from .errors import TerminalError
 from .hours import us_session
@@ -75,12 +75,11 @@ class Terminal:
 
     def quote(self, market: Market) -> Quote | Exception:
         try:
-            quote = self.sources[market.source].quote(market)
+            quote = feed.quote(self, market)
             if quote.price is None:
                 raise TerminalError("no_price", "The venue has no price for this market right now")
             self.note(market.source)
-            last = {"price": tidy(quote.price / market.units), "time": iso(quote.time)}
-            self.store.save(f"last:{market.id}", last, self.now())
+            self.store.save(f"last:{market.id}", {"price": tidy(quote.price), "time": iso(quote.time)}, self.now())
             return quote
         except Exception as error:
             self.note(market.source, error)

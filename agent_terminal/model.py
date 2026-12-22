@@ -93,6 +93,35 @@ class Quote:
         return self.last or self.mark
 
 
+@dataclass(kw_only=True)
+class Candle:
+    """Prices and volume over one stretch of time, which starts at `time`."""
+
+    time: float
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
+@dataclass(kw_only=True)
+class Rate:
+    """A funding rate, as a fraction. When it's positive, buyers paid sellers."""
+
+    time: float
+    rate: float
+
+
+@dataclass(kw_only=True)
+class Book:
+    """Orders waiting on each side, best price first, each as (price, size)."""
+
+    time: float
+    bids: list[tuple[float, float]]
+    asks: list[tuple[float, float]]
+
+
 def name_of(markets: list[Market]) -> str:
     return next((market.name for market in markets if market.name), "")
 

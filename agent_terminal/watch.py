@@ -7,7 +7,7 @@ from sqlite3 import Row
 from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import Market, Quote, iso
+from .model import Quote, iso
 from .prices import busiest
 
 if TYPE_CHECKING:
@@ -31,7 +31,7 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
     quote = terminal.quote(market)
     if isinstance(quote, Exception) or quote.price is None:
         raise TerminalError("no_price", f"Can't watch {market.id} yet: {quote}")
-    price, now = quote.price / market.units, terminal.now()
+    price, now = quote.price, terminal.now()
     if (price >= level) if rule == "above" else (price <= level):
         raise TerminalError("already_there", f"{market.id} is already {rule} {level}: it's {price:.10g}", price=price)
     with terminal.store.db as db:
@@ -63,21 +63,21 @@ def check(terminal: "Terminal") -> None:
         return
     wanted = {row["market"] for row in rows}
     markets = [market for market in terminal.catalog.markets() if market.id in wanted]
-    quotes = {market.id: (market, quote) for market, quote in terminal.quotes(markets)}
+    quotes = {market.id: quote for market, quote in terminal.quotes(markets)}
     for row in rows:
-        _check_one(terminal, row, *quotes.get(row["market"], (None, None)))
+        _check_one(terminal, row, quotes.get(row["market"]))
 
 
-def _check_one(terminal: "Terminal", row: Row, market: Market | None, quote: Quote | Exception | None) -> None:
+def _check_one(terminal: "Terminal", row: Row, quote: Quote | Exception | None) -> None:
     now = terminal.now()
-    if market is None or not isinstance(quote, Quote) or quote.price is None or quote.time is None \
+    if not isinstance(quote, Quote) or quote.price is None or quote.time is None \
             or now - quote.time > QUIET_AFTER:
         if not row["silent"] and now - row["last_seen"] > QUIET_AFTER:
             _record(terminal, row, "update watches set silent=1 where id=? and silent=0 and done is null", (row["id"],), {
                 "what": "no_data",
                 "message": f"No fresh price since {iso(row['last_seen'])}. This watch can't see the market."})
         return
-    price, gap = quote.price / market.units, now - row["last_seen"]
+    price, gap = quote.price, now - row["last_seen"]
     if row["silent"]:
         _record(terminal, row, "update watches set silent=0 where id=? and silent=1", (row["id"],), {
             "what": "data_back", "price": price, "message": f"Prices are back after {gap / 60:.0f} minutes."})
