@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "studiotrade-agent-terminal"
+version = "0.1.0"
+description = "A trading terminal with no human UI. Your agents ask it for prices, order books and history, and it tells them what it doesn't know."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["agent_terminal*"]
+
+[tool.ruff]
+line-length = 125

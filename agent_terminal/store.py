@@ -1,0 +1,49 @@
+"""Everything the terminal remembers, in one SQLite file."""
+
+import json
+import os
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+SCHEMA = """
+create table if not exists notes (key text primary key, saved real not null, body text not null);
+"""
+
+
+def home() -> Path:
+    path = Path(os.environ.get("AGENT_TERMINAL_HOME") or Path.home() / ".agent-terminal")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return path
+
+
+class Store:
+    def __init__(self, path: Path | None = None):
+        self.path = path or home() / "terminal.db"
+        self._local = threading.local()
+        with self.db as db:
+            db.executescript(SCHEMA)
+        os.chmod(self.path, 0o600)
+
+    @property
+    def db(self) -> sqlite3.Connection:
+        if not hasattr(self._local, "db"):
+            self._local.db = sqlite3.connect(self.path, timeout=10)
+            self._local.db.row_factory = sqlite3.Row
+            self._local.db.execute("pragma journal_mode=wal")
+        return self._local.db
+
+    def save(self, key: str, body, now: float | None = None) -> None:
+        with self.db as db:
+            db.execute("insert or replace into notes values (?,?,?)", (key, now or time.time(), json.dumps(body)))
+
+    def load(self, key: str, max_age: float | None = None, now: float | None = None):
+        row = self.db.execute("select saved, body from notes where key=?", (key,)).fetchone()
+        if row is None or (max_age is not None and (now or time.time()) - row["saved"] > max_age):
+            return None
+        return json.loads(row["body"])
+
+    def saved_at(self, key: str) -> float | None:
+        row = self.db.execute("select saved from notes where key=?", (key,)).fetchone()
+        return row["saved"] if row else None

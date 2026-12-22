@@ -1,0 +1,45 @@
+"""One place for every web request: HTTPS only, no redirects, with a time and size limit."""
+
+import json
+import urllib.error
+import urllib.request
+
+from .errors import TerminalError
+
+MAX_BYTES = 20_000_000
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect, so a key can't be passed on to another host."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
+def fetch_json(url: str, *, body: dict | None = None, headers: dict | None = None, timeout: float = 12):
+    if not url.startswith("https://"):
+        raise TerminalError("bad_url", "Only https addresses are allowed")
+    host = url.split("/")[2]
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"User-Agent": "studiotrade-agent-terminal", "Content-Type": "application/json", **(headers or {})},
+    )
+    try:
+        with _opener.open(request, timeout=timeout) as response:
+            raw = response.read(MAX_BYTES + 1)
+    except urllib.error.HTTPError as error:
+        code = {401: "bad_key", 403: "refused", 429: "too_many_requests", 451: "refused"}.get(error.code, "source_error")
+        hint = " It may not be available where you are." if code == "refused" else ""
+        raise TerminalError(code, f"{host} answered {error.code}.{hint}") from None
+    except OSError as error:
+        raise TerminalError("unreachable", f"Couldn't reach {host}: {getattr(error, 'reason', error)}") from None
+    if len(raw) > MAX_BYTES:
+        raise TerminalError("source_error", f"{host} sent too much data")
+    try:
+        return json.loads(raw)
+    except ValueError:
+        raise TerminalError("source_error", f"{host} sent something that isn't JSON") from None
