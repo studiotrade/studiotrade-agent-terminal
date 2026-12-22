@@ -31,3 +31,9 @@ class Book(unittest.TestCase):
         for given in ({"size": 0}, {"usd": -5}, {"size": 1, "usd": 1}):
             with self.assertRaises(TerminalError):
                 self.t.book("BTC", **given)
+
+    def test_a_published_figure_has_no_book(self):
+        for kind in ("index", "official"):
+            t = terminal(other=[market("other:DVOL", "index:BTCDVOL", kind)])
+            with self.assertRaisesRegex(TerminalError, "nothing to trade"):
+                t.book("DVOL")

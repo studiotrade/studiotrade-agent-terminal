@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from . import feed
 from .errors import TerminalError
-from .model import REAL, Book, Kind, Market, iso
+from .model import NOT_TRADED, REAL, Book, Kind, Market, iso
 from .prices import OLD_AFTER_SECONDS, strangers
 from .text import say, span, tidy
 
@@ -20,8 +20,8 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
     if (size is not None and size <= 0) or (usd is not None and usd <= 0):
         raise TerminalError("bad_size", "The size has to be more than zero")
     asset, markets = terminal.catalog.resolve(target)
-    if all(market.kind == Kind.OFFICIAL for market in markets):
-        raise TerminalError("not_available", f"{asset} is an official figure, so there's nothing to trade")
+    if all(market.kind in NOT_TRADED for market in markets):
+        raise TerminalError("not_available", f"{asset} is a published figure, so there's nothing to trade")
     markets = [m for m in markets if m.kind not in REAL and (m.kind != Kind.FUTURE or len(markets) == 1)]
 
     def one(market: Market) -> Book | Exception:

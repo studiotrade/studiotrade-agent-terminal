@@ -9,7 +9,7 @@ from typing import Any
 
 from ..errors import TerminalError
 from ..greeks import greeks, volatility
-from ..model import Book, Candle, Chain, Kind, Link, Market, Option, Quote, Rate, Side, Terms, Unit, number
+from ..model import Book, Candle, Chain, Kind, Link, Market, Option, Quote, Rate, Side, Terms, TimeFrom, Unit, number
 from ..names import asset_name, split_bundle
 from . import base
 
@@ -19,7 +19,9 @@ KINDS = {"crypto": "crypto", "equity": "stock", "equity_etf": "stock", "preipo":
          "crypto_index": "index"}
 CANDLES = {"1m": ("1", 60), "5m": ("5", 300), "15m": ("15", 900), "1h": ("60", 3600), "1d": ("1D", 86400)}
 TRADED = {"future": Kind.FUTURE, "spot": Kind.SPOT}
-HOUR = 3600
+VOLATILITY = {"BTC": "bitcoin", "ETH": "ether"}
+VOLATILITY_CANDLES = {"1m": ("60", 60), "1h": ("3600", 3600), "1d": ("1D", 86400)}
+HOUR, MINUTE = 3600, 60
 
 
 class Source(base.Source):
@@ -32,9 +34,24 @@ class Source(base.Source):
     def markets(self) -> list[Market]:
         """Deribit limits how often it can be asked for a list, so this gets all of them at once."""
         listed = self._get("instruments?currency=any")
-        return [*self._option_sets([row for row in listed if row["kind"] == "option"]),
+        return [*(self._volatility_index(coin) for coin in VOLATILITY),
+                *self._option_sets([row for row in listed if row["kind"] == "option"]),
                 *(self._market(row) for row in listed if row["kind"] in TRADED and row["quote_currency"] in set(Unit)
                   and row["state"] == "open")]
+
+    def _volatility_index(self, coin: str) -> Market:
+        """What option prices say about the next 30 days, the way VIX does for US shares."""
+        return Market(id=f"deribit:{coin}-DVOL", source=self.name, symbol=f"{coin}-DVOL",
+                      asset=f"index:{coin}DVOL", kind=Kind.INDEX,
+                      unit=Unit.PERCENT, link=Link.CONFIRMED, name=f"Deribit volatility index for {VOLATILITY[coin]}",
+                      words=f"DVOL {coin}")
+
+    def _volatility(self, market: Market, resolution: str, seconds: float) -> list[Candle]:
+        now = time.time()
+        rows = self._get(f"volatility_index_data?currency={market.symbol.split('-')[0]}&resolution={resolution}"
+                         f"&start_timestamp={(now - seconds) * 1000:.0f}&end_timestamp={now * 1000:.0f}")["data"]
+        return [Candle(time=start / 1000, open=opened, high=high, low=low, close=close)
+                for start, opened, high, low, close in rows]
 
     def _market(self, row: dict) -> Market:
         kind = KINDS.get(row["underlying_type"], "other")
@@ -60,6 +77,11 @@ class Source(base.Source):
 
         It answers about five questions a second, so this asks for every price at once.
         """
+        if market.kind == Kind.INDEX:
+            newest = self._volatility(market, "1", MINUTE)
+            if not newest:
+                raise TerminalError("no_price", f"Deribit has published nothing for {market.id} in the last minute")
+            return Quote(market=market.id, time=newest[-1].time, time_from=TimeFrom.PUBLISHED, last=newest[-1].close)
         perp, kind = market.kind == Kind.PERP, "spot" if market.kind == Kind.SPOT else "future"
         listed_under = "USDC" if market.unit == Unit.USDC else market.symbol.split("-")[0].split("_")[0]
         rows = self.keep(f"{listed_under} {kind}", lambda: self._get(
@@ -76,10 +98,13 @@ class Source(base.Source):
                      open_interest_usd=None if contracts is None or worth is None else contracts * worth)
 
     def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
-        """Its days start at 08:00 UTC."""
-        if interval not in CANDLES:
-            raise self.unsupported(f"{interval} history", intervals=list(CANDLES))
-        resolution, seconds = CANDLES[interval]
+        """Its days start at 08:00 UTC, except for the volatility index, where they start at midnight."""
+        offered = VOLATILITY_CANDLES if market.kind == Kind.INDEX else CANDLES
+        if interval not in offered:
+            raise self.unsupported(f"{interval} history", intervals=list(offered))
+        resolution, seconds = offered[interval]
+        if market.kind == Kind.INDEX:
+            return self._volatility(market, resolution, seconds * (limit + 1))[-limit:]
         now = time.time()
         rows = self._get(f"tradingview_chart_data?instrument_name={market.symbol}&resolution={resolution}"
                          f"&start_timestamp={(now - seconds * (limit + 1)) * 1000:.0f}&end_timestamp={now * 1000:.0f}")

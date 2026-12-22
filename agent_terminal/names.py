@@ -6,7 +6,7 @@ COMMODITIES = {
     "XAU": "GOLD", "XAG": "SILVER", "XPT": "PLATINUM", "XPD": "PALLADIUM", "XCU": "COPPER",
     "CL": "WTI", "OIL": "WTI", "WTIOIL": "WTI", "BZ": "BRENT", "BRENTOIL": "BRENT", "GAS": "NATGAS", "NG": "NATGAS",
 }
-INDICES = {"USA500": "SP500", "SPX": "SP500", "S&P 500": "SP500", "S&P500": "SP500", "NIKKEI": "JP225"}
+INDICES = {"USA500": "SP500", "SPX": "SP500", "S&P 500": "SP500", "S&P500": "SP500", "NIKKEI": "JP225", "DVOL": "BTCDVOL"}
 CURRENCIES = {"EUR": "EURUSD", "GBP": "GBPUSD", "JPY": "USDJPY", "KRW": "USDKRW", "EURO": "EURUSD",
               "POUND": "GBPUSD", "YEN": "USDJPY"}
 YIELDS = {form.format(years): f"US{years}Y" for years in (1, 2, 3, 5, 7, 10, 20, 30)
