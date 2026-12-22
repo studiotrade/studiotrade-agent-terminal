@@ -28,20 +28,18 @@ def _easter(year: int) -> date:
     return date(year, month, day + 1)
 
 
-def _observed(day: date) -> date | None:
-    """The weekday a holiday is taken on. New Year's Day on a Saturday isn't moved back into the old year."""
-    if day.weekday() == 5:
-        return None if (day.month, day.day) == (1, 1) else day - timedelta(days=1)
-    return day + timedelta(days=1) if day.weekday() == 6 else day
+def _observed(day: date) -> date:
+    """The weekday a weekend holiday is taken on."""
+    return day + timedelta(days={5: -1, 6: 1}.get(day.weekday(), 0))
 
 
 def holidays(year: int) -> set[date]:
-    days = {
+    """The exchange doesn't move a Saturday New Year's Day into the old year, so each year only looks at its own list."""
+    return {
         _observed(date(year, 1, 1)), _nth(year, 1, 0, 3), _nth(year, 2, 0, 3), _easter(year) - timedelta(days=2),
         _nth(year, 6, 0, 1) - timedelta(days=7), _observed(date(year, 6, 19)), _observed(date(year, 7, 4)),
         _nth(year, 9, 0, 1), _nth(year, 11, 3, 4), _observed(date(year, 12, 25)),
     }
-    return {day for day in days if day}
 
 
 def _close(day: date) -> time:
