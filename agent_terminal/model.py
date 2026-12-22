@@ -43,6 +43,12 @@ class Side(StrEnum):
     PUT = "put"
 
 
+class Happening(StrEnum):
+    SPLIT = "split"
+    REVERSE_SPLIT = "reverse_split"
+    DIVIDEND = "dividend"
+
+
 class TimeFrom(StrEnum):
     EXCHANGE = "exchange"
     LAST_TRADE = "last_trade"
@@ -185,6 +191,17 @@ class Chain:
     index: float | None
     terms: Terms
     options: list[Option]
+
+
+@dataclass(kw_only=True)
+class Event:
+    """A split or dividend. `amount` is how many shares become one, or one becomes, or the cash paid for each share."""
+
+    what: Happening
+    time: float
+    done: bool
+    amount: float
+    currency: str = ""
 
 
 def name_of(markets: list[Market]) -> str:

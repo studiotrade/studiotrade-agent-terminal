@@ -32,7 +32,7 @@ class Venue(Source):
     def __init__(self, name, clock, markets):
         super().__init__({})
         self.name, self.clock, self.rows, self.down = name, clock, markets, False
-        self.prices, self.ages, self.books, self.contracts = {}, {}, {}, {}
+        self.prices, self.ages, self.books, self.contracts, self.happened = {}, {}, {}, {}, {}
 
     def markets(self):
         if self.down:
@@ -64,6 +64,9 @@ class Venue(Source):
             raise TerminalError("unreachable", f"Couldn't reach {self.name}")
         return Chain(time=self.clock() - self.ages.get(market.id, 0), index=100.0, terms=TERMS,
                      options=self.contracts[market.id])
+
+    def events(self, market):
+        return self.happened.get(market.id, [])
 
 
 class Shares(Source):

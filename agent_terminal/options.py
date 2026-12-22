@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from typing import TYPE_CHECKING
 
-from . import feed
+from . import events, feed
 from .errors import TerminalError
 from .hours import us_session
 from .model import Chain, Market, Option, Side, iso
@@ -65,7 +65,8 @@ def options(terminal: "Terminal", target: str, expiry: str | None = None, strike
     if not session["open"]:
         warnings.append("The US market is closed, so these are trading without the real share. "
                         f"It reopens at {session['opens']}.")
-    return terminal.answer({"asset": asset, "options": rows}, warnings, missing)
+    changes, unknown = events.notes(terminal, markets)
+    return terminal.answer({"asset": asset, "options": rows}, changes + warnings, missing + unknown)
 
 
 def _date(option: Option) -> str:

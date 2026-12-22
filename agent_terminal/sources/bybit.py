@@ -8,7 +8,24 @@ from typing import Any
 from urllib.parse import urlencode
 
 from ..errors import TerminalError
-from ..model import Book, Candle, Chain, Kind, Link, Market, Option, Quote, Rate, Side, Terms, Unit, label, number
+from ..model import (
+    Book,
+    Candle,
+    Chain,
+    Event,
+    Happening,
+    Kind,
+    Link,
+    Market,
+    Option,
+    Quote,
+    Rate,
+    Side,
+    Terms,
+    Unit,
+    label,
+    number,
+)
 from ..names import asset_name, split_bundle
 from . import base
 
@@ -16,6 +33,8 @@ API = "https://api.bybit.com/v5/market/"
 INTERVALS = {"1m": "1", "5m": "5", "15m": "15", "1h": "60", "4h": "240", "1d": "D"}
 KINDS = {"stock": "stock", "ETF": "stock", "commodity": "commodity", "forex": "fx"}
 DOLLARS = set(Unit)
+HAPPENINGS = {"ForwardSplit": Happening.SPLIT, "ReverseSplit": Happening.REVERSE_SPLIT,
+              "Dividend": Happening.DIVIDEND}
 
 
 class Source(base.Source):
@@ -112,6 +131,19 @@ class Source(base.Source):
         rows = [row for row in answer["result"]["list"] if row["symbol"] in listed]
         return Chain(time=answer["time"] / 1000, index=float(rows[0]["indexPrice"]) if rows else None,
                      terms=self._terms(market, listed), options=[self._option(row, listed[row["symbol"]]) for row in rows])
+
+    def events(self, market: Market) -> list[Event]:
+        """Bybit keeps these for 14 days."""
+        category = "option" if market.kind == Kind.OPTIONS else "linear"
+        rows = self._get("corporate-action", category=category, baseCoin=market.symbol.removesuffix(market.unit))
+        return [self._event(row) for row in rows["result"]["list"]]
+
+    @staticmethod
+    def _event(row: dict) -> Event:
+        what, details = HAPPENINGS[row["actionType"]], row["details"]
+        amount = details["dividendAmountPerShare"] if what == Happening.DIVIDEND else details["splitFactor"]
+        return Event(what=what, time=row["effectiveTime"] / 1000, done=row["status"] == "SUCCESS", amount=float(amount),
+                     currency=label(details.get("dividendCurrency")))
 
     @staticmethod
     def _terms(market: Market, listed: dict[str, dict]) -> Terms:
