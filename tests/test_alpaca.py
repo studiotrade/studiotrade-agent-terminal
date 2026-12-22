@@ -60,9 +60,10 @@ class WholeMarket(unittest.TestCase):
         broken = TerminalError("refused", "It answered 403.")
         self.assertEqual(self.quote(iex=trade("2026-12-22T16:30:00Z", 98.09), delayed_sip=broken).price, 98.09)
         self.assertEqual(self.quote(iex={"latestTrade": None}, delayed_sip=trade("2026-12-22T16:30:00Z", 98.1)).price, 98.1)
-        for iex, whole in ((broken, broken), ({}, {})):
-            with self.assertRaises(TerminalError):
-                self.quote(iex=iex, delayed_sip=whole)
+        for answer, code in ((broken, "refused"), ({}, "no_price")):
+            with self.assertRaises(TerminalError) as caught:
+                self.quote(iex=answer, delayed_sip=answer)
+            self.assertEqual(caught.exception.code, code)
 
     def past(self, interval, now, *starts):
         bars = [{"t": start, "o": 1, "h": 2, "l": 1, "c": 2, "v": 42_600_000} for start in reversed(starts)]
