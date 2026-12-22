@@ -1,0 +1,98 @@
+"""One list of commands. Every way in is built from it."""
+
+from dataclasses import dataclass
+from typing import Callable
+
+from . import watch
+from .errors import TerminalError
+from .history import INTERVALS
+
+MARKET = "An asset (TSLA, bitcoin, stock:STX) or one market (bybit:TSLAUSDT)"
+
+
+@dataclass
+class Arg:
+    name: str
+    type: type
+    about: str
+    required: bool = False
+    default: object = None
+    choices: tuple = ()
+
+
+@dataclass
+class Command:
+    name: str
+    about: str
+    args: list[Arg]
+    run: Callable
+    changes: bool = False
+
+    def __call__(self, terminal, given: dict) -> dict:
+        unknown = set(given) - {arg.name for arg in self.args}
+        if unknown:
+            raise TerminalError("bad_request", f"{self.name} doesn't take {', '.join(sorted(unknown))}")
+        return self.run(terminal, **{arg.name: _clean(arg, given.get(arg.name)) for arg in self.args})
+
+
+def _clean(arg: Arg, value):
+    if value is None:
+        if arg.required:
+            raise TerminalError("bad_request", f"{arg.name} is missing")
+        return arg.default
+    try:
+        if arg.type is bool:
+            if isinstance(value, bool) or value in ("true", "false"):
+                return value in (True, "true")
+            raise ValueError
+        if isinstance(value, bool):
+            raise ValueError
+        value = arg.type(value)
+        if arg.type is float and not abs(value) < float("inf"):
+            raise ValueError
+    except (TypeError, ValueError):
+        raise TerminalError("bad_request", f"{arg.name} should be a {arg.type.__name__}") from None
+    if arg.choices and value not in arg.choices:
+        raise TerminalError("bad_request", f"{arg.name} should be one of: {', '.join(arg.choices)}")
+    return value
+
+
+def _watch(terminal, action, target, above, below, id, seconds) -> dict:
+    if action == "add":
+        if not target:
+            raise TerminalError("bad_request", "Say what to watch")
+        return watch.add(terminal, target, above, below)
+    if action == "remove":
+        if id is None:
+            raise TerminalError("bad_request", "Say which watch to remove")
+        return watch.remove(terminal, id)
+    if action == "wait":
+        return watch.wait(terminal, id, min(max(seconds, 0), 3600))
+    return watch.show(terminal)
+
+
+COMMANDS = {command.name: command for command in [
+    Command("find", "Find an asset and every market it trades on.",
+            [Arg("query", str, "A ticker or a name", True)], lambda t, query: t.find(query)),
+    Command("price", "The price everywhere something trades, how old each price is, and how far it is from the real thing.",
+            [Arg("target", str, MARKET, True), Arg("futures", bool, "Include dated futures", default=False)],
+            lambda t, target, futures: t.price(target, futures)),
+    Command("history", "Past prices, or past funding rates, oldest first.",
+            [Arg("target", str, MARKET, True),
+             Arg("interval", str, "Length of each row", default="1d", choices=tuple(INTERVALS)),
+             Arg("limit", int, "How many rows, up to 1000", default=30),
+             Arg("funding", bool, "Funding rates instead of prices", default=False)],
+            lambda t, target, interval, limit, funding: t.history(target, interval, limit, funding)),
+    Command("book", "The order book on each market, and what it would cost to trade a given size.",
+            [Arg("target", str, MARKET, True), Arg("size", float, "How many units to trade"),
+             Arg("usd", float, "Or how many dollars' worth")],
+            lambda t, target, size, usd: t.book(target, size, usd)),
+    Command("watch", "Wait for a price. Add a watch, then call wait: it returns when the level is crossed or the data goes quiet.",
+            [Arg("action", str, "What to do", True, choices=("add", "list", "wait", "remove")),
+             Arg("target", str, "For add: " + MARKET), Arg("above", float, "For add: tell me at or above this price"),
+             Arg("below", float, "For add: tell me at or below this price"),
+             Arg("id", int, "For wait or remove: which watch"),
+             Arg("seconds", float, "For wait: how long to wait before giving up", default=50.0)], _watch, changes=True),
+    Command("status", "What's connected, what's missing or broken, and whether the US stock market is open.",
+            [], lambda t: t.status()),
+]}

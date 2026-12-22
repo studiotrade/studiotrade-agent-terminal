@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+agent-terminal = "agent_terminal.cli:main"
+
 [tool.setuptools.packages.find]
 include = ["agent_terminal*"]
 
