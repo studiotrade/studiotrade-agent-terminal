@@ -115,14 +115,17 @@ class Catalog:
                             choices=[self._describe(name) for name in (called or found)[:12]])
 
     def _is_called(self, asset: str, text: str) -> bool:
-        """Some tokens have a name that means something else in markets, such as CORN. Ask for those in full."""
+        """Some tokens have a name that means something else in markets, such as CORN. Ask for those in full.
+
+        The same goes for what a coin costs to borrow, which isn't its price.
+        """
         text = text.strip().upper()
         kind, ticker = asset.upper().split(":", 1)
         if text == asset.upper():
             return True
         if text in MARKET_WORDS:
             return kind != "CRYPTO" and text == ticker
-        return asset_name(kind.lower(), text).upper() == asset.upper() or any(
+        return (kind.lower() in KINDS and asset_name(kind.lower(), text).upper() == asset.upper()) or any(
             text == market.symbol.upper() or is_called(market.name, text) for market in self.assets()[asset])
 
     def _linked(self, asset: str) -> list[Market]:

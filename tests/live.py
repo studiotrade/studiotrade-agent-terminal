@@ -34,6 +34,7 @@ YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y"
 OVERNIGHT = {"nyfed:TARGET", "nyfed:EFFR", "nyfed:SOFR", "nyfed:RRP"}
 CENTRAL_BANKS = {"bis:JP", "bis:XM", "bis:GB", "bis:CN"}
 HALF_THE_FEDS_RANGE = 0.125
+BORROWING = {"bybit:borrow/USDT", "bybit:borrow/BTC"}
 POINTS_APART = 0.5
 VOLATILITY = {"deribit:BTC-DVOL": "deribit:options/BTC", "deribit:ETH-DVOL": "deribit:options/ETH"}
 VOLATILITY_POINTS_APART = 10
@@ -101,6 +102,12 @@ def same_target(terminal: Terminal, market: Market) -> Iterator[str]:
     both = [(day.close, middle[day.time]) for day in feed.candles(terminal, market, "1d", 100) if day.time in middle]
     if len(both) < 50 or any(abs(ours - theirs - HALF_THE_FEDS_RANGE) > 0.001 for ours, theirs in both):
         yield f"the BIS and the New York Fed disagree about the Fed's target on some of {len(both)} days"
+
+
+def borrowing(terminal: Terminal, market: Market) -> Iterator[str]:
+    quote = feed.quote(terminal, market)
+    if quote.time is None or abs(terminal.now() - quote.time) > FRESH_SECONDS or not 0 < (quote.price or 0) < 100:
+        yield f"it says {quote.price}% a year, from {iso(quote.time)}"
 
 
 def options(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -263,6 +270,7 @@ def main() -> int:
             *((overnight, market) for market in everything if market.id in OVERNIGHT),
             *((same_target, market) for market in everything if market.id == "nyfed:TARGET"),
             *((central_banks, market) for market in everything if market.id in CENTRAL_BANKS),
+            *((borrowing, market) for market in everything if market.id in BORROWING),
             *((volatility, market) for market in everything if market.id in VOLATILITY),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
             *((look, market) for look in (odds, counted_twice) for market in everything if market.id == "hyperliquid:BTC"),
@@ -278,7 +286,7 @@ def main() -> int:
 
         with ThreadPoolExecutor(4) as pool:
             found = list(pool.map(run, checks))
-        expected = BITCOIN | SETTLED | OVERNIGHT | CENTRAL_BANKS | set(YIELDS) | set(VOLATILITY)
+        expected = BITCOIN | SETTLED | OVERNIGHT | CENTRAL_BANKS | BORROWING | set(YIELDS) | set(VOLATILITY)
         missing = expected - {market.id for market in everything}
         for (look, market), problems in zip(checks, found, strict=True):
             name = f"{market.id} {look.__name__}"

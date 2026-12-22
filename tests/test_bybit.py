@@ -6,16 +6,23 @@ from agent_terminal.errors import TerminalError
 from agent_terminal.model import Event
 from agent_terminal.sources import bybit
 
-from .fakes import market
+from .fakes import market, terminal
 
 
 def listing(**more):
     return {"status": "Trading", "contractType": "LinearPerpetual", "quoteCoin": "USDT", "symbolType": "", **more}
 
 
+def loan(coin, hourly, borrowable=True, most="1000000"):
+    return {"currency": coin, "hourlyBorrowRate": hourly, "borrowable": borrowable, "maxBorrowingAmount": most}
+
+
 class Bybit(unittest.TestCase):
-    def source(self, option_coins=(), **rows):
+    def source(self, option_coins=(), lending=None, **rows):
         def fetch(url):
+            if url.startswith(bybit.BORROWING):
+                levels = [{"vipLevel": "VIP-1", "list": [loan("USDT", "0.000001")]}, {"vipLevel": "No VIP", "list": lending}]
+                return {"retCode": 0, "time": 1000, "result": {"vipCoinList": levels} if lending else None}
             if "option-base-coins" in url:
                 return {"retCode": 0, "result": {"list": [{"baseCoin": coin, "quoteCoin": "USDT", "hasSymbol": has}
                                                           for coin, has in option_coins]}}
@@ -92,3 +99,34 @@ class Bybit(unittest.TestCase):
         self.assertEqual(source.events(perp), [Event(what="reverse_split", time=5.0, done=True, amount=10.0)])
         self.assertEqual(source.events(options), [Event(what="dividend", time=6.0, done=False, amount=0.25, currency="USD")])
         self.assertTrue(all(url.endswith("baseCoin=TSLA") for url in asked), asked)
+
+    def test_what_it_costs_to_borrow_as_a_yearly_rate_for_an_ordinary_account(self):
+        source = self.source(lending=[loan("USDT", "0.000004"), loan("BYUSDT", "", False)])
+        self.assertEqual([(m.id, m.asset, m.kind, m.unit) for m in source.markets()],
+                         [("bybit:borrow/USDT", "borrow:USDT", "loan", "percent")])
+        quote = source.quote(source.markets()[0])
+        self.assertEqual((round(quote.price, 6), quote.time), (3.504, 1))
+        self.assertIn("The most you can borrow is 1,000,000 USDT.", quote.note)
+
+    def test_a_coin_it_stopped_lending_has_no_rate(self):
+        listed = self.source(lending=[loan("USDT", "0.000004")]).markets()[0]
+        for lending in (None, [loan("USDT", "", False)], [loan("USDT", "0.000004", False)]):
+            with self.assertRaisesRegex(TerminalError, "isn't lending USDT"):
+                self.source(lending=lending).quote(listed)
+
+    def test_a_loan_has_no_history_or_order_book(self):
+        source = self.source(lending=[loan("BTC", "0.000004")])
+        listed = source.markets()[0]
+        for ask in (lambda: source.history(listed, "1d", 5), lambda: source.book(listed), lambda: source.funding(listed, 5)):
+            with self.assertRaises(TerminalError):
+                ask()
+
+    def test_what_a_coin_costs_to_borrow_is_never_given_as_its_price(self):
+        t = terminal()
+        t.sources["bybit"] = self.source(lending=[loan("HOODX", "0.000004")])
+        with self.assertRaises(TerminalError) as caught:
+            t.price("HOODX")
+        self.assertEqual(caught.exception.code, "which_one")
+        self.assertEqual(t.price("borrow:hoodx")["markets"][0]["kind"], "loan")
+        with self.assertRaises(TerminalError):
+            t.book("borrow:HOODX")

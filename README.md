@@ -92,7 +92,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 
 | Source | What it covers | Account |
 | --- | --- | --- |
-| Bybit | Crypto, stocks, commodities and currencies, plus options | None |
+| Bybit | Crypto, stocks, commodities and currencies, plus options and what it costs to borrow | None |
 | Hyperliquid | Crypto, both perpetuals and spot. Perpetuals on stocks, commodities, currencies, indices and Treasury yields | None |
 | Coinbase | Crypto in dollars | None |
 | Deribit | Crypto, both perpetuals and spot. Perpetuals on stocks and commodities, options on crypto, and its volatility indexes | None |
