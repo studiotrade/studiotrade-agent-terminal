@@ -88,9 +88,10 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | Deribit | Options on crypto | None |
 | Alpaca | Real US shares | Free key |
 | Polymarket | Odds on prices, and on what the Fed will do | None |
+| Kalshi | Odds on prices, and on what the Fed, ECB, Bank of England and Bank of Japan will do | None |
 | US Treasury | Official Treasury yields, once each business day | None |
 
-Options come from Bybit and Deribit, and odds from Hyperliquid and Polymarket. Your own positions are next, then decentralized exchanges.
+Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and Kalshi. Your own positions are next, then decentralized exchanges.
 
 ## Is it safe?
 
@@ -103,6 +104,7 @@ Options come from Bybit and Deribit, and odds from Hyperliquid and Polymarket. Y
 
 - Exchanges don't always say which company or coin a market follows. When only the ticker matches, the answer says `ticker_only`. If the price is far from the others, you'll get a warning.
 - Options on crypto exchanges aren't the same contracts as the ones on CME or US stock exchanges. On Bybit, one contract covers one coin or one share and pays out in USDT. Its Tesla options are options on Bybit's Tesla perpetual, and the perpetual can drift from the real share. Deribit has two kinds of Bitcoin option, and one is priced and paid in bitcoin. Every answer states these terms.
+- Two markets on the same level can pay differently. Kalshi decides whether Bitcoin touched a price from an average that drops the highest and lowest fifth, so a quick spike may not count there when it does on Polymarket. Every answer includes the rules.
 - Free Alpaca prices come from IEX, one small US exchange. Its last trade can differ from the main market, especially for quieter stocks.
 - USDT and USDC are counted as one dollar each.
 - Bybit blocks people in the US and mainland China. Hyperliquid's and Deribit's terms restrict people in the US. Polymarket restricts people in a number of countries. Coinbase works in the US.

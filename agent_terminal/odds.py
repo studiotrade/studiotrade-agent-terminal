@@ -206,4 +206,5 @@ def _unsaid(questions: list[Question]) -> list[dict]:
     silent = sorted({question.source for question in questions if question.pays_on == PaysOn.TOUCH
                      and any(line.counting_since is None for line in question.lines)})
     return [{"what": f"when some touches on {source} start to count", "why": "Its list gives no date, so read its rules"}
-            for source in silent]
+            for source in silent] + [{"what": f"how old the prices on {source} are", "why": "It doesn't say"}
+                                     for source in sorted({q.source for q in questions if q.time is None})]

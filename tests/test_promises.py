@@ -20,6 +20,7 @@ READ_ONLY = (
     "https://www.deribit.com/api/v2/public/get_",
     "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/",
     "https://gamma-api.polymarket.com/events/",
+    "https://api.elections.kalshi.com/trade-api/v2/events?",
 )
 THIS_COMPUTER = "http://127.0.0.1:"
 
@@ -88,5 +89,7 @@ class Promises(unittest.TestCase):
                      "import os; os.system('ls')", "from importlib import import_module", "url = 'https://' + host",
                      "API = 'https://api.bybit.com/v5/order/create'", "API = 'https://api.hyperliquid.xyz/exchange'",
                      "API = 'https://www.deribit.com/api/v2/public/auth'", "API = 'https://www.deribit.com/api/v2/private/buy'",
-                     "API = f'https://paper-api.alpaca.markets/v2/orders/{number}'", "API = 'wss://example.com'"):
+                     "API = f'https://paper-api.alpaca.markets/v2/orders/{number}'", "API = 'wss://example.com'",
+                     "API = 'https://api.elections.kalshi.com/trade-api/v2/portfolio/orders'",
+                     "API = 'https://clob.polymarket.com/order'"):
             self.assertTrue(broken_promises("agent_terminal/new.py", code), code)
