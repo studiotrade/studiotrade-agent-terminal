@@ -15,7 +15,7 @@ from typing import Any
 from agent_terminal import feed
 from agent_terminal.greeks import greeks, price
 from agent_terminal.hours import us_session
-from agent_terminal.model import Chain, Happening, Kind, Market, Option, from_iso, iso
+from agent_terminal.model import Chain, Happening, Kind, Market, Option, Unit, from_iso, iso
 from agent_terminal.sources import bybit, deribit, hyperliquid, load_sources
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
@@ -30,6 +30,7 @@ SETTLEMENT_WITHIN_PCT = 0.03
 SETTLED = {"bybit:options/BTC", "bybit:options/ETH", "bybit:options/TSLA", "bybit:options/NVDA",
            "deribit:options/BTC", "deribit:options/ETH", "deribit:options/SOL_USDC"}
 YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y", "10Y", "30Y")}
+OVERNIGHT = {"nyfed:TARGET", "nyfed:EFFR", "nyfed:SOFR", "nyfed:RRP"}
 POINTS_APART = 0.5
 VOLATILITY = {"deribit:BTC-DVOL": "deribit:options/BTC", "deribit:ETH-DVOL": "deribit:options/ETH"}
 VOLATILITY_POINTS_APART = 10
@@ -68,6 +69,18 @@ def yields(terminal: Terminal, market: Market) -> Iterator[str]:
         yield f"{other.id} is filed under {other.asset}, so the two aren't compared"
     if traded and quote.last and abs(traded - quote.last) > POINTS_APART:
         yield f"it says {quote.last} and {YIELDS[market.id]} trades at {traded}"
+
+
+def overnight(terminal: Terminal, market: Market) -> Iterator[str]:
+    """The Fed's figures against each other: loans should cost about what the Fed is aiming for."""
+    quote, days = feed.quote(terminal, market), feed.candles(terminal, market, "1d", 300)
+    if quote.time is None or not 0 <= terminal.now() - quote.time < 6 * DAY:
+        yield f"the newest figure is from {iso(quote.time)}"
+    if [day.time for day in days] != sorted({day.time for day in days}) or len(days) != 300 or days[-1].close != quote.last:
+        yield "the last 300 days aren't all there, oldest first"
+    target = feed.quote(terminal, next(m for m in terminal.catalog.markets() if m.id == "nyfed:TARGET")).last
+    if market.unit == Unit.PERCENT and abs((quote.last or 0) - (target or 0)) > POINTS_APART:
+        yield f"it says {quote.last}, and the Fed's target is {target}"
 
 
 def options(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -227,6 +240,7 @@ def main() -> int:
         checks: list[tuple[Callable[[Terminal, Market], Iterator[str]], Market]] = [
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((yields, market) for market in everything if market.id in YIELDS),
+            *((overnight, market) for market in everything if market.id in OVERNIGHT),
             *((volatility, market) for market in everything if market.id in VOLATILITY),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
             *((look, market) for look in (odds, counted_twice) for market in everything if market.id == "hyperliquid:BTC"),
@@ -242,7 +256,7 @@ def main() -> int:
 
         with ThreadPoolExecutor(4) as pool:
             found = list(pool.map(run, checks))
-        missing = (BITCOIN | SETTLED | set(YIELDS) | set(VOLATILITY)) - {market.id for market in everything}
+        missing = (BITCOIN | SETTLED | OVERNIGHT | set(YIELDS) | set(VOLATILITY)) - {market.id for market in everything}
         for (look, market), problems in zip(checks, found, strict=True):
             name = f"{market.id} {look.__name__}"
             print("\n".join(f"WRONG  {name}: {problem}" for problem in problems) or f"ok     {name}")

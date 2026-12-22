@@ -12,6 +12,7 @@ CURRENCIES = {"EUR": "EURUSD", "GBP": "GBPUSD", "JPY": "USDJPY", "KRW": "USDKRW"
 YIELDS = {form.format(years): f"US{years}Y" for years in (1, 2, 3, 5, 7, 10, 20, 30)
           for form in ("{}Y", "{}-YEAR", "{} YEAR")}
 YIELDS |= {form.format(months): f"US{months}M" for months in (1, 2, 3, 4, 6) for form in ("{}-MONTH", "{} MONTH")}
+RATES = {"FOMC": "FED"}
 ONLY_ODDS = {"FED": "rate:FED", "FOMC": "rate:FED", "BOJ": "rate:BOJ", "ECB": "rate:ECB", "BOE": "rate:BOE",
              "DXY": "index:DXY"}
 MARKET_WORDS = {"BONDS", "COCOA", "COFFEE", "CORN", "COTTON", "DJI", "DOW", "DXY", "MOVE", "NDX", "RUT", "SOYBEANS", "SUGAR",
@@ -19,7 +20,7 @@ MARKET_WORDS = {"BONDS", "COCOA", "COFFEE", "CORN", "COTTON", "DJI", "DOW", "DXY
 
 
 def asset_name(kind: str, ticker: str) -> str:
-    table = {"commodity": COMMODITIES, "index": INDICES, "fx": CURRENCIES, "yield": YIELDS}.get(kind, {})
+    table = {"commodity": COMMODITIES, "index": INDICES, "fx": CURRENCIES, "yield": YIELDS, "rate": RATES}.get(kind, {})
     return f"{kind}:{table.get(ticker.upper(), ticker.upper())}"
 
 

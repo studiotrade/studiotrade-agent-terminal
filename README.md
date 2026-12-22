@@ -100,6 +100,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | Polymarket | Odds on prices, and on what the Fed will do | None |
 | Kalshi | Odds on prices, and on what the Fed, ECB, Bank of England and Bank of Japan will do | None |
 | US Treasury | Official Treasury yields, once each business day | None |
+| New York Fed | The Fed's target rate, overnight dollar rates (EFFR and SOFR) and reverse repo, once each business day | None |
 
 Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and Kalshi. Your own positions are next, then decentralized exchanges.
 
