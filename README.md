@@ -53,6 +53,14 @@ that's missing.
 
 It needs Python 3.11 or newer. There's nothing else to install, and most prices work without an account.
 
+### Use it from Python
+
+```python
+from agent_terminal import Terminal
+
+answer = Terminal().price("TSLA")
+```
+
 ### Real share prices
 
 Prices for the actual US shares come from [Alpaca](https://alpaca.markets), which needs a free key. You can open a paper trading account there with only an email address, and it can't touch real money. Your agent can tell you where to put the key. Please don't paste it into a chat.
@@ -66,6 +74,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | `history` | Past prices or funding rates |
 | `book` | The order book, and what a trade of a given size would cost |
 | `options` | Every expiry at a glance, or the prices, volatility and Greeks for one |
+| `odds` | The odds of a price touching a level or ending beyond it, next to what options say |
 | `watch` | Wakes your agent when a price crosses a level, or when the data stops |
 | `status` | What's connected, what's broken, and whether the US market is open |
 
@@ -78,7 +87,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | Alpaca | Real US shares | Free key |
 | US Treasury | Official Treasury yields, once each business day | None |
 
-Options come from Bybit and Deribit. Your own positions are next, then decentralized exchanges.
+Options come from Bybit and Deribit, and odds from Hyperliquid. Your own positions are next, then decentralized exchanges.
 
 ## Is it safe?
 

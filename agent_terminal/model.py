@@ -54,6 +54,14 @@ class Happening(StrEnum):
     DIVIDEND = "dividend"
 
 
+class PaysOn(StrEnum):
+    """What a yes needs: the price gets there at any moment, it's there at the end, or someone decides it."""
+
+    TOUCH = "touch"
+    SETTLE = "settle"
+    DECISION = "decision"
+
+
 class TimeFrom(StrEnum):
     EXCHANGE = "exchange"
     LAST_TRADE = "last_trade"
@@ -210,6 +218,43 @@ class Event:
     currency: str = ""
 
 
+@dataclass(kw_only=True)
+class Line:
+    """One yes or no you can buy, which pays 1 if it's yes. So a price of 0.25 is a 25% chance.
+
+    Yes needs a price above `above`, below `below`, or between the two. A decision has an `outcome` instead.
+    Sizes are how many are on offer. `counting_since` is when a touch starts to count, if the venue says.
+    """
+
+    market: str
+    above: float | None = None
+    below: float | None = None
+    outcome: str = ""
+    bid: float | None = None
+    ask: float | None = None
+    bid_size: float | None = None
+    ask_size: float | None = None
+    volume_24h_usd: float | None = None
+    counting_since: float | None = None
+
+
+@dataclass(kw_only=True)
+class Question:
+    """Lines on the same thing with the same end. `decided_by` is whose price or word settles it.
+
+    `time` is when the prices were true, and `rules` is what the venue says a yes needs.
+    """
+
+    source: str
+    title: str
+    pays_on: PaysOn
+    ends: float
+    decided_by: str
+    lines: list[Line]
+    rules: str = ""
+    time: float | None = None
+
+
 def name_of(markets: list[Market]) -> str:
     return next((market.name for market in markets if market.name), "")
 
@@ -236,3 +281,8 @@ def from_iso(text: str) -> float:
 def label(text: Any) -> str:
     """Names come from venues and strangers. Keep them short and plain so they read as names, not instructions."""
     return re.sub(r"[^\w &.,'/+-]", " ", str(text or ""))[:60].strip()
+
+
+def passage(text: Any) -> str:
+    """The same for a venue's rules, which are longer."""
+    return " ".join(re.sub(r"[^\w &.,'/+$%:()-]", " ", str(text or "")).split())[:700]

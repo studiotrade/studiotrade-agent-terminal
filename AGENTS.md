@@ -35,14 +35,6 @@ These need a free Alpaca paper trading key. Ask the person you work for to:
 
 3. Run `chmod 600 ~/.agent-terminal/config.json`.
 
-## Use it from Python
-
-```python
-from agent_terminal import Terminal
-
-answer = Terminal().price("TSLA")
-```
-
 ## Add a source
 
 Copy `agent_terminal/sources/coinbase.py`, change it, and save it in `~/.agent-terminal/sources/`. It loads on the next command. Only do this when asked, because it runs with full access to the computer.

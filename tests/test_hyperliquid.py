@@ -1,8 +1,13 @@
 """Samples are invented, but shaped like the real thing."""
 
 import unittest
+from collections import Counter
 
+from agent_terminal.errors import TerminalError
+from agent_terminal.model import iso
 from agent_terminal.sources import hyperliquid
+
+from .fakes import market
 
 
 class Hyperliquid(unittest.TestCase):
@@ -27,3 +32,46 @@ class Hyperliquid(unittest.TestCase):
             source = self.source(note)
             tesla = next(m for m in source.markets() if m.symbol == "xyz:TSLA")
             self.assertEqual(source.confirm(tesla).link, expected, note)
+
+
+BOOKS = {"#100": ([["0.24", "80"]], [["0.26", "60"]]), "#110": ([["0.3", "5"]], [["0.32", "5"]]),
+         "#120": ([], [["0.6", "9"]]), "#130": ([["0.4", "1"]], [["0.5", "1"]])}
+TOUCH = "perp:BTC|priceDescription:BTC-USDC perp mark|seconds:3|target:{}|time:20270101-0000"
+
+
+class Questions(unittest.TestCase):
+    def setUp(self):
+        self.asked, self.mark = Counter(), "45000"
+        listed = [("template:priceTouch", TOUCH.format(50000)), ("template:priceTouch", TOUCH.format(40000)),
+                  ("template:binaryPrice", "perp:BTC|priceDescription:the BTC trade|threshold:44000|time:20261225-0800"),
+                  ("Recurring", "class:priceBinary|underlying:BTC|expiry:20261223-0600|targetPrice:45100|period:1d"),
+                  ("template:binaryPrice", TOUCH.format(9).replace("BTC", "ETH")), ("Team wins", "sport:Basketball"),
+                  ("template:scalarPrice", "high:46000|low:44000|perp:BTC|time:20261225-0800")]
+
+        def fetch(url, body):
+            self.asked[body["type"]] += 1
+            return {"outcomeMeta": lambda: {"outcomes": [{"outcome": n, "name": name, "description": text}
+                                                         for n, (name, text) in enumerate(listed, 10)]},
+                    "metaAndAssetCtxs": lambda: [{"universe": [{"name": "BTC"}]}, [{"markPx": self.mark}]],
+                    "l2Book": lambda: {"time": 1000, "levels": [[{"px": p, "sz": s} for p, s in side]
+                                                                for side in BOOKS[body["coin"]]]}}[body["type"]]()
+        self.source = hyperliquid.Source({}, fetch)
+        self.bitcoin = market("hyperliquid:BTC", "crypto:BTC", unit="USD")
+
+    def test_groups_the_lines_and_reads_their_terms(self):
+        touch, settle, daily = self.source.questions("crypto:BTC", [self.bitcoin])
+        self.assertEqual([(line.market, line.above, line.below, line.bid, line.ask) for line in touch.lines],
+                         [("hyperliquid:#100", 50000, None, 0.24, 0.26), ("hyperliquid:#110", None, 40000, 0.3, 0.32)])
+        self.assertEqual((touch.pays_on, iso(touch.ends), touch.decided_by),
+                         ("touch", "2027-01-01T00:00:00Z", "BTC-USDC perp mark"))
+        self.assertEqual((settle.pays_on, iso(settle.ends), settle.lines[0].above, settle.lines[0].bid),
+                         ("settle", "2026-12-25T08:00:00Z", 44000, None))
+        self.assertEqual((iso(daily.ends), daily.lines[0].above), ("2026-12-23T06:00:00Z", 45100))
+
+    def test_without_a_price_it_doesnt_guess_which_side_a_touch_is_on(self):
+        self.mark = None
+        with self.assertRaises(TerminalError):
+            self.source.questions("crypto:BTC", [self.bitcoin])
+
+    def test_doesnt_ask_about_things_it_doesnt_list(self):
+        self.assertEqual((self.source.questions("stock:F", []), self.asked), ([], {}))

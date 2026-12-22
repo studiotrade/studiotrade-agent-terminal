@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from . import watch
 from .errors import TerminalError
 from .history import INTERVALS
+from .model import PaysOn
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -98,6 +99,14 @@ COMMANDS = {command.name: command for command in [
              Arg("strikes", int, "How many strikes, nearest first", default=10),
              Arg("around", float, "Show strikes near this level instead of the current price")],
             lambda t, target, expiry, strikes, around: t.options(target, expiry, strikes, around)),
+    Command("odds", "The odds that a price touches a level, or ends above or below it, beside what options say.",
+            [Arg("target", str, "An asset, such as BTC or gold", True),
+             Arg("by", str, "An end date in New York, such as 2026-12-31. Leave it out to see every date"),
+             Arg("pays_on", str, "Only these: touch means at any moment, settle means at the end",
+                 choices=tuple(PaysOn)),
+             Arg("lines", int, "How many lines for each question, closest to even odds first", default=10),
+             Arg("around", float, "Show lines near this level instead")],
+            lambda t, target, by, pays_on, lines, around: t.odds(target, by, pays_on, lines, around)),
     Command("watch", "Wait for a price. Add a watch, then call wait: it returns when the level is crossed "
                      "or the data goes quiet.",
             [Arg("action", str, "What to do", True, choices=("add", "list", "wait", "remove")),
