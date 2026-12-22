@@ -333,7 +333,8 @@ def main() -> int:
         terminal = Terminal(load_sources(load_config())[0], Store(Path(folder) / "live.db"))
         everything, changing = terminal.catalog.markets(), _split_or_paying(terminal)
         alpaca = terminal.sources["alpaca"]
-        real = [] if alpaca.problem() else [alpaca.market_for(f"stock:{ticker}", "US", "") for ticker in SHARES]
+        named = [] if alpaca.problem() else [alpaca.market_for(f"stock:{ticker}", "US", "") for ticker in SHARES]
+        real = [market for market in named if market]
         checks: list[tuple[Callable[[Terminal, Market], Iterator[str]], Market]] = [
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((yields, market) for market in everything if market.id in YIELDS),
