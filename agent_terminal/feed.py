@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import Book, Candle, Market, Quote, Rate
+from .model import Book, Candle, Chain, Market, Quote, Rate
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -39,3 +39,10 @@ def book(terminal: "Terminal", market: Market) -> Book:
         raise TerminalError("one_sided", "One side is empty")
     bids, asks = ([(price / market.units, size * market.units) for price, size in side] for side in (raw.bids, raw.asks))
     return Book(time=raw.time, bids=bids, asks=asks)
+
+
+def chain(terminal: "Terminal", market: Market) -> Chain:
+    """Venues already quote these per unit of the asset. None sells options on bundles, so refuse one if it turns up."""
+    if market.units != 1:
+        raise TerminalError("not_supported", f"{market.id} is priced in bundles, and options on those aren't supported yet")
+    return terminal.sources[market.source].options(market)

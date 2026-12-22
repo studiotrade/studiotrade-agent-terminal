@@ -92,6 +92,12 @@ COMMANDS = {command.name: command for command in [
             [Arg("target", str, MARKET, True), Arg("size", float, "How many units to trade"),
              Arg("usd", float, "Or how many dollars' worth")],
             lambda t, target, size, usd: t.book(target, size, usd)),
+    Command("options", "Options: a summary of every expiry, or the prices, volatility and Greeks for one expiry.",
+            [Arg("target", str, "An asset (BTC, TSLA) or one venue's options (bybit:options/BTC)", True),
+             Arg("expiry", str, "A date such as 2026-12-25. Leave it out to see every expiry"),
+             Arg("strikes", int, "How many strikes, nearest first", default=10),
+             Arg("around", float, "Show strikes near this level instead of the current price")],
+            lambda t, target, expiry, strikes, around: t.options(target, expiry, strikes, around)),
     Command("watch", "Wait for a price. Add a watch, then call wait: it returns when the level is crossed "
                      "or the data goes quiet.",
             [Arg("action", str, "What to do", True, choices=("add", "list", "wait", "remove")),

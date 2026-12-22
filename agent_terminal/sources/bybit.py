@@ -1,13 +1,14 @@
-"""Bybit: perpetuals and futures on crypto, shares, commodities and currencies, plus spot.
+"""Bybit: perpetuals and futures on crypto, shares, commodities and currencies, plus spot and options.
 
 Public data only. Bybit blocks US and mainland China addresses.
 """
 
+from dataclasses import replace
 from typing import Any
 from urllib.parse import urlencode
 
 from ..errors import TerminalError
-from ..model import Book, Candle, Kind, Link, Market, Quote, Rate, Unit, label, number
+from ..model import Book, Candle, Chain, Kind, Link, Market, Option, Quote, Rate, Side, Terms, Unit, label, number
 from ..names import asset_name, split_bundle
 from . import base
 
@@ -19,7 +20,7 @@ DOLLARS = set(Unit)
 
 class Source(base.Source):
     name = "bybit"
-    about = "Perpetuals, futures and spot. No account needed. Blocked in the US and mainland China."
+    about = "Perpetuals, futures, spot and options. No account needed. Blocked in the US and mainland China."
 
     def _get(self, path: str, **query: Any) -> dict:
         answer = self.fetch(API + path + "?" + urlencode(query))
@@ -27,19 +28,27 @@ class Source(base.Source):
             raise TerminalError("source_error", f"Bybit said: {answer.get('retMsg')}")
         return answer
 
-    def _instruments(self, category: str) -> list[dict]:
+    def _instruments(self, category: str, **query: str) -> list[dict]:
         cursor = ""
         rows: list[dict] = []
         while True:
-            result = self._get("instruments-info", category=category, limit=1000, cursor=cursor)["result"]
+            result = self._get("instruments-info", category=category, limit=1000, cursor=cursor, **query)["result"]
             rows += result["list"]
             cursor = result.get("nextPageCursor")
             if not cursor:
                 return [row for row in rows if row["status"] == "Trading" and row["quoteCoin"] in DOLLARS]
 
     def markets(self) -> list[Market]:
-        return [self._derivative(row) for row in self._instruments("linear")] + [
-            self._spot(row) for row in self._instruments("spot")]
+        derivatives = [self._derivative(row) for row in self._instruments("linear")]
+        on = {row["baseCoin"] for row in self._get("option-base-coins")["result"]["list"]
+              if row["hasSymbol"] and row["quoteCoin"] in DOLLARS}
+        return derivatives + self._option_sets(derivatives, on) + [self._spot(row) for row in self._instruments("spot")]
+
+    def _option_sets(self, derivatives: list[Market], on: set[str]) -> list[Market]:
+        """Options are on the same thing as the perp with that name, so TSLA options are on whatever TSLAUSDT tracks."""
+        perps = {market.symbol: market for market in derivatives if market.kind == Kind.PERP}
+        return [replace(perps[f"{coin}USDT"], id=f"bybit:options/{coin}", symbol=coin, kind=Kind.OPTIONS)
+                for coin in sorted(on) if f"{coin}USDT" in perps]
 
     def _derivative(self, row: dict) -> Market:
         kind = Kind.FUTURE if row["contractType"] == "LinearFutures" else Kind.PERP
@@ -95,3 +104,40 @@ class Source(base.Source):
         result = self._get("orderbook", limit=200, **self._where(market))["result"]
         return Book(time=result["ts"] / 1000, bids=[(float(p), float(s)) for p, s in result["b"]],
                     asks=[(float(p), float(s)) for p, s in result["a"]])
+
+    def options(self, market: Market) -> Chain:
+        """Bybit keeps quoting contracts for a while after they expire, so only the ones still trading count."""
+        listed = {row["symbol"]: row for row in self._instruments("option", baseCoin=market.symbol)}
+        answer = self._get("tickers", category="option", baseCoin=market.symbol)
+        return Chain(time=answer["time"] / 1000, terms=self._terms(market, listed),
+                     options=[self._option(row, listed[row["symbol"]]) for row in answer["result"]["list"]
+                              if row["symbol"] in listed])
+
+    @staticmethod
+    def _terms(market: Market, listed: dict[str, dict]) -> Terms:
+        """From Bybit's help pages: "Introduction to Bybit Options" and "FAQ - PerpOptions"."""
+        coin = market.symbol
+        underlying = f"{coin} itself, at Bybit's index price"
+        if not market.asset.startswith("crypto:"):
+            underlying = f"Bybit's {coin}USDT perpetual. These are options on the perp, not on the real thing."
+        sizes = [float(row["lotSizeFilter"]["minOrderQty"]) for row in listed.values()]
+        return Terms(underlying=underlying, contract_size=1.0, smallest_trade=min(sizes, default=1.0),
+                     exercise="Only at expiry, and automatic",
+                     pays=f"Cash in {market.unit}. Nothing is delivered.",
+                     settles_on=f"The average of Bybit's {coin} index over the 30 minutes before expiry")
+
+    @staticmethod
+    def _option(row: dict, about: dict) -> Option:
+        return Option(market=f"bybit:{row['symbol']}", side=Side(about["optionsType"].lower()),
+                      strike=float(row["symbol"].split("-")[2]), expiry=int(about["deliveryTime"]) / 1000,
+                      forward=float(row["underlyingPrice"]), bid=offered(row["bid1Price"]), ask=offered(row["ask1Price"]),
+                      bid_size=offered(row["bid1Size"]), ask_size=offered(row["ask1Size"]), mark=number(row["markPrice"]),
+                      iv=offered(row["markIv"]), bid_iv=offered(row["bid1Iv"]), ask_iv=offered(row["ask1Iv"]),
+                      delta=number(row["delta"]), gamma=number(row["gamma"]), vega=number(row["vega"]),
+                      theta=number(row["theta"]), open_interest=number(row["openInterest"]),
+                      volume_24h=number(row["volume24h"]))
+
+
+def offered(value: str) -> float | None:
+    """Bybit writes 0 when nobody is bidding or offering."""
+    return number(value) or None

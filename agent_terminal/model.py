@@ -19,6 +19,7 @@ class Kind(StrEnum):
     SPOT = "spot"
     TOKEN = "token"
     STOCK = "stock"
+    OPTIONS = "options"
 
 
 class Unit(StrEnum):
@@ -35,6 +36,11 @@ class Link(StrEnum):
     CONFIRMED = "confirmed"
     TICKER_AND_PRICE = "ticker_and_price"
     TICKER_ONLY = "ticker_only"
+
+
+class Side(StrEnum):
+    CALL = "call"
+    PUT = "put"
 
 
 class TimeFrom(StrEnum):
@@ -120,6 +126,59 @@ class Book:
     time: float
     bids: list[tuple[float, float]]
     asks: list[tuple[float, float]]
+
+
+@dataclass(kw_only=True)
+class Option:
+    """One contract, priced per unit of the asset. A side nobody is offering is None.
+
+    `iv` is the volatility behind `mark`, as a fraction. `vega` is per point of volatility and
+    `theta` is per day. `forward` is what the asset is priced at for this expiry.
+    """
+
+    market: str
+    side: Side
+    strike: float
+    expiry: float
+    forward: float
+    bid: float | None = None
+    ask: float | None = None
+    bid_size: float | None = None
+    ask_size: float | None = None
+    mark: float | None = None
+    iv: float | None = None
+    bid_iv: float | None = None
+    ask_iv: float | None = None
+    delta: float | None = None
+    gamma: float | None = None
+    vega: float | None = None
+    theta: float | None = None
+    open_interest: float | None = None
+    volume_24h: float | None = None
+
+
+@dataclass(kw_only=True)
+class Terms:
+    """What one contract is. Venues differ, so each has to state all of this before it can show any options.
+
+    `contract_size` and `smallest_trade` are in units of the asset, such as coins or shares.
+    """
+
+    underlying: str
+    contract_size: float
+    smallest_trade: float
+    exercise: str
+    pays: str
+    settles_on: str
+
+
+@dataclass(kw_only=True)
+class Chain:
+    """Every option on one asset at one venue."""
+
+    time: float
+    terms: Terms
+    options: list[Option]
 
 
 def name_of(markets: list[Market]) -> str:

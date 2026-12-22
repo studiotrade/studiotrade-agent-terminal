@@ -5,16 +5,25 @@ import unittest
 from agent_terminal.errors import TerminalError
 from agent_terminal.sources import bybit
 
+from .fakes import market
+
 
 def listing(**more):
     return {"status": "Trading", "contractType": "LinearPerpetual", "quoteCoin": "USDT", "symbolType": "", **more}
 
 
 class Bybit(unittest.TestCase):
-    def markets(self, linear=(), spot=()):
+    def source(self, option_coins=(), **rows):
         def fetch(url):
-            return {"retCode": 0, "result": {"list": list(linear if "category=linear" in url else spot)}}
-        return {m.id: m for m in bybit.Source({}, fetch).markets()}
+            if "option-base-coins" in url:
+                return {"retCode": 0, "result": {"list": [{"baseCoin": coin, "quoteCoin": "USDT", "hasSymbol": has}
+                                                          for coin, has in option_coins]}}
+            name = "tickers" if "/tickers" in url else url.split("category=")[1].split("&")[0]
+            return {"retCode": 0, "time": 1000, "result": {"list": list(rows.get(name, ()))}}
+        return bybit.Source({}, fetch)
+
+    def markets(self, linear=(), spot=(), option_coins=()):
+        return {m.id: m for m in self.source(option_coins, linear=linear, spot=spot).markets()}
 
     def test_what_each_market_tracks(self):
         found = self.markets(
@@ -35,3 +44,29 @@ class Bybit(unittest.TestCase):
     def test_an_error_inside_a_good_answer_is_still_an_error(self):
         with self.assertRaises(TerminalError):
             bybit.Source({}, lambda url: {"retCode": 10001, "retMsg": "bad"}).markets()
+
+    def test_options_are_on_whatever_the_perp_tracks(self):
+        found = self.markets([listing(symbol="STXXUSDT", baseCoin="STXX", symbolType="stock", underlyingTicker="STX",
+                                      marketRegion="US"), listing(symbol="SOONUSDT", baseCoin="SOON")],
+                             option_coins=[("STXX", 1), ("SOON", 0)])
+        options = found["bybit:options/STXX"]
+        self.assertEqual((options.asset, options.kind, options.region, options.link),
+                         ("stock:STX", "options", "US", "confirmed"))
+        self.assertNotIn("bybit:options/SOON", found)
+
+    def test_expired_options_are_left_out_and_zero_means_nobody_is_there(self):
+        quote = dict.fromkeys(("bid1Price", "bid1Size", "bid1Iv", "openInterest", "volume24h"), "0") | dict.fromkeys(
+            ("ask1Price", "ask1Size", "ask1Iv", "markPrice", "markIv", "delta", "gamma", "vega", "theta"), "0.5") | {
+            "underlyingPrice": "390"}
+        source = self.source(
+            tickers=[{**quote, "symbol": "TSLA-8JAN27-382.5-P-USDT"}, {**quote, "symbol": "TSLA-21DEC26-390-C-USDT"}],
+            option=[{"symbol": "TSLA-8JAN27-382.5-P-USDT", "status": "Trading", "optionsType": "Put", "quoteCoin": "USDT",
+                     "deliveryTime": "1799442000000", "lotSizeFilter": {"minOrderQty": "1"}}])
+        chain = source.options(market("bybit:options/TSLA", "stock:TSLA", "options"))
+        self.assertEqual([(o.side, o.strike, o.expiry, o.bid, o.bid_iv, o.ask, o.open_interest) for o in chain.options],
+                         [("put", 382.5, 1799442000, None, None, 0.5, 0)])
+        self.assertIn("options on the perp", chain.terms.underlying)
+        self.assertIn("BTC itself", source.options(market("bybit:options/BTC", "crypto:BTC", "options")).terms.underlying)
+        oil = source.options(market("bybit:options/CL", "commodity:OIL", "options"))
+        self.assertIn("options on the perp", oil.terms.underlying)
+        self.assertEqual((chain.terms.contract_size, chain.terms.smallest_trade), (1, 1))

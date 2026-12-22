@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import Link, Market, iso, name_of
+from .model import Kind, Link, Market, iso, name_of
 from .names import asset_name
 from .sources.base import Source
 from .text import say
@@ -79,7 +79,18 @@ class Catalog:
                      if any(_matches(words, f"{m.name} {m.words}") for m in markets)]
         return sorted(found, key=lambda name: -len(assets[name]))
 
-    def resolve(self, target: str) -> tuple[str, list[Market]]:
+    def resolve(self, target: str, options: bool = False) -> tuple[str, list[Market]]:
+        """The asset, and either everywhere it has a price or everywhere it has options."""
+        asset, markets = self._resolve(target)
+        wanted = [market for market in markets if (market.kind == Kind.OPTIONS) == options]
+        if wanted:
+            return asset, wanted
+        if options:
+            raise TerminalError("no_options", f"No connected source has options on {asset}. These have them.",
+                                choices=sorted({m.asset for m in self.markets() if m.kind == Kind.OPTIONS}))
+        raise TerminalError("use_options", f"{target} is a set of options. Use the options command for it.")
+
+    def _resolve(self, target: str) -> tuple[str, list[Market]]:
         """One asset and its markets, or just one market if that's what was named.
 
         Some sources, such as Alpaca, don't publish a list, so they're asked by name.
@@ -152,5 +163,5 @@ def _matches(words: list[str], text: str) -> bool:
 
 
 def _key(what: str, name: str) -> str:
-    """Includes the fields a market has, so an update never reads anything saved in an older shape."""
-    return f"{what}:{name}:{'-'.join(Market.__dataclass_fields__)}"
+    """Includes what a market can be, so an update never reads anything saved in an older shape."""
+    return f"{what}:{name}:{'-'.join([*Market.__dataclass_fields__, *Kind])}"

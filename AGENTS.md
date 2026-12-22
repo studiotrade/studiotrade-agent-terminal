@@ -24,6 +24,9 @@ Settings and watches are kept in `~/.agent-terminal/`.
 ./agent-terminal history BTC --funding --limit 30
 ./agent-terminal book TSLA --usd 20000                    # what $20,000 would cost to buy or sell
 ./agent-terminal book BTC --size 1.5                      # or give the number of units
+./agent-terminal options BTC                              # every expiry
+./agent-terminal options BTC --expiry 2027-01-29          # the 10 strikes nearest the price
+./agent-terminal options BTC --expiry 2027-01-29 --around 60000 --strikes 5
 ```
 
 You can name an asset (`TSLA`, `tesla`, `stock:STX`) or one market (`bybit:TSLAUSDT`). If a name means more than one thing you get the error `which_one` with a list. Choose from it, or ask the person you work for. Don't guess.
@@ -31,6 +34,17 @@ You can name an asset (`TSLA`, `tesla`, `stock:STX`) or one market (`bybit:TSLAU
 `history` uses the real share when a source has it, and otherwise the busiest market. The answer says which. Each row's `time` is when that row starts, and `complete` is false while it's still filling. `volume` is in units of the asset, such as shares or coins.
 
 `book` lists the cheapest place to buy first. Compare `average` between markets. `cost_pct` is how much worse that is than the same market's own middle price, before fees, so it can't tell you which market is cheapest. `filled` is false when there aren't enough orders for the size. Check `kind`: a `perp` or `future` is a contract, while `spot` and `token` are things you'd hold.
+
+## Options
+
+Read `terms` first. The same name can be a different contract somewhere else, so don't compare prices or count contracts across venues until you've matched the terms. For example, a Bybit BTC option covers 1 BTC. The standard CME Bitcoin option is on a futures contract that covers 5 BTC. An ordinary US stock option covers 100 shares and can be exercised early. Bybit's stock options are options on its own perpetual, cover the equivalent of one share, and can't be. The perpetual can trade away from the real share, so check `price` for the gap.
+
+- **`forward`**: what the asset is priced at for that expiry. It's a little different for each one.
+- **`iv`**: volatility as a fraction, so 0.6 is 60% a year. It goes with `mark`, the venue's own estimate. `bid_iv` and `ask_iv` go with prices you could trade at.
+- **`middle_strike`, `middle_iv`, `straddle_pct`**: the strike nearest the forward, its volatility, and what buying both the call and the put there would cost at the mark, as a percentage of the forward.
+- **`put_minus_call_iv`**: how much more volatility costs on the downside. It compares the put and the call nearest a delta of 0.25, and it's left out when nothing is close enough.
+- **`vega`** is per point of volatility and **`theta`** is per day, both for one unit of the asset.
+- A `bid` or `ask` of null means nobody is there.
 
 ## Read the answer properly
 
