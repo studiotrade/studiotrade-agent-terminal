@@ -1,0 +1,107 @@
+"""Compare the terminal with the real exchanges. It needs the internet and takes about ten seconds.
+
+Run `python3 -m tests.live` after changing a source. It catches what the other tests can't: an exchange that changed.
+"""
+
+import sys
+import tempfile
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from agent_terminal import feed
+from agent_terminal.greeks import greeks, price
+from agent_terminal.model import Chain, Kind, Market, Option, iso
+from agent_terminal.sources import deribit, load_sources
+from agent_terminal.store import Store
+from agent_terminal.terminal import Terminal
+
+FRESH_SECONDS = 60
+PRICE_WITHIN_PCT = 0.05
+GREEKS_WITHIN = 0.02
+TOO_SMALL_TO_COMPARE = {"delta": 0.005, "vega_per_iv_point": 0.00002, "theta_per_day": 0.00002}
+DERIBIT_LOOKUPS = 4
+BITCOIN = {"bybit:BTCUSDT", "bybit:spot/BTCUSDT", "hyperliquid:BTC", "coinbase:BTC-USD"}
+
+
+def prices(terminal: Terminal, market: Market) -> Iterator[str]:
+    quote = feed.quote(terminal, market)
+    if not quote.bid or not quote.ask or quote.bid > quote.ask:
+        yield f"bid {quote.bid} and ask {quote.ask} don't make sense"
+    if quote.time is None or abs(terminal.now() - quote.time) > FRESH_SECONDS:
+        yield f"the price is old: it's from {iso(quote.time)}"
+    candles = feed.candles(terminal, market, "1h", 5)
+    if [candle.time for candle in candles] != sorted({candle.time for candle in candles}) or len(candles) != 5:
+        yield "the last five hours of prices aren't all there, oldest first"
+    book = feed.book(terminal, market)
+    if book.bids != sorted(book.bids, reverse=True) or book.asks != sorted(book.asks):
+        yield "the order book isn't sorted from the best price"
+
+
+def options(terminal: Terminal, market: Market) -> Iterator[str]:
+    chain = feed.chain(terminal, market)
+    if not chain.options:
+        yield "there are no options"
+    if abs(terminal.now() - chain.time) > FRESH_SECONDS:
+        yield f"the prices are {terminal.now() - chain.time:.0f} seconds old"
+    off = [option.market for option in chain.options if option.iv and not _adds_up(chain, option)]
+    if off:
+        yield f"{len(off)} of {len(chain.options)} marks don't match their own volatility, such as {off[0]}"
+    for option, theirs in _venue_greeks(terminal, market, chain):
+        ours = greeks(option.side, option.forward, option.strike, option.expiry - chain.time, option.iv or 0)
+        wrong = [name for name, smallest in TOO_SMALL_TO_COMPARE.items() if abs(ours[name] - theirs[name])
+                 > max(abs(theirs[name]) * GREEKS_WITHIN, smallest * (1 if name == "delta" else option.forward))]
+        if wrong:
+            yield f"{option.market}: {', '.join(wrong)} should be {theirs}, and we get {ours}"
+            return
+
+
+def _adds_up(chain: Chain, option: Option) -> bool:
+    fair = price(option.side, option.forward, option.strike, option.expiry - chain.time, option.iv or 0)
+    mark = (option.mark or 0) if option.coin_mark is None else option.coin_mark * option.forward
+    return abs(fair - mark) / max(option.forward, option.strike) * 100 < PRICE_WITHIN_PCT
+
+
+def _venue_greeks(terminal: Terminal, market: Market, chain: Chain) -> Iterator[tuple[Option, dict[str, float]]]:
+    """Bybit sends them with every option. Deribit answers for one option at a time, so ask about a few on bitcoin."""
+    if market.source == "bybit":
+        for option in chain.options:
+            yield option, {name: getattr(option, name) for name in TOO_SMALL_TO_COMPARE}
+    elif market.symbol == "BTC":
+        nearest = {expiry: min((o for o in chain.options if o.expiry == expiry), key=lambda o: abs(o.strike - o.forward))
+                   for expiry in sorted({o.expiry for o in chain.options})}
+        for option in list(nearest.values())[:DERIBIT_LOOKUPS]:
+            name = option.market.split(":")[1]
+            answer = terminal.sources["deribit"].fetch(f"{deribit.API}order_book?depth=1&instrument_name={name}")
+            theirs = answer["result"]["greeks"]
+            yield option, {"delta": theirs["delta"], "vega_per_iv_point": theirs["vega"], "theta_per_day": theirs["theta"]}
+
+
+def main() -> int:
+    with tempfile.TemporaryDirectory() as folder:
+        terminal = Terminal(load_sources({})[0], Store(Path(folder) / "live.db"))
+        everything = terminal.catalog.markets()
+        checks: list[tuple[Callable[[Terminal, Market], Iterator[str]], Market]] = [
+            *((prices, market) for market in everything if market.id in BITCOIN),
+            *((options, market) for market in everything if market.kind == Kind.OPTIONS)]
+
+        def run(check: tuple[Callable[[Terminal, Market], Iterator[str]], Market]) -> list[str]:
+            look, market = check
+            try:
+                return list(look(terminal, market))
+            except Exception as error:
+                return [f"{type(error).__name__}: {error}"]
+
+        with ThreadPoolExecutor(4) as pool:
+            found = list(pool.map(run, checks))
+        missing = BITCOIN - {market.id for market in everything}
+        for (_, market), problems in zip(checks, found, strict=True):
+            print("\n".join(f"WRONG  {market.id}: {problem}" for problem in problems) or f"ok     {market.id}")
+        for name in sorted(missing):
+            print(f"WRONG  {name}: it isn't listed any more, or its exchange can't be reached from here")
+        print("Not checked: alpaca, which needs a key.")
+        return int(bool(missing or any(found)))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

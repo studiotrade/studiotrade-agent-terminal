@@ -47,11 +47,12 @@ class Source(base.Source):
     def _terms(market: Market, settled_in: str, listed: list[dict]) -> Terms:
         """From Deribit's pages "Inverse Options", "Linear USDC Options" and "Change To Inverse Option Delivery Process"."""
         coin = market.asset.split(":")[1]
+        coins = "" if settled_in == "USDC" else f" You buy them with {settled_in} too, and delta doesn't count those coins."
         return Terms(underlying=f"{coin} itself, at Deribit's index price",
                      contract_size=max((float(row["contract_size"]) for row in listed), default=1.0),
                      smallest_trade=min((float(row["min_trade_amount"]) for row in listed), default=1.0),
                      quoted_in=settled_in, exercise="Only at expiry, and automatic",
-                     pays=f"{settled_in}, by way of a futures contract that settles straight away",
+                     pays=f"{settled_in}, by way of a futures contract that settles straight away.{coins}",
                      settles_on=f"The average of Deribit's {coin} index over the 30 minutes before expiry")
 
     @staticmethod

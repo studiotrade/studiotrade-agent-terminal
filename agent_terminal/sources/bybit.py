@@ -133,8 +133,8 @@ class Source(base.Source):
                       forward=float(row["underlyingPrice"]), bid=offered(row["bid1Price"]), ask=offered(row["ask1Price"]),
                       bid_size=offered(row["bid1Size"]), ask_size=offered(row["ask1Size"]), mark=number(row["markPrice"]),
                       iv=offered(row["markIv"]), bid_iv=offered(row["bid1Iv"]), ask_iv=offered(row["ask1Iv"]),
-                      delta=number(row["delta"]), gamma=number(row["gamma"]), vega=number(row["vega"]),
-                      theta=number(row["theta"]), open_interest=number(row["openInterest"]),
+                      delta=number(row["delta"]), gamma=number(row["gamma"]), vega_per_iv_point=number(row["vega"]),
+                      theta_per_day=number(row["theta"]), open_interest=number(row["openInterest"]),
                       volume_24h=number(row["volume24h"]))
 
 

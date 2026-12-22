@@ -24,8 +24,8 @@ def greeks(side: Side, forward: float, strike: float, seconds: float, iv: float)
     up = log(forward / strike) / spread + spread / 2
     height = exp(-up * up / 2) / sqrt(2 * pi)
     found = {"delta": _below(up) - (side == Side.PUT), "gamma": height / (forward * spread),
-             "vega": forward * height * sqrt(seconds / YEAR) / 100,
-             "theta": -forward * height * iv / (2 * sqrt(seconds / YEAR)) / 365 * min(seconds / 86400, 1)}
+             "vega_per_iv_point": forward * height * sqrt(seconds / YEAR) / 100,
+             "theta_per_day": -forward * height * iv / (2 * sqrt(seconds / YEAR)) / 365 * min(seconds / 86400, 1)}
     return {name: float(f"{value:.6g}") for name, value in found.items()}
 
 
