@@ -63,11 +63,8 @@ def _row(terminal: "Terminal", market: Market, quote: Quote) -> dict:
 
 def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], real: dict | None,
              missing: list[dict]) -> list[str]:
-    warnings, prices = [], [row["price"] for row in rows]
+    warnings, prices = old(rows), [row["price"] for row in rows]
     for row in rows:
-        age = row["age_seconds"]
-        if age is None or age > OLD_AFTER_SECONDS:
-            warnings.append(f"{row['market']} is old: " + ("no time given" if age is None else span(age)))
         gap = (row["ask"] / row["bid"] - 1) * 100 if row.get("bid") and row.get("ask") else 0
         if gap > WIDE_PCT:
             warnings.append(f"{row['market']} has a {gap:.1f}% gap between buyers and sellers, so its price is a guess.")
@@ -119,6 +116,12 @@ def _real_share(terminal: "Terminal", real: dict | None, missing: list[dict], re
     if real["age_seconds"] > 900:
         return [f"The real share price is {span(real['age_seconds'])} old although the market is open."]
     return []
+
+
+def old(rows: list[dict]) -> list[str]:
+    ages = {row["market"]: row["age_seconds"] for row in rows}
+    return [f"{market} is old: " + ("no time given" if age is None else span(age)) for market, age in ages.items()
+            if age is None or age > OLD_AFTER_SECONDS]
 
 
 def busiest(terminal: "Terminal", asset: str, markets: list[Market]) -> Market:

@@ -75,6 +75,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | `price` | The price everywhere it trades, compared with the real thing |
 | `history` | Past prices or funding rates |
 | `book` | The order book, and what a trade of a given size would cost |
+| `ratio` | One price divided by another, now and over time |
 | `options` | Every expiry at a glance, or the prices, volatility and Greeks for one |
 | `odds` | The odds of a price touching a level or ending beyond it, next to what options say |
 | `watch` | Wakes your agent when a price crosses a level, or when the data stops |
