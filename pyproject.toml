@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "A trading terminal with no human UI. Your agents ask it for prices, order books and history, and it tells them what it doesn't know."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = []
 
 [project.scripts]

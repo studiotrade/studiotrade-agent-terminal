@@ -92,3 +92,7 @@ Options, your own positions, and decentralized exchanges come next, in that orde
 - It's new. If a number looks wrong, please [open an issue](https://github.com/studiotrade/studiotrade-agent-terminal/issues).
 
 This is a tool for looking things up. It isn't financial advice.
+
+## License
+
+[MIT](LICENSE). Use it, change it and share it, as long as you keep the copyright notice.
