@@ -1,26 +1,30 @@
 """Prices everywhere something trades, compared with each other and with the real share."""
 
 import statistics
+from typing import TYPE_CHECKING
 
 from .errors import TerminalError
 from .hours import us_session
-from .model import PRICE, TICKER, Market, Quote, iso, name_of
+from .model import Kind, Link, Market, Quote, Unit, iso, name_of
 from .text import say, span, tidy
+
+if TYPE_CHECKING:
+    from .terminal import Terminal
 
 OLD_AFTER = 60  # seconds before a live market's price counts as old
 FAR_APART = 10  # percent; further than this and it may not be the same thing
 
 
-def price(terminal, target: str, futures: bool = False) -> dict:
+def price(terminal: "Terminal", target: str, futures: bool = False) -> dict:
     """What it costs everywhere it trades, next to the real thing."""
     asset, markets = terminal.catalog.resolve(target)
-    skipped = [m for m in markets if m.kind == "future"] if len(markets) > 1 and not futures else []
+    skipped = [m for m in markets if m.kind == Kind.FUTURE] if len(markets) > 1 and not futures else []
     rows, missing, real = [], [], None
     for market, quote in terminal.quotes([m for m in markets if m not in skipped]):
         if isinstance(quote, Exception):
             last = terminal.store.load(f"last:{market.id}")
             missing.append({"what": f"price on {market.id}", "why": say(quote), **({"last_seen": last} if last else {})})
-        elif market.kind == "stock":
+        elif market.kind == Kind.STOCK:
             real = _row(terminal, market, quote)
         else:
             rows.append(_row(terminal, market, quote))
@@ -32,7 +36,7 @@ def price(terminal, target: str, futures: bool = False) -> dict:
                          **({"real": real} if real else {}), "markets": rows}, warnings, missing)
 
 
-def _row(terminal, market: Market, quote: Quote) -> dict:
+def _row(terminal: "Terminal", market: Market, quote: Quote) -> dict:
     age = None if quote.time is None else terminal.now() - quote.time
     numbers = {"price": quote.price, "bid": quote.bid, "ask": quote.ask, "last": quote.last, "mark": quote.mark}
     # Bundles such as 1000PEPE are turned into the price of one.
@@ -51,7 +55,8 @@ def _row(terminal, market: Market, quote: Quote) -> dict:
     return row
 
 
-def _compare(terminal, asset: str, region: str, rows: list[dict], real: dict | None, missing: list[dict]) -> list[str]:
+def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], real: dict | None,
+             missing: list[dict]) -> list[str]:
     warnings, prices = [], [row["price"] for row in rows]
     for row in rows:
         age = row["age_seconds"]
@@ -64,16 +69,16 @@ def _compare(terminal, asset: str, region: str, rows: list[dict], real: dict | N
             row[f"vs_{against}_pct"] = round((row["price"] / base - 1) * 100, 3)
     warnings += strangers({row["market"]: row["price"] for row in rows}, real["price"] if real else None)
     for row in rows:
-        if row["link"] == TICKER and len(prices) > 1 and abs(row["price"] / statistics.median(prices) - 1) < 0.02:
-            row["link"] = PRICE
+        if row["link"] == Link.TICKER_ONLY and len(prices) > 1 and abs(row["price"] / statistics.median(prices) - 1) < 0.02:
+            row["link"] = Link.TICKER_AND_PRICE
     if asset.startswith("stock:"):
         warnings += _real_share(terminal, real, missing, region)
-    if real and {row["unit"] for row in rows} & {"USDT", "USDC"}:
+    if real and {row["unit"] for row in rows} & {Unit.USDT, Unit.USDC}:
         warnings.append("USDT and USDC are counted as one dollar each.")
     return warnings
 
 
-def _real_share(terminal, real: dict | None, missing: list[dict], region: str) -> list[str]:
+def _real_share(terminal: "Terminal", real: dict | None, missing: list[dict], region: str) -> list[str]:
     session = us_session(terminal.now()) if region == "US" else {}
     closed = "The US market is closed" if session and not session["open"] else ""
     if not real:
@@ -96,7 +101,7 @@ def _real_share(terminal, real: dict | None, missing: list[dict], region: str) -
     return []
 
 
-def busiest(terminal, asset: str, markets: list[Market]) -> Market:
+def busiest(terminal: "Terminal", asset: str, markets: list[Market]) -> Market:
     """The market to use when only an asset is named: the one with the most trading."""
     if len(markets) == 1:
         return markets[0]
@@ -105,7 +110,7 @@ def busiest(terminal, asset: str, markets: list[Market]) -> Market:
     match = next((m for m in markets if m.id == saved), None)
     if match:
         return match
-    live = [(m, q) for m, q in terminal.quotes([m for m in markets if m.kind not in ("future", "stock")])
+    live = [(m, q) for m, q in terminal.quotes([m for m in markets if m.kind not in (Kind.FUTURE, Kind.STOCK)])
             if isinstance(q, Quote)]
     if not live:
         raise TerminalError("no_price", f"No market for {asset} has a price right now", problems=terminal.problems())

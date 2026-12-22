@@ -1,6 +1,6 @@
 """Coinbase: crypto spot in dollars. No account needed, and it works in the US."""
 
-from ..model import TICKER, Market, Quote, from_iso, number
+from ..model import Kind, Link, Market, Quote, Unit, from_iso, number
 from . import base
 
 API = "https://api.exchange.coinbase.com/products"
@@ -12,8 +12,9 @@ class Source(base.Source):
     about = "Crypto spot in dollars. No account needed."
 
     def markets(self) -> list[Market]:
-        return [Market(f"coinbase:{row['id']}", self.name, row["id"], f"crypto:{row['base_currency']}", "spot",
-                       row["quote_currency"], link=TICKER)
+        return [Market(id=f"coinbase:{row['id']}", source=self.name, symbol=row["id"],
+                       asset=f"crypto:{row['base_currency']}", kind=Kind.SPOT, unit=Unit(row["quote_currency"]),
+                       link=Link.TICKER_ONLY)
                 for row in self.fetch(API)
                 if row["status"] == "online" and not row["trading_disabled"] and row["quote_currency"] in ("USD", "USDC")]
 
@@ -21,8 +22,9 @@ class Source(base.Source):
         book = self.fetch(f"{API}/{market.symbol}/book?level=1")
         ticker = self.fetch(f"{API}/{market.symbol}/ticker")
         last, volume = number(ticker.get("price")), number(ticker.get("volume"))
-        return Quote(market.id, from_iso(book["time"]), "exchange", number(book["bids"][0][0]) if book["bids"] else None,
-                     number(book["asks"][0][0]) if book["asks"] else None, last,
+        return Quote(market=market.id, time=from_iso(book["time"]), last=last,
+                     bid=number(book["bids"][0][0]) if book["bids"] else None,
+                     ask=number(book["asks"][0][0]) if book["asks"] else None,
                      volume_24h_usd=last * volume if last and volume else None)
 
     def history(self, market: Market, interval: str, limit: int) -> list[dict]:

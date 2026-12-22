@@ -6,11 +6,12 @@ because a live key could place real orders.
 
 import os
 import time
+from typing import Any
 from urllib.parse import quote as escape
 from urllib.parse import urlencode
 
 from ..errors import TerminalError
-from ..model import Market, Quote, from_iso, iso, number
+from ..model import Kind, Link, Market, Quote, TimeFrom, Unit, from_iso, iso, number
 from . import base
 
 API = "https://data.alpaca.markets/v2/stocks/"
@@ -34,9 +35,10 @@ class Source(base.Source):
             return "This isn't a paper-trading key (those start with PK). Keys that can trade real money are refused."
         return None
 
-    def _get(self, path: str, **query):
-        if self.problem():
-            raise TerminalError("needs_key", self.problem())
+    def _get(self, path: str, **query: Any) -> Any:
+        problem = self.problem()
+        if problem:
+            raise TerminalError("needs_key", problem)
         key, secret = self._keys()
         return self.fetch(API + path + "?" + urlencode({"feed": "iex", **query}),
                           headers={"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret})
@@ -45,12 +47,14 @@ class Source(base.Source):
         kind, ticker = asset.split(":", 1)
         if kind != "stock" or region != "US":
             return None
-        return Market(f"alpaca:{ticker}", self.name, ticker, asset, "stock", "USD", name, region)
+        return Market(id=f"alpaca:{ticker}", source=self.name, symbol=ticker, asset=asset, kind=Kind.STOCK, unit=Unit.USD,
+                      link=Link.CONFIRMED, name=name, region=region)
 
     def quote(self, market: Market) -> Quote:
         answer = self._get(f"{escape(market.symbol)}/snapshot")
         trade = answer.get("latestTrade") or {}
-        return Quote(market.id, from_iso(trade["t"]) if trade.get("t") else None, "last_trade", last=number(trade.get("p")),
+        return Quote(market=market.id, time=from_iso(trade["t"]) if trade.get("t") else None,
+                     time_from=TimeFrom.LAST_TRADE, last=number(trade.get("p")),
                      note="Last trade on IEX, one small US exchange")
 
     def history(self, market: Market, interval: str, limit: int) -> list[dict]:

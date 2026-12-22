@@ -1,23 +1,27 @@
 """Order books, and what a trade of a given size would cost."""
 
 from concurrent.futures import ThreadPoolExecutor
+from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import Market, iso
+from .model import Kind, Market, iso
 from .prices import OLD_AFTER, strangers
 from .text import say, span, tidy
 
+if TYPE_CHECKING:
+    from .terminal import Terminal
 
-def book(terminal, target: str, size: float | None = None, usd: float | None = None) -> dict:
+
+def book(terminal: "Terminal", target: str, size: float | None = None, usd: float | None = None) -> dict:
     """The best prices, how much is waiting, and what a given size would cost."""
     if size and usd:
         raise TerminalError("bad_size", "Give a size or a dollar amount, not both")
     if (size is not None and size <= 0) or (usd is not None and usd <= 0):
         raise TerminalError("bad_size", "The size has to be more than zero")
     asset, markets = terminal.catalog.resolve(target)
-    markets = [m for m in markets if m.kind != "stock" and (m.kind != "future" or len(markets) == 1)]
+    markets = [m for m in markets if m.kind != Kind.STOCK and (m.kind != Kind.FUTURE or len(markets) == 1)]
 
-    def one(market: Market):
+    def one(market: Market) -> tuple[Market, dict | Exception]:
         try:
             return market, terminal.sources[market.source].book(market)
         except Exception as error:
@@ -38,12 +42,12 @@ def book(terminal, target: str, size: float | None = None, usd: float | None = N
     warnings += [f"{row['market']} is old: {span(row['age_seconds'])}" for row in rows if row["age_seconds"] > OLD_AFTER]
     if size or usd:
         warnings.append("Cheapest to buy comes first. Costs leave out trading fees, and orders can change before you trade.")
-        if len({row["kind"] in ("perp", "future") for row in rows}) > 1:
+        if len({row["kind"] in (Kind.PERP, Kind.FUTURE) for row in rows}) > 1:
             warnings.append("Some of these are perps or futures. Those are contracts, and you don't own the asset.")
     return terminal.answer({"asset": asset, "books": rows}, warnings, missing)
 
 
-def _depth(terminal, market: Market, book: dict, size: float | None, usd: float | None) -> dict:
+def _depth(terminal: "Terminal", market: Market, book: dict, size: float | None, usd: float | None) -> dict:
     bids, asks = ([(p / market.units, s * market.units) for p, s in book[side]] for side in ("bids", "asks"))
     middle = (bids[0][0] + asks[0][0]) / 2
     row = {"market": market.id, "kind": market.kind, "unit": market.unit, "time": iso(book["time"]),

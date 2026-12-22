@@ -3,6 +3,7 @@
 import json
 import os
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 from . import book, history, prices
@@ -28,7 +29,8 @@ def load_config() -> dict:
 
 
 class Terminal:
-    def __init__(self, sources: dict | None = None, store: Store | None = None, now=time.time):
+    def __init__(self, sources: dict | None = None, store: Store | None = None,
+                 now: Callable[[], float] = time.time) -> None:
         self.broken: list[dict] = []
         if sources is None:
             sources, self.broken = load_sources(load_config(), home() / "sources")

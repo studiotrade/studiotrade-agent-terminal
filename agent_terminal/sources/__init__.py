@@ -20,6 +20,8 @@ def load_sources(config: dict, extra: Path | None = None) -> tuple[dict[str, Sou
     for name, path in files:
         try:
             spec = importlib.util.spec_from_file_location(f"agent_terminal.sources.{name}", path)
+            if not spec or not spec.loader:
+                raise ImportError("Python can't load this file")
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             source = module.Source(config.get(name) or {})

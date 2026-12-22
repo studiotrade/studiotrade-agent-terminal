@@ -6,6 +6,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 SCHEMA = """
 create table if not exists notes (key text primary key, saved real not null, body text not null);
@@ -24,7 +25,7 @@ def home() -> Path:
 
 
 class Store:
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None) -> None:
         self.path = path or home() / "terminal.db"
         self._local = threading.local()
         with self.db as db:
@@ -39,11 +40,11 @@ class Store:
             self._local.db.execute("pragma journal_mode=wal")
         return self._local.db
 
-    def save(self, key: str, body, now: float | None = None) -> None:
+    def save(self, key: str, body: Any, now: float | None = None) -> None:
         with self.db as db:
             db.execute("insert or replace into notes values (?,?,?)", (key, now or time.time(), json.dumps(body)))
 
-    def load(self, key: str, max_age: float | None = None, now: float | None = None):
+    def load(self, key: str, max_age: float | None = None, now: float | None = None) -> Any:
         row = self.db.execute("select saved, body from notes where key=?", (key,)).fetchone()
         if row is None or (max_age is not None and (now or time.time()) - row["saved"] > max_age):
             return None

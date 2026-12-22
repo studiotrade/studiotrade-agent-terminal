@@ -8,10 +8,15 @@ import json
 import sys
 import threading
 import time
+from collections.abc import Iterable
+from typing import IO, TYPE_CHECKING, Any
 
 from . import watch
 from .commands import COMMANDS
 from .errors import TerminalError
+
+if TYPE_CHECKING:
+    from .terminal import Terminal
 
 NEW = ("2026-07-28",)
 OLD = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -34,7 +39,7 @@ def tools() -> list[dict]:
     return found
 
 
-def answer(terminal, message) -> dict | None:
+def answer(terminal: "Terminal", message: Any) -> dict | None:
     if not isinstance(message, dict) or not isinstance(message.get("method"), str):
         return _error(None, -32600, "Not a valid request")
     if "id" not in message:
@@ -55,7 +60,7 @@ def answer(terminal, message) -> dict | None:
     return {"jsonrpc": "2.0", "id": number, "result": result}
 
 
-def _result(terminal, method: str, params: dict) -> dict | tuple[int, str]:
+def _result(terminal: "Terminal", method: str, params: dict) -> dict | tuple[int, str]:
     if method == "server/discover":
         return {"supportedVersions": [*NEW, *OLD], "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS}
     if method == "initialize":
@@ -68,7 +73,7 @@ def _result(terminal, method: str, params: dict) -> dict | tuple[int, str]:
         return {"tools": tools()}
     if method != "tools/call":
         return -32601, f"{method} isn't supported"
-    command, given = COMMANDS.get(params.get("name")), params.get("arguments") or {}
+    command, given = COMMANDS.get(str(params.get("name"))), params.get("arguments") or {}
     if not command or not isinstance(given, dict):
         return -32602, f"There's no tool called {params.get('name')!r}" if not command else "arguments should be an object"
     try:
@@ -85,20 +90,20 @@ def _server() -> dict:
     return {"name": "studiotrade-agent-terminal", "version": __version__}
 
 
-def _error(number, code: int, text: str, data: dict | None = None) -> dict:
+def _error(number: Any, code: int, text: str, data: dict | None = None) -> dict:
     return {"jsonrpc": "2.0", "id": number, "error": {"code": code, "message": text, **({"data": data} if data else {})}}
 
 
-def run(terminal, lines=None, out=None):
+def run(terminal: "Terminal", lines: Iterable[str] | None = None, out: IO[str] | None = None) -> None:
     """Each request gets its own thread, so waiting on a watch doesn't hold up everything else."""
     lines, out, lock = lines or sys.stdin, out or sys.stdout, threading.Lock()
     working: dict = {}
 
-    def send(reply: dict):
+    def send(reply: dict) -> None:
         out.write(json.dumps(reply) + "\n")
         out.flush()
 
-    def handle(message, key: str, stop: threading.Event):
+    def handle(message: Any, key: str, stop: threading.Event) -> None:
         watch.worker.stop = stop
         reply = answer(terminal, message)
         with lock:

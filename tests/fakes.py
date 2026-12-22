@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import TICKER, Market, Quote, from_iso
+from agent_terminal.model import Kind, Link, Market, Quote, TimeFrom, Unit, from_iso
 from agent_terminal.sources.base import Source
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
@@ -39,7 +39,8 @@ class Venue(Source):
             raise TerminalError("unreachable", f"Couldn't reach {self.name}")
         price = self.prices[market.id]
         place = [m.id for m in self.rows].index(market.id)
-        return Quote(market.id, self.clock() - self.ages.get(market.id, 0), bid=price * 0.9999, ask=price * 1.0001,
+        return Quote(market=market.id, time=self.clock() - self.ages.get(market.id, 0),
+                     bid=price * 0.9999, ask=price * 1.0001,
                      volume_24h_usd=1000 * (len(self.rows) - place))
 
     def history(self, market, interval, limit):
@@ -65,15 +66,17 @@ class Shares(Source):
 
     def market_for(self, asset, region, name):
         ticker = asset.split(":")[1]
-        return Market(f"alpaca:{ticker}", self.name, ticker, asset, "stock", "USD", name, region) if region == "US" else None
+        return Market(id=f"alpaca:{ticker}", source=self.name, symbol=ticker, asset=asset, kind=Kind.STOCK, unit=Unit.USD,
+                      link=Link.CONFIRMED, name=name, region=region) if region == "US" else None
 
     def quote(self, market):
-        return Quote(market.id, self.traded, "last_trade", last=self.price)
+        return Quote(market=market.id, time=self.traded, time_from=TimeFrom.LAST_TRADE, last=self.price)
 
 
 def market(id, asset, kind="perp", unit="USDT", **more):
     source, symbol = id.split(":", 1)
-    return Market(id, source, symbol, asset, kind, unit, **{"link": TICKER, **more})
+    return Market(id=id, source=source, symbol=symbol, asset=asset, kind=kind, unit=unit,
+                  **{"link": Link.TICKER_ONLY, **more})
 
 
 def terminal(now=NIGHT, shares=None, **venues):

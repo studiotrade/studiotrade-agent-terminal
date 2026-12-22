@@ -1,26 +1,30 @@
 """Past prices and funding rates."""
 
 from itertools import pairwise
+from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import iso
+from .model import Kind, iso
 from .prices import busiest
 from .text import tidy
+
+if TYPE_CHECKING:
+    from .terminal import Terminal
 
 INTERVALS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
 
 
-def history(terminal, target: str, interval: str = "1d", limit: int = 30, funding: bool = False) -> dict:
+def history(terminal: "Terminal", target: str, interval: str = "1d", limit: int = 30, funding: bool = False) -> dict:
     """Past prices or funding, oldest first."""
     if interval not in INTERVALS:
         raise TerminalError("bad_interval", f"Use one of: {', '.join(INTERVALS)}")
     if not 1 <= limit <= 1000:
         raise TerminalError("bad_limit", "Ask for between 1 and 1000 rows")
     asset, markets = terminal.catalog.resolve(target)
-    real = next((m for m in markets if m.kind == "stock"), None)
+    real = next((m for m in markets if m.kind == Kind.STOCK), None)
     if funding:
-        markets = [m for m in markets if m.kind == "perp"] or markets
-    market, rows, warnings, missing = None, None, [], []
+        markets = [m for m in markets if m.kind == Kind.PERP] or markets
+    market, rows, warnings, missing = markets[0], None, [], []
     if real and not funding:
         try:
             market, rows = real, terminal.sources[real.source].history(real, interval, limit)

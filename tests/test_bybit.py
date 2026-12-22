@@ -22,7 +22,8 @@ class Bybit(unittest.TestCase):
              listing(symbol="STXXUSDT", baseCoin="STXX", symbolType="stock", underlyingTicker="STX", marketRegion="US"),
              listing(symbol="1000PEPEUSDT", baseCoin="1000PEPE"), listing(symbol="1INCHUSDT", baseCoin="1INCH"),
              listing(symbol="XAUUSDT", baseCoin="XAU", symbolType="commodity"),
-             listing(symbol="OLDUSDT", baseCoin="OLD", status="Closed")],
+             listing(symbol="OLDUSDT", baseCoin="OLD", status="Closed"),
+             listing(symbol="BTCEUR", baseCoin="BTC", quoteCoin="EUR")],
             [listing(symbol="TSLAXUSDT", baseCoin="TSLAX", symbolType="xstocks", xstockMultiplier="1.002"),
              listing(symbol="STXUSDT", baseCoin="STX", xstockMultiplier="1")])
         self.assertEqual({id: (m.asset, m.kind, m.units) for id, m in found.items()}, {

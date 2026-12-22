@@ -2,18 +2,23 @@
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import TICKER, Market, iso, name_of
+from .model import Link, Market, iso, name_of
 from .names import asset_name
+from .sources.base import Source
 from .text import say
+
+if TYPE_CHECKING:
+    from .terminal import Terminal
 
 LIST_AGE = 6 * 3600  # seconds before asking a venue for its markets again
 SHAPE = "-".join(Market.__dataclass_fields__)  # so an update never reads lists saved in an older shape
 
 
 class Catalog:
-    def __init__(self, terminal):
+    def __init__(self, terminal: "Terminal") -> None:
         self.terminal = terminal
         self.problems: list[dict] = []
         self._markets: list[Market] = []
@@ -32,7 +37,7 @@ class Catalog:
                 self._until = self.terminal.now() + (60 if self.problems else 600)
             return self._markets
 
-    def _list_markets(self, source) -> list[Market]:
+    def _list_markets(self, source: Source) -> list[Market]:
         key = f"markets:{source.name}:{SHAPE}"
         saved = self.terminal.store.load(key, LIST_AGE, self.terminal.now())
         if saved is None:
@@ -80,9 +85,9 @@ class Catalog:
                 return market.asset, [market]
         for source in self.terminal.sources.values():  # sources that don't publish a list, such as alpaca:TSLA
             if target.startswith(source.name + ":"):
-                market = source.market_for(f"stock:{target.split(':', 1)[1].upper()}", "US", "")
-                if market:
-                    return market.asset, [market]
+                named = source.market_for(f"stock:{target.split(':', 1)[1].upper()}", "US", "")
+                if named:
+                    return named.asset, [named]
         found = self.search(target)
         if not found:
             raise TerminalError("not_found", f"No market found for {target!r}", problems=self.terminal.problems())
@@ -106,7 +111,7 @@ class Catalog:
         return markets
 
     def _confirm(self, market: Market) -> Market:
-        if market.link != TICKER:
+        if market.link != Link.TICKER_ONLY:
             return market
         key = f"checked:{market.id}:{SHAPE}"
         saved = self.terminal.store.load(key, 7 * 86400, self.terminal.now())
