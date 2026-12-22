@@ -2,7 +2,7 @@ import unittest
 
 from agent_terminal.errors import TerminalError
 
-from .fakes import market, terminal
+from .fakes import NIGHT, market, terminal
 
 
 class Finding(unittest.TestCase):
@@ -58,3 +58,40 @@ class Finding(unittest.TestCase):
         for asked, asset in (("micron", "stock:MU"), ("crypto:corn", "crypto:CORN"), ("CORNUSDT", "crypto:CORN"),
                              ("S&P 500", "index:SP500"), ("UVXY", "stock:UVXY")):
             self.assertEqual(t.catalog.resolve(asked)[0], asset, asked)
+
+
+class SharesNobodyLists(unittest.TestCase):
+    """HYG trades in New York and nowhere else here. TYPO doesn't trade at all."""
+
+    def setUp(self):
+        self.t = terminal(shares=(76.1, NIGHT), bybit=[
+            market("bybit:TSLAUSDT", "stock:TSLA", name="Tesla Inc", region="US"), market("bybit:CATUSDT", "crypto:CAT"),
+            market("bybit:UVXYUSDT", "stock:UVXY", name="ProShares Ultra VIX Short-Term Futures ETF", region="US")])
+
+    def refused(self, asked):
+        with self.assertRaises(TerminalError) as caught:
+            self.t.catalog.resolve(asked)
+        return caught.exception.code
+
+    def test_any_us_share_has_a_price(self):
+        for asked in ("HYG", "hyg", "stock:HYG", "alpaca:HYG", "BRK.B"):
+            answer = self.t.price(asked)
+            self.assertEqual((answer["real"]["price"], answer["markets"]), (76.1, []), asked)
+        self.assertEqual([m["market"] for m in self.t.find("HYG")["found"][0]["markets"]], ["alpaca:HYG"])
+
+    def test_a_typo_isnt_a_share(self):
+        for asked in ("TYPO", "stock:TYPO", "nosuchticker", "crypto:HYG"):
+            self.assertEqual(self.refused(asked), "not_found", asked)
+        self.assertEqual(self.t.find("TYPO")["found"], [])
+
+    def test_what_is_listed_comes_first(self):
+        self.assertEqual(self.t.catalog.resolve("CAT")[0], "crypto:CAT")
+        self.assertEqual(self.refused("VIX"), "which_one")
+
+    def test_an_outage_isnt_called_a_typo(self):
+        self.t.sources["alpaca"].down = True
+        self.assertEqual(self.refused("HYG"), "unreachable")
+
+    def test_without_a_key_it_isnt_asked(self):
+        self.t.sources["alpaca"].key = False
+        self.assertEqual(self.refused("HYG"), "not_found")

@@ -7,13 +7,15 @@ from sqlite3 import Row
 from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import Kind, Quote, iso
+from .hours import us_session
+from .model import Kind, Market, Quote, iso
 from .prices import busiest
 
 if TYPE_CHECKING:
     from .terminal import Terminal
 
 QUIET_AFTER_SECONDS = 300
+SHARE_QUIET_AFTER_SECONDS = 1800
 CHECK_EVERY_SECONDS = 5
 
 
@@ -48,10 +50,13 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
     with terminal.store.db as db:
         number = db.execute("insert into watches (target, market, rule, level, created, last_seen, last_price) "
                             "values (?,?,?,?,?,?,?)", (target, market.id, rule, level, now, now, price)).lastrowid
-    running = terminal.status()["background"]["running"]
+    warnings = [] if terminal.status()["background"]["running"] else [
+        "Nothing is checking this in the background. Start `agent-terminal serve`, or use watch wait, which checks while "
+        "it waits."]
+    if market.kind == Kind.STOCK:
+        warnings.append("Real share prices can reach us 15 minutes late, and so can this alert.")
     return {"watch": number, "market": market.id, "kind": market.kind, "rule": f"{rule} {level}", "price_now": price,
-            "warnings": [] if running else ["Nothing is checking this in the background. Start `agent-terminal serve`, "
-                                            "or use watch wait, which checks while it waits."]}
+            "warnings": warnings}
 
 
 def show(terminal: "Terminal") -> dict:
@@ -72,17 +77,29 @@ def check(terminal: "Terminal") -> None:
     rows = terminal.store.db.execute("select * from watches where done is null").fetchall()
     if not rows:
         return
-    wanted = {row["market"] for row in rows}
-    markets = [market for market in terminal.catalog.markets() if market.id in wanted]
-    quotes = {market.id: quote for market, quote in terminal.quotes(markets)}
+    markets = [market for name in {row["market"] for row in rows} if (market := terminal.catalog.market(name))]
+    quotes = {market.id: (quote, _old_after(terminal, market)) for market, quote in terminal.quotes(markets)}
     for row in rows:
-        _check_one(terminal, row, quotes.get(row["market"]))
+        _check_one(terminal, row, *quotes.get(row["market"], (None, 0)))
 
 
-def _check_one(terminal: "Terminal", row: Row, quote: Quote | Exception | None) -> None:
+def _old_after(terminal: "Terminal", market: Market) -> float:
+    """A real share can go a while without a trade, and we may hear of it late. While the market is shut that's normal.
+
+    It's still normal just after the open, when the last trade we've heard of may be yesterday's.
+    """
+    if market.kind != Kind.STOCK:
+        return QUIET_AFTER_SECONDS
+    now = terminal.now()
+    settled = us_session(now)["open"] and us_session(now - SHARE_QUIET_AFTER_SECONDS)["open"]
+    return SHARE_QUIET_AFTER_SECONDS if settled else float("inf")
+
+
+def _check_one(terminal: "Terminal", row: Row, quote: Quote | Exception | None,
+               old_after: float = QUIET_AFTER_SECONDS) -> None:
     now = terminal.now()
     if not isinstance(quote, Quote) or quote.price is None or quote.time is None \
-            or now - quote.time > QUIET_AFTER_SECONDS:
+            or now - quote.time > old_after:
         if not row["silent"] and now - row["last_seen"] > QUIET_AFTER_SECONDS:
             _record(terminal, row, "update watches set silent=1 where id=? and silent=0 and done is null and last_seen=?",
                     (row["id"], row["last_seen"]), {
