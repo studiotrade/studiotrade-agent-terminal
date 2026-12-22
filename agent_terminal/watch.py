@@ -7,7 +7,7 @@ from sqlite3 import Row
 from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import Quote, iso
+from .model import Kind, Quote, iso
 from .prices import busiest
 
 if TYPE_CHECKING:
@@ -37,6 +37,8 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
         raise TerminalError("bad_watch", "Give one level: above or below")
     asset, markets = terminal.catalog.resolve(target)
     market = busiest(terminal, asset, markets)
+    if market.kind == Kind.OFFICIAL:
+        raise TerminalError("bad_watch", f"{market.id} is only published once a day, so there's nothing to wait for")
     quote = terminal.quote(market)
     if isinstance(quote, Exception) or quote.price is None:
         raise TerminalError("no_price", f"Can't watch {market.id} yet: {quote}")

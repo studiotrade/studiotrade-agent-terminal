@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from . import feed
 from .errors import TerminalError
-from .model import Kind, Market, iso
+from .model import REAL, Kind, Market, iso
 from .prices import busiest
 from .text import tidy
 
@@ -24,23 +24,26 @@ def history(terminal: "Terminal", target: str, interval: str = "1d", limit: int 
     asset, markets = terminal.catalog.resolve(target)
     if funding:
         return _funding(terminal, asset, markets, limit)
-    real = next((m for m in markets if m.kind == Kind.STOCK), None)
+    real = next((m for m in markets if m.kind in REAL), None)
     warnings, missing, candles = [], [], None
+    truth = "official figure" if real and real.kind == Kind.OFFICIAL else "real share"
     if real:
         try:
             market, candles = real, feed.candles(terminal, real, interval, limit)
         except TerminalError as error:
             if len(markets) == 1:
                 raise
-            missing.append({"what": "history of the real share", "why": str(error)})
+            missing.append({"what": f"history of the {truth}", "why": str(error)})
     if candles is None:
         market = busiest(terminal, asset, [m for m in markets if m is not real])
         candles = feed.candles(terminal, market, interval, limit)
         if real:
-            warnings.append(f"This is {market.id}, which trades around the clock. It isn't the real share.")
-    rows = [{"time": iso(candle.time), "open": tidy(candle.open), "high": tidy(candle.high), "low": tidy(candle.low),
-             "close": tidy(candle.close), "volume": tidy(candle.volume),
-             "complete": candle.time + INTERVALS[interval] <= terminal.now()} for candle in candles]
+            warnings.append(f"This is {market.id}, which trades around the clock. It isn't the {truth}.")
+    every = INTERVALS[interval]
+    rows = [{"time": iso(candle.time),
+             **{name: tidy(value) for name in ("open", "high", "low", "close", "volume")
+                if (value := getattr(candle, name)) is not None},
+             "complete": market.kind == Kind.OFFICIAL or candle.time + every <= terminal.now()} for candle in candles]
     if len(rows) < limit:
         warnings.append(f"Asked for {limit} rows and got {len(rows)}.")
     if rows and not rows[-1]["complete"]:

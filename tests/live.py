@@ -29,6 +29,8 @@ DAY, HALF_HOUR = 86400, 1800
 SETTLEMENT_WITHIN_PCT = 0.03
 SETTLED = {"bybit:options/BTC", "bybit:options/ETH", "bybit:options/TSLA", "bybit:options/NVDA",
            "deribit:options/BTC", "deribit:options/ETH", "deribit:options/SOL_USDC"}
+YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y", "10Y", "30Y")}
+POINTS_APART = 0.5
 BITCOIN = {"bybit:BTCUSDT", "bybit:spot/BTCUSDT", "hyperliquid:BTC", "coinbase:BTC-USD"}
 
 
@@ -44,6 +46,21 @@ def prices(terminal: Terminal, market: Market) -> Iterator[str]:
     book = feed.book(terminal, market)
     if book.bids != sorted(book.bids, reverse=True) or book.asks != sorted(book.asks):
         yield "the order book isn't sorted from the best price"
+
+
+def yields(terminal: Terminal, market: Market) -> Iterator[str]:
+    """The Treasury skips weekends and holidays, so its newest figure can be five days old."""
+    quote, days = feed.quote(terminal, market), feed.candles(terminal, market, "1d", 300)
+    if quote.time is None or not 0 <= terminal.now() - quote.time < 5 * DAY:
+        yield f"the newest yield is from {iso(quote.time)}"
+    if [day.time for day in days] != sorted({day.time for day in days}) or len(days) != 300 or days[-1].close != quote.last:
+        yield "the last 300 days aren't all there, oldest first"
+    other = next((m for m in terminal.catalog.markets() if m.id == YIELDS[market.id]), None)
+    traded = feed.quote(terminal, other).price if other else None
+    if other and other.asset != market.asset:
+        yield f"{other.id} is filed under {other.asset}, so the two aren't compared"
+    if traded and quote.last and abs(traded - quote.last) > POINTS_APART:
+        yield f"it says {quote.last} and {YIELDS[market.id]} trades at {traded}"
 
 
 def options(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -109,7 +126,7 @@ def splits(terminal: Terminal, market: Market) -> Iterator[str]:
         if event.done and event.what != Happening.DIVIDEND and market.kind == Kind.PERP:
             hours = feed.candles(terminal, market, "1h", 400)
             before = [hour.close for hour in hours if hour.time < event.time]
-            after = [hour.open for hour in hours if hour.time >= event.time]
+            after = [hour.open for hour in hours if hour.time >= event.time and hour.open]
             if before and after and abs(math.log(after[0] / before[-1])) > math.log(event.amount) / 2:
                 yield "its price history jumps at the split, so `history` needs a warning too"
 
@@ -149,6 +166,7 @@ def main() -> int:
         everything, changing = terminal.catalog.markets(), _split_or_paying(terminal)
         checks: list[tuple[Callable[[Terminal, Market], Iterator[str]], Market]] = [
             *((prices, market) for market in everything if market.id in BITCOIN),
+            *((yields, market) for market in everything if market.id in YIELDS),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
             *((settlements, market) for market in everything if market.id in SETTLED),
             *((splits, market) for market in everything if market.id in changing)]
@@ -162,7 +180,7 @@ def main() -> int:
 
         with ThreadPoolExecutor(4) as pool:
             found = list(pool.map(run, checks))
-        missing = (BITCOIN | SETTLED) - {market.id for market in everything}
+        missing = (BITCOIN | SETTLED | set(YIELDS)) - {market.id for market in everything}
         for (look, market), problems in zip(checks, found, strict=True):
             name = f"{market.id} {look.__name__}"
             print("\n".join(f"WRONG  {name}: {problem}" for problem in problems) or f"ok     {name}")

@@ -20,7 +20,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_NoRedirect)
 
 
-def fetch_json(url: str, *, body: dict | None = None, headers: dict | None = None, timeout: float = 12) -> Any:
+def fetch_text(url: str, *, body: dict | None = None, headers: dict | None = None, timeout: float = 12) -> str:
     if not url.startswith("https://"):
         raise TerminalError("bad_url", "Only https addresses are allowed")
     host = url.split("/")[2]
@@ -33,14 +33,20 @@ def fetch_json(url: str, *, body: dict | None = None, headers: dict | None = Non
         with _opener.open(request, timeout=timeout) as response:
             raw = response.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as error:
-        code = {401: "bad_key", 403: "refused", 429: "too_many_requests", 451: "refused"}.get(error.code, "source_error")
+        code = {401: "bad_key", 403: "refused", 404: "not_found", 429: "too_many_requests",
+                451: "refused"}.get(error.code, "source_error")
         hint = " It may not be available where you are." if code == "refused" else ""
         raise TerminalError(code, f"{host} answered {error.code}.{hint}") from None
     except OSError as error:
         raise TerminalError("unreachable", f"Couldn't reach {host}: {getattr(error, 'reason', error)}") from None
     if len(raw) > MAX_BYTES:
         raise TerminalError("source_error", f"{host} sent too much data")
+    return raw.decode("utf-8", "replace")
+
+
+def fetch_json(url: str, **request: Any) -> Any:
+    text = fetch_text(url, **request)
     try:
-        return json.loads(raw)
+        return json.loads(text)
     except ValueError:
-        raise TerminalError("source_error", f"{host} sent something that isn't JSON") from None
+        raise TerminalError("source_error", f"{url.split('/')[2]} sent something that isn't JSON") from None

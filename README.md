@@ -72,10 +72,11 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | Source | What it covers | Account |
 | --- | --- | --- |
 | Bybit | Crypto, stocks, commodities and currencies, plus options | None |
-| Hyperliquid | Crypto, stocks, commodities and indices | None |
+| Hyperliquid | Crypto, stocks, commodities, currencies, indices and Treasury yields | None |
 | Coinbase | Crypto in dollars | None |
 | Deribit | Options on crypto | None |
 | Alpaca | Real US shares | Free key |
+| US Treasury | Official Treasury yields, once each business day | None |
 
 Options come from Bybit and Deribit. Your own positions are next, then decentralized exchanges.
 
