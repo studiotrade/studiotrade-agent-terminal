@@ -33,7 +33,7 @@ class Venue(Source):
         super().__init__({})
         self.name, self.clock, self.rows, self.down = name, clock, markets, False
         self.prices, self.ages, self.books, self.contracts, self.happened, self.asked = {}, {}, {}, {}, {}, {}
-        self.open_interest = {}
+        self.open_interest, self.half_gap = {}, 0.0001
 
     def markets(self):
         if self.down:
@@ -46,7 +46,7 @@ class Venue(Source):
         price = self.prices[market.id]
         place = [m.id for m in self.rows].index(market.id)
         return Quote(market=market.id, time=self.clock() - self.ages.get(market.id, 0),
-                     bid=price * 0.9999, ask=price * 1.0001,
+                     bid=price * (1 - self.half_gap), ask=price * (1 + self.half_gap),
                      volume_24h_usd=1000 * (len(self.rows) - place), open_interest_usd=self.open_interest.get(market.id))
 
     def history(self, market, interval, limit):

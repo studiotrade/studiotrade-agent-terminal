@@ -1,33 +1,105 @@
-"""Deribit: options on crypto, paid in the coin itself or in USDC. No account needed."""
+"""Deribit: options, perpetuals, futures and spot. No account needed.
 
+Its older contracts, such as BTC-PERPETUAL, are sized in dollars and paid in the coin. The rest are sized in the asset.
+"""
+
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from ..errors import TerminalError
 from ..greeks import greeks, volatility
-from ..model import Chain, Kind, Link, Market, Option, Side, Terms, Unit
+from ..model import Book, Candle, Chain, Kind, Link, Market, Option, Quote, Rate, Side, Terms, Unit, number
+from ..names import asset_name, split_bundle
 from . import base
 
 API = "https://www.deribit.com/api/v2/public/get_"
 SETTLED_IN = {"BTC": Unit.USD, "ETH": Unit.USD, "USDC": Unit.USDC}
+KINDS = {"crypto": "crypto", "equity": "stock", "equity_etf": "stock", "preipo": "stock", "commodity": "commodity",
+         "crypto_index": "index"}
+CANDLES = {"1m": ("1", 60), "5m": ("5", 300), "15m": ("15", 900), "1h": ("60", 3600), "1d": ("1D", 86400)}
+TRADED = {"future": Kind.FUTURE, "spot": Kind.SPOT}
+HOUR = 3600
 
 
 class Source(base.Source):
     name = "deribit"
-    about = "Options on crypto, paid in the coin itself or in USDC. No account needed. Its terms restrict people in the US."
+    about = "Options, perpetuals, futures and spot. No account needed. Its terms restrict people in the US."
 
     def _get(self, path: str) -> Any:
         return self.fetch(API + path)["result"]
 
     def markets(self) -> list[Market]:
+        """Deribit limits how often it can be asked for a list, so this gets all of them at once."""
+        listed = self._get("instruments?currency=any")
+        return [*self._option_sets([row for row in listed if row["kind"] == "option"]),
+                *(self._market(row) for row in listed if row["kind"] in TRADED and row["quote_currency"] in set(Unit)
+                  and row["state"] == "open")]
+
+    def _market(self, row: dict) -> Market:
+        kind = KINDS.get(row["underlying_type"], "other")
+        ticker, units = split_bundle(row["base_currency"]) if kind == "crypto" else (row["base_currency"], 1.0)
+        traded_as = Kind.PERP if row.get("settlement_period") == "perpetual" else TRADED[row["kind"]]
+        return Market(id=f"deribit:{row['instrument_name']}", source=self.name, symbol=row["instrument_name"],
+                      asset=asset_name(kind, ticker), kind=traded_as, unit=Unit(row["quote_currency"]), units=units,
+                      link=Link.TICKER_ONLY)
+
+    def _option_sets(self, listed: list[dict]) -> list[Market]:
         """BTC and BTC_USDC are two separate sets of options on bitcoin: one paid in bitcoin and one in USDC."""
         found = {}
-        for row in self._get("instruments?currency=any&kind=option"):
+        for row in listed:
             family = row["instrument_name"].split("-")[0]
             if row["settlement_currency"] in SETTLED_IN:
                 found[family] = Market(id=f"deribit:options/{family}", source=self.name, symbol=family,
                                        asset=f"crypto:{row['base_currency']}", kind=Kind.OPTIONS,
                                        unit=SETTLED_IN[row["settlement_currency"]], link=Link.TICKER_ONLY)
         return list(found.values())
+
+    def quote(self, market: Market) -> Quote:
+        """`funding_8h` is what was paid over the last eight hours. Deribit collects it all the time, a little at a time.
+
+        It answers about five questions a second, so this asks for every price at once.
+        """
+        perp, kind = market.kind == Kind.PERP, "spot" if market.kind == Kind.SPOT else "future"
+        listed_under = "USDC" if market.unit == Unit.USDC else market.symbol.split("-")[0].split("_")[0]
+        rows = self.keep(f"{listed_under} {kind}", lambda: self._get(
+            f"book_summary_by_currency?currency={listed_under}&kind={kind}"))
+        row = next((row for row in rows if row["instrument_name"] == market.symbol), None)
+        if not row:
+            raise TerminalError("no_price", f"Deribit has no price for {market.symbol}")
+        contracts, mark = number(row.get("open_interest")), number(row["mark_price"])
+        worth = 1.0 if sized_in_dollars(market) else mark
+        return Quote(market=market.id, time=row["creation_timestamp"] / 1000, bid=number(row["bid_price"]),
+                     ask=number(row["ask_price"]), last=number(row["last"]), mark=mark,
+                     funding_rate=number(row.get("funding_8h")) if perp else None, funding_hours=8.0 if perp else None,
+                     volume_24h_usd=number(row.get("volume_usd")),
+                     open_interest_usd=None if contracts is None or worth is None else contracts * worth)
+
+    def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
+        """Its days start at 08:00 UTC."""
+        if interval not in CANDLES:
+            raise self.unsupported(f"{interval} history", intervals=list(CANDLES))
+        resolution, seconds = CANDLES[interval]
+        now = time.time()
+        rows = self._get(f"tradingview_chart_data?instrument_name={market.symbol}&resolution={resolution}"
+                         f"&start_timestamp={(now - seconds * (limit + 1)) * 1000:.0f}&end_timestamp={now * 1000:.0f}")
+        return [Candle(time=start / 1000, open=opened, high=high, low=low, close=close, volume=volume)
+                for start, opened, high, low, close, volume in zip(
+                    *(rows[name] for name in ("ticks", "open", "high", "low", "close", "volume")), strict=True)][-limit:]
+
+    def funding(self, market: Market, limit: int) -> list[Rate]:
+        if market.kind != Kind.PERP:
+            raise self.unsupported("funding")
+        now = time.time()
+        rows = self._get(f"funding_rate_history?instrument_name={market.symbol}&end_timestamp={now * 1000:.0f}"
+                         f"&start_timestamp={(now - HOUR * (min(limit, 700) + 1)) * 1000:.0f}")
+        return [Rate(time=row["timestamp"] / 1000, rate=row["interest_1h"]) for row in rows][-limit:]
+
+    def book(self, market: Market) -> Book:
+        answer = self._get(f"order_book?depth=1000&instrument_name={market.symbol}")
+        bids, asks = ([(price, size / price if sized_in_dollars(market) else size) for price, size in answer[side]]
+                      for side in ("bids", "asks"))
+        return Book(time=answer["timestamp"] / 1000, bids=bids, asks=asks)
 
     def options(self, market: Market) -> Chain:
         settled_in = "USDC" if market.unit == Unit.USDC else market.symbol
@@ -82,6 +154,10 @@ class Source(base.Source):
                       coin_mark=mark if in_coins else None, iv=iv, bid_iv=implied(bid), ask_iv=implied(ask),
                       open_interest=row["open_interest"], volume_24h=row["volume"],
                       **(greeks(side, forward, strike, seconds, iv) if iv and seconds > 0 else {}))
+
+
+def sized_in_dollars(market: Market) -> bool:
+    return market.unit == Unit.USD
 
 
 def index_name(market: Market) -> str:

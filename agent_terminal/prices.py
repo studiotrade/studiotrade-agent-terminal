@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
 OLD_AFTER_SECONDS = 60
 FAR_APART_PCT = 10
+WIDE_PCT = 1
 
 
 def price(terminal: "Terminal", target: str, futures: bool = False) -> dict:
@@ -67,6 +68,9 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
         age = row["age_seconds"]
         if age is None or age > OLD_AFTER_SECONDS:
             warnings.append(f"{row['market']} is old: " + ("no time given" if age is None else span(age)))
+        gap = (row["ask"] / row["bid"] - 1) * 100 if row.get("bid") and row.get("ask") else 0
+        if gap > WIDE_PCT:
+            warnings.append(f"{row['market']} has a {gap:.1f}% gap between buyers and sellers, so its price is a guess.")
     base, compared = (real["price"], "vs_real_pct") if real else (statistics.median(prices), "vs_median_pct") \
         if len(prices) > 2 else (None, "")
     official = asset.startswith("yield:")

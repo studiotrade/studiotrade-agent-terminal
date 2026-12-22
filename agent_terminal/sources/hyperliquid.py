@@ -1,7 +1,6 @@
 """Hyperliquid: its own crypto perpetuals, plus the shares, commodities and indices other teams list there."""
 
 import re
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -38,11 +37,6 @@ class Source(base.Source):
     name = "hyperliquid"
     about = "Perpetuals. No account needed. Its terms restrict people in the US."
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self._lock = threading.Lock()
-        self._stats: dict[str, tuple[float, dict]] = {}
-
     def _ask(self, kind: str, **query: Any) -> Any:
         return self.fetch(API, body={"type": kind, **query})
 
@@ -74,15 +68,14 @@ class Source(base.Source):
         return market
 
     def _numbers(self, market: Market) -> dict:
-        """Mark price, funding and volume. They come for a whole venue at once, so keep them for two seconds."""
+        """Mark price, funding and volume. They come for a whole venue at once."""
         venue = market.symbol.split(":")[0] if ":" in market.symbol else ""
-        with self._lock:
-            when, rows = self._stats.get(venue, (0, {}))
-            if time.monotonic() - when > 2 or not rows:
-                meta, numbers = self._ask("metaAndAssetCtxs", **({"dex": venue} if venue else {}))
-                rows = {asset["name"]: row for asset, row in zip(meta["universe"], numbers, strict=True)}
-                self._stats[venue] = (time.monotonic(), rows)
-        return rows.get(market.symbol) or {}
+
+        def ask() -> dict:
+            meta, numbers = self._ask("metaAndAssetCtxs", **({"dex": venue} if venue else {}))
+            return {asset["name"]: row for asset, row in zip(meta["universe"], numbers, strict=True)}
+
+        return self.keep(venue, ask).get(market.symbol) or {}
 
     def quote(self, market: Market) -> Quote:
         """Its open interest adds buyers and sellers together. It doesn't say so, but its public accounts add up that way."""

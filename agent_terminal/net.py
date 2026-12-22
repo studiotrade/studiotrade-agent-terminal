@@ -1,6 +1,7 @@
 """One place for every web request: HTTPS only, no redirects, with a time and size limit."""
 
 import json
+import time
 import urllib.error
 import urllib.request
 import zlib
@@ -9,6 +10,7 @@ from typing import Any
 from .errors import TerminalError
 
 MAX_BYTES = 20_000_000
+WAITS_WHEN_BUSY = (1, 2)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -21,7 +23,19 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_NoRedirect)
 
 
-def fetch_text(url: str, *, body: dict | None = None, headers: dict | None = None, timeout: float = 12) -> str:
+def fetch_text(url: str, **request: Any) -> str:
+    """A venue that's too busy is asked again, twice at most. Anything else that goes wrong is reported straight away."""
+    for wait in WAITS_WHEN_BUSY:
+        try:
+            return _fetch_once(url, **request)
+        except TerminalError as error:
+            if error.code != "too_many_requests":
+                raise
+        time.sleep(wait)
+    return _fetch_once(url, **request)
+
+
+def _fetch_once(url: str, *, body: dict | None = None, headers: dict | None = None, timeout: float = 12) -> str:
     if not url.startswith("https://"):
         raise TerminalError("bad_url", "Only https addresses are allowed")
     host = url.split("/")[2]

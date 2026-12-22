@@ -4,16 +4,13 @@ The same address takes orders under another path. Only its list of events is rea
 """
 
 import re
-import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
-from ..errors import TerminalError
 from ..model import Line, Market, PaysOn, Question, from_iso, label, number, passage
 from . import base
 
 API = "https://api.elections.kalshi.com/trade-api/v2/events?status=open&with_nested_markets=true&limit=200&series_ticker="
-WAIT_WHEN_BUSY_SECONDS = 1
 
 
 class Series(NamedTuple):
@@ -55,15 +52,8 @@ class Source(base.Source):
         return [question for questions in found for question in questions]
 
     def _series(self, ticker: str, pays_on: PaysOn) -> list[Question]:
-        try:
-            answer = self.fetch(API + ticker)
-        except TerminalError as error:
-            if error.code != "too_many_requests":
-                raise
-            time.sleep(WAIT_WHEN_BUSY_SECONDS)
-            answer = self.fetch(API + ticker)
         found = [(event, [market for market in event.get("markets") or [] if market["status"] == "active"])
-                 for event in answer["events"]]
+                 for event in self.fetch(API + ticker)["events"]]
         return [_question(event, markets, pays_on) for event, markets in found if markets]
 
 
