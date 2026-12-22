@@ -107,9 +107,14 @@ def run(terminal: "Terminal", lines: Iterable[str] | None = None, out: IO[str] |
         watch.worker.stop = stop
         reply = answer(terminal, message)
         with lock:
+            if stop.is_set():
+                watch.give_back(terminal)
+            elif reply is not None:
+                try:
+                    send(reply)
+                except OSError:
+                    watch.give_back(terminal)
             working.pop(key, None)
-            if reply is not None and not stop.is_set():
-                send(reply)
 
     for line in lines:
         if not line.strip():

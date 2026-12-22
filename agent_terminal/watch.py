@@ -73,14 +73,14 @@ def _check_one(terminal: "Terminal", row: Row, quote: Quote | Exception | None) 
     if not isinstance(quote, Quote) or quote.price is None or quote.time is None \
             or now - quote.time > QUIET_AFTER:
         if not row["silent"] and now - row["last_seen"] > QUIET_AFTER:
-            _record(terminal, row, "update watches set silent=1 where id=? and silent=0 and done is null", (row["id"],), {
+            _record(terminal, row, "update watches set silent=1 where id=? and silent=0 and done is null and last_seen=?",
+                    (row["id"], row["last_seen"]), {
                 "what": "no_data",
                 "message": f"No fresh price since {iso(row['last_seen'])}. This watch can't see the market."})
         return
     price, gap = quote.price, now - row["last_seen"]
-    if row["silent"]:
-        _record(terminal, row, "update watches set silent=0 where id=? and silent=1", (row["id"],), {
-            "what": "data_back", "price": price, "message": f"Prices are back after {gap / 60:.0f} minutes."})
+    _record(terminal, row, "update watches set silent=0 where id=? and silent=1 and done is null", (row["id"],), {
+        "what": "data_back", "price": price, "message": f"Prices are back after {gap / 60:.0f} minutes."})
     hit = price >= row["level"] if row["rule"] == "above" else price <= row["level"]
     if not hit:
         with terminal.store.db as db:
@@ -114,10 +114,11 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
             return {"events": [], "message": "Cancelled"}
         with db:
             rows = db.execute("update events set delivered=? where delivered is null and (? is null or watch=?) "
-                              "returning time, body", (terminal.now(), number, number)).fetchall()
+                              "returning id, time, body", (terminal.now(), number, number)).fetchall()
         active = db.execute("select count(*) from watches where done is null and (? is null or id=?)",
                             (number, number)).fetchone()[0]
         if rows:
+            worker.taken = [row["id"] for row in rows]
             return {"events": [{"time": iso(r["time"]), **json.loads(r["body"])} for r in rows], "still_watching": active}
         if not active:
             raise TerminalError("nothing_to_watch", "There's no active watch to wait for")
@@ -125,3 +126,10 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
         if left <= 0:
             return {"events": [], "still_watching": active, "message": "Nothing yet. Call wait again to keep waiting."}
         stop.wait(min(CHECK_EVERY, left))
+
+
+def give_back(terminal: "Terminal") -> None:
+    """Keep alerts this thread took but couldn't pass on, for whoever waits next."""
+    with terminal.store.db as db:
+        db.executemany("update events set delivered=null where id=?", [(number,) for number in getattr(worker, "taken", [])])
+    worker.taken = []
