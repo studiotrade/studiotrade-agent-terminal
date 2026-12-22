@@ -37,7 +37,7 @@ ODDS = ("hyperliquid", "kalshi", "polymarket")
 ODDS_APART = 0.15
 OTHERS_LIST_HERE = "xyz"
 SMALLEST_MARKETS = 6
-BITCOIN = {"bybit:BTCUSDT", "bybit:spot/BTCUSDT", "hyperliquid:BTC", "coinbase:BTC-USD",
+BITCOIN = {"bybit:BTCUSDT", "bybit:spot/BTCUSDT", "hyperliquid:BTC", "hyperliquid:spot/UBTC", "coinbase:BTC-USD",
            "deribit:BTC-PERPETUAL", "deribit:BTC_USDC"}
 
 

@@ -83,9 +83,9 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | Source | What it covers | Account |
 | --- | --- | --- |
 | Bybit | Crypto, stocks, commodities and currencies, plus options | None |
-| Hyperliquid | Crypto, stocks, commodities, currencies, indices and Treasury yields | None |
+| Hyperliquid | Crypto, both perpetuals and spot. Perpetuals on stocks, commodities, currencies, indices and Treasury yields | None |
 | Coinbase | Crypto in dollars | None |
-| Deribit | Crypto, stocks and commodities, options on crypto, and its volatility indexes | None |
+| Deribit | Crypto, both perpetuals and spot. Perpetuals on stocks and commodities, options on crypto, and its volatility indexes | None |
 | Alpaca | Real US shares | Free key |
 | Polymarket | Odds on prices, and on what the Fed will do | None |
 | Kalshi | Odds on prices, and on what the Fed, ECB, Bank of England and Bank of Japan will do | None |
