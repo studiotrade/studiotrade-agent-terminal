@@ -1,7 +1,7 @@
 """One list of commands. The command line, the MCP tools and the web address are all built from it."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from . import watch
 from .errors import TerminalError
@@ -87,7 +87,8 @@ COMMANDS = {command.name: command for command in [
             [Arg("target", str, MARKET, True), Arg("size", float, "How many units to trade"),
              Arg("usd", float, "Or how many dollars' worth")],
             lambda t, target, size, usd: t.book(target, size, usd)),
-    Command("watch", "Wait for a price. Add a watch, then call wait: it returns when the level is crossed or the data goes quiet.",
+    Command("watch", "Wait for a price. Add a watch, then call wait: it returns when the level is crossed "
+                     "or the data goes quiet.",
             [Arg("action", str, "What to do", True, choices=("add", "list", "wait", "remove")),
              Arg("target", str, "For add: " + MARKET), Arg("above", float, "For add: tell me at or above this price"),
              Arg("below", float, "For add: tell me at or below this price"),

@@ -43,7 +43,8 @@ class Catalog:
             except Exception as error:
                 self.terminal.note(source.name, error)
                 saved = self.terminal.store.load(key) or []
-                age = f"using its list from {iso(self.terminal.store.saved_at(key))}" if saved else "none of its markets are included"
+                when = iso(self.terminal.store.saved_at(key))
+                age = f"using its list from {when}" if saved else "none of its markets are included"
                 self.problems.append({"source": source.name, "problem": f"{say(error)} So {age}."})
         return [Market(**row) for row in saved]
 
@@ -69,8 +70,7 @@ class Catalog:
         if not found and len(text) > 2:
             words = upper.split()
             found = [name for name, markets in assets.items()
-                     if any(all(any(have.startswith(word) for have in f"{m.name} {m.words}".upper().split()) for word in words)
-                            for m in markets)]
+                     if any(_matches(words, f"{m.name} {m.words}") for m in markets)]
         return sorted(found, key=lambda name: -len(assets[name]))
 
     def resolve(self, target: str) -> tuple[str, list[Market]]:
@@ -133,4 +133,10 @@ class Catalog:
             results.append({**self._describe(asset), "markets": [
                 {"market": m.id, "kind": m.kind, "unit": m.unit, "link": m.link,
                  **({"units": m.units} if m.units != 1 else {})} for m in markets]})
-        return self.terminal.answer({"query": text, "found": results, **({"more": len(found) - 8} if len(found) > 8 else {})})
+        more = {"more": len(found) - 8} if len(found) > 8 else {}
+        return self.terminal.answer({"query": text, "found": results, **more})
+
+
+def _matches(words: list[str], text: str) -> bool:
+    """Each word starts some word of the text."""
+    return all(any(have.startswith(word) for have in text.upper().split()) for word in words)

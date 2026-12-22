@@ -66,7 +66,8 @@ def _check_one(terminal, row, market, quote) -> None:
     if not fresh:
         if not row["silent"] and now - row["last_seen"] > QUIET_AFTER:
             _record(terminal, row, "update watches set silent=1 where id=? and silent=0 and done is null", (row["id"],), {
-                "what": "no_data", "message": f"No fresh price since {iso(row['last_seen'])}. This watch can't see the market."})
+                "what": "no_data",
+                "message": f"No fresh price since {iso(row['last_seen'])}. This watch can't see the market."})
         return
     price, gap = quote.price / market.units, now - row["last_seen"]
     if row["silent"]:
@@ -89,7 +90,8 @@ def _record(terminal, row, change: str, values: tuple, body: dict) -> None:
     body = {"watch": row["id"], "market": row["market"], "rule": f"{row['rule']} {row['level']}", **body}
     with terminal.store.db as db:
         if db.execute(change, values).rowcount:
-            db.execute("insert into events (watch, time, body) values (?,?,?)", (row["id"], terminal.now(), json.dumps(body)))
+            db.execute("insert into events (watch, time, body) values (?,?,?)",
+                       (row["id"], terminal.now(), json.dumps(body)))
 
 
 def wait(terminal, number: int | None, seconds: float) -> dict:

@@ -9,7 +9,8 @@ from .terminal import Terminal
 
 
 def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser(prog="agent-terminal", description="A trading terminal for AI agents. Every answer is JSON.")
+    top = argparse.ArgumentParser(prog="agent-terminal",
+                                  description="A trading terminal for AI agents. Every answer is JSON.")
     top.add_argument("--version", action="version", version=__version__)
     commands = top.add_subparsers(dest="command", required=True, metavar="command")
     for command in COMMANDS.values():

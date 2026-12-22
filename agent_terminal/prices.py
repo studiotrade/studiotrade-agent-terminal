@@ -83,7 +83,7 @@ def _real_share(terminal, real: dict | None, missing: list[dict], region: str) -
             if region != "US":
                 why = f"No connected source covers {region or 'these'} shares."
             else:
-                why = source and source.problem() or "No connected source has it."
+                why = (source and source.problem()) or "No connected source has it."
             missing.append({"what": "the real share price", "why": why})
         return [f"{closed}, so these markets are trading without the real share. It reopens at {session['opens']}."] \
             if closed else []

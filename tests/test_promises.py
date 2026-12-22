@@ -1,0 +1,88 @@
+"""What the README promises, checked against the code we ship.
+
+If one of these fails, change the code. Loosening a check needs the maintainer's yes.
+"""
+
+import ast
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+SHIPPED = [ROOT / "agent-terminal", *sorted((ROOT / "agent_terminal").rglob("*.py"))]
+
+READ_ONLY = (
+    "https://api.bybit.com/v5/market/",
+    "https://api.hyperliquid.xyz/info",
+    "https://api.exchange.coinbase.com/products",
+    "https://data.alpaca.markets/v2/stocks/",
+)
+THIS_COMPUTER = "http://127.0.0.1:"
+
+FETCH = "Fetch through net.fetch_json, which keeps every request safe."
+PROGRAMS = "The terminal doesn't start other programs."
+PLAIN = "Write the code out so people can read it."
+FORBIDDEN = {
+    **dict.fromkeys(("asyncio", "ftplib", "http.client", "imaplib", "poplib", "smtplib", "socket", "socketserver", "ssl",
+                     "urllib.request", "webbrowser", "xmlrpc"), FETCH),
+    **dict.fromkeys(("ctypes", "multiprocessing", "os.popen", "os.system", "pty", "subprocess"), PROGRAMS),
+    **dict.fromkeys(("__import__", "compile", "eval", "exec", "importlib", "runpy"), PLAIN),
+}
+ALLOWED = {
+    "agent_terminal/net.py": {"urllib.request", "https://"},
+    "agent_terminal/sources/__init__.py": {"importlib"},
+}
+
+
+def imports(tree: ast.AST) -> set[str]:
+    """Every outside module, as `urllib` and as `urllib.request`."""
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            found |= {node.module, *(f"{node.module}.{alias.name}" for alias in node.names)}
+    return found | {name.split(".")[0] for name in found}
+
+
+def addresses(tree: ast.AST) -> set[str]:
+    return {address for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            for address in re.findall(r"\w+://[^\s'\"`]*", node.value)}
+
+
+def calls(tree: ast.AST) -> set[str]:
+    """Plain calls such as `eval` or `os.system`."""
+    return {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+
+
+def broken_promises(name: str, code: str) -> list[str]:
+    tree, allowed = ast.parse(code), ALLOWED.get(name, set())
+    used = imports(tree)
+    outside = {module.split(".")[0] for module in used} - set(sys.stdlib_module_names) - {"agent_terminal"}
+    return [
+        *(f"{name} imports {module}. Only use what comes with Python." for module in sorted(outside)),
+        *(f"{name} uses {thing}. {FORBIDDEN[thing]}" for thing in sorted((used | calls(tree)) & set(FORBIDDEN) - allowed)),
+        *(f"{name} mentions {address}. Shipped code may only use the addresses in READ_ONLY, which give out data and "
+          "can't take an order." for address in sorted(addresses(tree) - allowed)
+          if not address.startswith((*READ_ONLY, THIS_COMPUTER))),
+    ]
+
+
+class Promises(unittest.TestCase):
+    def test_the_code_we_ship_keeps_them(self):
+        problems = [problem for path in SHIPPED
+                    for problem in broken_promises(str(path.relative_to(ROOT)), path.read_text())]
+        self.assertEqual(problems, [], "\n" + "\n".join(problems))
+
+    def test_every_read_only_address_is_still_used(self):
+        used = {address for path in SHIPPED for address in addresses(ast.parse(path.read_text()))}
+        self.assertEqual([kept for kept in READ_ONLY if not any(address.startswith(kept) for address in used)], [])
+
+    def test_the_checks_catch_what_they_should(self):
+        for code in ("import requests", "from numpy import array", "import urllib.request", "from urllib import request",
+                     "from http import client", "import subprocess", "eval('1')",
+                     "import os; os.system('ls')", "from importlib import import_module", "url = 'https://' + host",
+                     "API = 'https://api.bybit.com/v5/order/create'", "API = 'https://api.hyperliquid.xyz/exchange'",
+                     "API = f'https://paper-api.alpaca.markets/v2/orders/{number}'", "API = 'wss://example.com'"):
+            self.assertTrue(broken_promises("agent_terminal/new.py", code), code)

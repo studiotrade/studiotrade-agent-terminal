@@ -1,5 +1,7 @@
 """Past prices and funding rates."""
 
+from itertools import pairwise
+
 from .errors import TerminalError
 from .model import iso
 from .prices import busiest
@@ -34,7 +36,7 @@ def history(terminal, target: str, interval: str = "1d", limit: int = 30, fundin
             warnings.append(f"This is {market.id}, which trades around the clock. It isn't the real share.")
     extra = {} if funding else {"interval": interval}
     if funding and len(rows) > 1:
-        extra["funding_hours"] = round(min(b["time"] - a["time"] for a, b in zip(rows, rows[1:])) / 3600, 2)
+        extra["funding_hours"] = round(min(b["time"] - a["time"] for a, b in pairwise(rows)) / 3600, 2)
     if not funding:
         for row in rows:
             row["complete"] = row["time"] + INTERVALS[interval] <= terminal.now()

@@ -61,7 +61,7 @@ class Source(base.Source):
             when, rows = self._stats.get(venue, (0, {}))
             if time.monotonic() - when > 2 or not rows:
                 meta, numbers = self._ask("metaAndAssetCtxs", **({"dex": venue} if venue else {}))
-                rows = {asset["name"]: row for asset, row in zip(meta["universe"], numbers)}
+                rows = {asset["name"]: row for asset, row in zip(meta["universe"], numbers, strict=True)}
                 self._stats[venue] = (time.monotonic(), rows)
         return rows.get(market.symbol) or {}
 

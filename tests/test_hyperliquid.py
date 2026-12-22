@@ -10,7 +10,8 @@ class Hyperliquid(unittest.TestCase):
         def fetch(url, body):
             return {"perpConciseAnnotations": [["xyz:TSLA", {"category": "stocks", "keywords": ["tesla"]}],
                                                ["xyz:CL", {"category": "commodities"}]],
-                    "allPerpMetas": [{"universe": [{"name": "BTC"}, {"name": "kPEPE"}, {"name": "GONE", "isDelisted": True}]},
+                    "allPerpMetas": [{"universe": [{"name": "BTC"}, {"name": "kPEPE"},
+                                                   {"name": "GONE", "isDelisted": True}]},
                                      {"universe": [{"name": "xyz:TSLA"}, {"name": "xyz:CL"}, {"name": "io:MYSTERY"}]}],
                     "perpAnnotation": {"description": note}}[body["type"]]
         return hyperliquid.Source({}, fetch)
