@@ -17,6 +17,7 @@ READ_ONLY = (
     "https://api.hyperliquid.xyz/info",
     "https://api.exchange.coinbase.com/products",
     "https://data.alpaca.markets/v2/stocks/",
+    "https://www.deribit.com/api/v2/public/get_",
 )
 THIS_COMPUTER = "http://127.0.0.1:"
 
@@ -84,5 +85,6 @@ class Promises(unittest.TestCase):
                      "from http import client", "import subprocess", "eval('1')",
                      "import os; os.system('ls')", "from importlib import import_module", "url = 'https://' + host",
                      "API = 'https://api.bybit.com/v5/order/create'", "API = 'https://api.hyperliquid.xyz/exchange'",
+                     "API = 'https://www.deribit.com/api/v2/public/auth'", "API = 'https://www.deribit.com/api/v2/private/buy'",
                      "API = f'https://paper-api.alpaca.markets/v2/orders/{number}'", "API = 'wss://example.com'"):
             self.assertTrue(broken_promises("agent_terminal/new.py", code), code)

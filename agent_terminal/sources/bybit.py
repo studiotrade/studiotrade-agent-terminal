@@ -109,9 +109,9 @@ class Source(base.Source):
         """Bybit keeps quoting contracts for a while after they expire, so only the ones still trading count."""
         listed = {row["symbol"]: row for row in self._instruments("option", baseCoin=market.symbol)}
         answer = self._get("tickers", category="option", baseCoin=market.symbol)
-        return Chain(time=answer["time"] / 1000, terms=self._terms(market, listed),
-                     options=[self._option(row, listed[row["symbol"]]) for row in answer["result"]["list"]
-                              if row["symbol"] in listed])
+        rows = [row for row in answer["result"]["list"] if row["symbol"] in listed]
+        return Chain(time=answer["time"] / 1000, index=float(rows[0]["indexPrice"]) if rows else None,
+                     terms=self._terms(market, listed), options=[self._option(row, listed[row["symbol"]]) for row in rows])
 
     @staticmethod
     def _terms(market: Market, listed: dict[str, dict]) -> Terms:
@@ -122,7 +122,7 @@ class Source(base.Source):
             underlying = f"Bybit's {coin}USDT perpetual. These are options on the perp, not on the real thing."
         sizes = [float(row["lotSizeFilter"]["minOrderQty"]) for row in listed.values()]
         return Terms(underlying=underlying, contract_size=1.0, smallest_trade=min(sizes, default=1.0),
-                     exercise="Only at expiry, and automatic",
+                     quoted_in=market.unit, exercise="Only at expiry, and automatic",
                      pays=f"Cash in {market.unit}. Nothing is delivered.",
                      settles_on=f"The average of Bybit's {coin} index over the 30 minutes before expiry")
 

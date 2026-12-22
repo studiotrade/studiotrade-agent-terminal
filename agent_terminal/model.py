@@ -132,8 +132,9 @@ class Book:
 class Option:
     """One contract, priced per unit of the asset. A side nobody is offering is None.
 
+    Prices are in dollars. The `coin_` prices are what the venue shows, when it quotes in the coin instead.
     `iv` is the volatility behind `mark`, as a fraction. `vega` is per point of volatility and
-    `theta` is per day. `forward` is what the asset is priced at for this expiry.
+    `theta` is per day, or for the time left on the last day. `forward` is what the asset is priced at for this expiry.
     """
 
     market: str
@@ -146,6 +147,9 @@ class Option:
     bid_size: float | None = None
     ask_size: float | None = None
     mark: float | None = None
+    coin_bid: float | None = None
+    coin_ask: float | None = None
+    coin_mark: float | None = None
     iv: float | None = None
     bid_iv: float | None = None
     ask_iv: float | None = None
@@ -167,6 +171,7 @@ class Terms:
     underlying: str
     contract_size: float
     smallest_trade: float
+    quoted_in: str
     exercise: str
     pays: str
     settles_on: str
@@ -174,9 +179,10 @@ class Terms:
 
 @dataclass(kw_only=True)
 class Chain:
-    """Every option on one asset at one venue."""
+    """Every option on one asset at one venue. `index` is the venue's price for the asset right now."""
 
     time: float
+    index: float | None
     terms: Terms
     options: list[Option]
 

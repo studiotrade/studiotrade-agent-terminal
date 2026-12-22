@@ -48,11 +48,16 @@ def options(terminal: "Terminal", target: str, expiry: str | None = None, strike
                 continue
             age = max(terminal.now() - chain.time, 0)
             rows.append({"market": market.id, "unit": market.unit, "terms": asdict(chain.terms), "time": iso(chain.time),
-                         "age_seconds": round(age, 1),
-                         **(_strikes(terminal, live, shown, expiry) if expiry else {"expiries": _expiries(terminal, live)})})
+                         "age_seconds": round(age, 1), "index": None if chain.index is None else tidy(chain.index),
+                         **(_strikes(terminal, chain, live, shown, expiry) if expiry
+                            else {"expiries": _expiries(terminal, chain, live)})})
             if age > OLD_AFTER_SECONDS:
                 warnings.append(f"{market.id} is old: {span(age)}")
-            warnings += _thin(market, shown) if expiry else []
+            if expiry:
+                warnings += _thin(market, shown)
+                if not any(option.bid_size or option.ask_size for option in shown):
+                    missing.append({"what": f"how many contracts are on offer at each price on {market.id}",
+                                    "why": f"{market.source} leaves that out of its full list"})
     if expiry and dates and not rows:
         raise TerminalError("which_expiry", f"Nothing expires on {expiry}. Ask again with one of these.",
                             choices=sorted(dates))
@@ -82,14 +87,14 @@ def _nearest(options: list[Option], count: int, around: float | None) -> list[Op
     return [option for option in options if option.strike in kept]
 
 
-def _expiries(terminal: "Terminal", options: list[Option]) -> list[dict]:
+def _expiries(terminal: "Terminal", chain: Chain, options: list[Option]) -> list[dict]:
     dates: dict[float, list[Option]] = {}
     for option in options:
         dates.setdefault(option.expiry, []).append(option)
-    return [{"expiry": iso(when), **_summary(terminal, dates[when])} for when in sorted(dates)]
+    return [{"expiry": iso(when), **_summary(terminal, chain, dates[when])} for when in sorted(dates)]
 
 
-def _summary(terminal: "Terminal", options: list[Option]) -> dict:
+def _summary(terminal: "Terminal", chain: Chain, options: list[Option]) -> dict:
     """One expiry. The middle strike is the one nearest the forward price that has both a call and a put."""
     forward = options[0].forward
     row: dict = {"days": round((options[0].expiry - terminal.now()) / 86400, 2), "forward": tidy(forward)}
@@ -98,8 +103,8 @@ def _summary(terminal: "Terminal", options: list[Option]) -> dict:
         strike = min(pairs, key=lambda strike: abs(strike - forward))
         call, put = pairs[strike][Side.CALL], pairs[strike][Side.PUT]
         row |= {"middle_strike": strike, "middle_iv": call.iv}
-        if call.mark is not None and put.mark is not None:
-            row["straddle_pct"] = round((call.mark + put.mark) / forward * 100, 2)
+        if call.mark is not None and put.mark is not None and chain.index:
+            row["straddle_pct"] = round((call.mark + put.mark) / chain.index * 100, 2)
     call_iv, put_iv = _iv_at_quarter_delta(options, Side.CALL), _iv_at_quarter_delta(options, Side.PUT)
     if call_iv is not None and put_iv is not None:
         row["put_minus_call_iv"] = round(put_iv - call_iv, 4)
@@ -121,12 +126,12 @@ def _iv_at_quarter_delta(options: list[Option], side: Side) -> float | None:
     return iv if distance <= 0.1 else None
 
 
-def _strikes(terminal: "Terminal", live: list[Option], shown: list[Option], expiry: str) -> dict:
+def _strikes(terminal: "Terminal", chain: Chain, live: list[Option], shown: list[Option], expiry: str) -> dict:
     everything = [option for option in live if _date(option) == expiry]
     rows = [{"strike": strike, **{str(side): _contract(option) for side, option in pair.items()}}
             for strike, pair in _by_strike(shown).items()]
     left_out = len({option.strike for option in everything}) - len(rows)
-    return {"expiry": iso(shown[0].expiry), **_summary(terminal, everything), "chain": rows,
+    return {"expiry": iso(shown[0].expiry), **_summary(terminal, chain, everything), "chain": rows,
             **({"strikes_left_out": left_out} if left_out else {})}
 
 
@@ -134,7 +139,10 @@ def _contract(option: Option) -> dict:
     numbers = {name: getattr(option, name) for name in (
         "bid", "ask", "mark", "iv", "bid_iv", "ask_iv", "delta", "gamma", "vega", "theta", "bid_size", "ask_size",
         "open_interest", "volume_24h")}
-    return {"market": option.market, **{name: None if value is None else tidy(value) for name, value in numbers.items()}}
+    in_coins = {name: tidy(value) for name in ("coin_bid", "coin_ask", "coin_mark")
+                if (value := getattr(option, name)) is not None}
+    return {"market": option.market, **in_coins,
+            **{name: None if value is None else tidy(value) for name, value in numbers.items()}}
 
 
 def _thin(market: Market, options: list[Option]) -> list[str]:

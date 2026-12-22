@@ -41,10 +41,14 @@ Read `terms` first. The same name can be a different contract somewhere else, so
 
 - **`forward`**: what the asset is priced at for that expiry. It's a little different for each one.
 - **`iv`**: volatility as a fraction, so 0.6 is 60% a year. It goes with `mark`, the venue's own estimate. `bid_iv` and `ask_iv` go with prices you could trade at.
-- **`middle_strike`, `middle_iv`, `straddle_pct`**: the strike nearest the forward, its volatility, and what buying both the call and the put there would cost at the mark, as a percentage of the forward.
+- **`middle_strike`, `middle_iv`, `straddle_pct`**: the strike nearest the forward, its volatility, and what buying both the call and the put there would cost at the mark, as a percentage of `index`, the venue's price for the asset right now. This and `iv` are the fair way to compare venues.
 - **`put_minus_call_iv`**: how much more volatility costs on the downside. It compares the put and the call nearest a delta of 0.25, and it's left out when nothing is close enough.
-- **`vega`** is per point of volatility and **`theta`** is per day, both for one unit of the asset.
-- A `bid` or `ask` of null means nobody is there.
+- **`vega`** is per point of volatility and **`theta`** is per day (on the last day, for the time left), both for one unit of the asset.
+- A `bid_iv` or `ask_iv` of null next to a real price means no volatility explains it, usually because the bid is below what the option is already worth.
+- A `bid` or `ask` of null means nobody is there. When a venue doesn't say how many contracts are on offer, `missing` says so.
+- **`coin_bid`, `coin_ask`, `coin_mark`**: some Deribit options are priced in the coin, such as 0.07 BTC. These are the prices you'd see and trade at on Deribit. `bid`, `ask` and `mark` are the same prices in dollars at today's `index`.
+
+Deribit has two sets for Bitcoin and Ether: `deribit:options/BTC` pays in BTC and `deribit:options/BTC_USDC` pays in USDC. The first is much busier. If you pay or receive a price in coins, that changes how much of the coin you hold, and `delta` doesn't count it. Deribit's Greeks and `bid_iv` and `ask_iv` are worked out here from its prices, because its full list leaves them out.
 
 ## Read the answer properly
 
