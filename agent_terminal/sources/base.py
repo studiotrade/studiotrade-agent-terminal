@@ -2,7 +2,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ..errors import TerminalError
-from ..model import Book, Candle, Chain, Event, Market, Quote, Rate
+from ..model import Book, Candle, Chain, Event, Market, Question, Quote, Rate
 from ..net import fetch_json
 
 
@@ -51,6 +51,10 @@ class Source:
 
     def events(self, market: Market) -> list[Event]:
         """Splits and dividends the venue lists, recent or coming up."""
+        return []
+
+    def questions(self, asset: str, markets: list[Market]) -> list[Question]:
+        """Yes or no markets on where an asset's price will go. `markets` are the ones this source lists for it."""
         return []
 
     def unsupported(self, what: str, **details: Any) -> TerminalError:

@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from .errors import TerminalError
-from .model import Book, Candle, Chain, Event, Market, Quote, Rate
+from .model import Book, Candle, Chain, Event, Market, Question, Quote, Rate
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -49,6 +49,12 @@ def chain(terminal: "Terminal", market: Market) -> Chain:
     if market.units != 1:
         raise TerminalError("not_supported", f"{market.id} is priced in bundles, and options on those aren't supported yet")
     return terminal.sources[market.source].options(market)
+
+
+def questions(terminal: "Terminal", source: str, asset: str) -> list[Question]:
+    """These are about the price of one, so a venue that asks about a bundle isn't comparable and is left out."""
+    listed = [market for market in terminal.catalog.assets().get(asset, []) if market.source == source and market.units == 1]
+    return terminal.sources[source].questions(asset, listed)
 
 
 def events(terminal: "Terminal", market: Market) -> list[Event]:

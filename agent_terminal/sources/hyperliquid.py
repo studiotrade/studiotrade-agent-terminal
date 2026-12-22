@@ -3,9 +3,27 @@
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from ..model import Book, Candle, Kind, Link, Market, Quote, Rate, Unit, label, number
+from ..errors import TerminalError
+from ..model import (
+    Book,
+    Candle,
+    Kind,
+    Line,
+    Link,
+    Market,
+    PaysOn,
+    Question,
+    Quote,
+    Rate,
+    Unit,
+    from_iso,
+    label,
+    number,
+    passage,
+)
 from ..names import asset_name, split_bundle
 from . import base
 
@@ -89,3 +107,39 @@ class Source(base.Source):
         answer = self._ask("l2Book", coin=market.symbol)
         bids, asks = ([(float(x["px"]), float(x["sz"])) for x in side] for side in answer["levels"])
         return Book(time=answer["time"] / 1000, bids=bids, asks=asks)
+
+    def questions(self, asset: str, markets: list[Market]) -> list[Question]:
+        """Hyperliquid lists each line on its own, so put the ones that share an end and a price together."""
+        ours = {market.symbol: market for market in markets}
+        found: dict[tuple, list[tuple[dict, float]]] = {}
+        for listed in self._ask("outcomeMeta")["outcomes"] if ours else []:
+            terms = dict(part.split(":", 1) for part in listed["description"].split("|") if ":" in part)
+            market = ours.get(terms.get("perp") or terms.get("underlying") or "")
+            level = number(terms.get("target") or terms.get("threshold") or terms.get("targetPrice"))
+            if market and level:
+                touch = listed["name"] == "template:priceTouch"
+                price = label(terms.get("priceDescription")) or f"{market.symbol} perp mark"
+                found.setdefault((touch, terms.get("time") or terms["expiry"], price, market.id), []).append((listed, level))
+        with ThreadPoolExecutor(8) as pool:
+            return list(pool.map(lambda item: self._question(ours, *item), found.items()))
+
+    def _question(self, ours: dict[str, Market], shared: tuple, listed: list[tuple[dict, float]]) -> Question:
+        touch, end, price, market_id = shared
+        symbol = market_id.split(":", 1)[1]
+        mark = number(self._numbers(ours[symbol]).get("markPx")) if touch else None
+        if touch and mark is None:
+            raise TerminalError("no_price", f"It has no price for {symbol}, so it isn't clear which side each touch is on")
+        lines, times = [], []
+        for outcome, level in listed:
+            book = self.book(Market(id=market_id, source=self.name, symbol=f"#{outcome['outcome'] * 10}",
+                                    asset=ours[symbol].asset, kind=Kind.PERP, unit=Unit.USD, link=Link.CONFIRMED))
+            times.append(book.time)
+            below = touch and mark is not None and level < mark
+            (bid, bid_size), (ask, ask_size) = (side[0] if side else (None, None) for side in (book.bids, book.asks))
+            lines.append(Line(market=f"hyperliquid:#{outcome['outcome'] * 10}", above=None if below else level,
+                              below=level if below else None, bid=bid, ask=ask, bid_size=bid_size, ask_size=ask_size))
+        return Question(source=self.name, title=f"{symbol} {'touches' if touch else 'ends above'}",
+                        pays_on=PaysOn.TOUCH if touch else PaysOn.SETTLE,
+                        ends=from_iso(f"{end[:4]}-{end[4:6]}-{end[6:8]}T{end[9:11]}:{end[11:13]}:00Z"),
+                        decided_by=price, lines=lines, time=min(times),
+                        rules=passage(listed[0][0]["description"].replace("|", ", ")))

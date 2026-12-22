@@ -31,6 +31,8 @@ SETTLED = {"bybit:options/BTC", "bybit:options/ETH", "bybit:options/TSLA", "bybi
            "deribit:options/BTC", "deribit:options/ETH", "deribit:options/SOL_USDC"}
 YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y", "10Y", "30Y")}
 POINTS_APART = 0.5
+ODDS = {"hyperliquid:BTC"}
+ODDS_APART = 0.15
 BITCOIN = {"bybit:BTCUSDT", "bybit:spot/BTCUSDT", "hyperliquid:BTC", "coinbase:BTC-USD"}
 
 
@@ -79,6 +81,19 @@ def options(terminal: Terminal, market: Market) -> Iterator[str]:
         if wrong:
             yield f"{option.market}: {', '.join(wrong)} should be {theirs}, and we get {ours}"
             return
+
+
+def odds(terminal: Terminal, market: Market) -> Iterator[str]:
+    """People and option prices should roughly agree. If they don't, we've probably read a level or a date wrongly."""
+    dates = [date["by"] for date in terminal.odds(market.asset)["dates"] if market.source in date["sources"]]
+    lines = [(date, line) for date in dates[-3:] for question in terminal.odds(market.asset, by=date)["questions"]
+             if question["source"] == market.source for line in question["lines"]]
+    both = [(date, line) for date, line in lines if None not in (line["chance"], line.get("options_chance"))]
+    if not both:
+        yield f"none of its {len(lines)} lines could be compared with options"
+    for date, line in both:
+        if abs(line["chance"] - line["options_chance"]) > ODDS_APART:
+            yield f"{line['market']} says {line['chance']} by {date}, and options say {line['options_chance']}"
 
 
 def settlements(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -168,6 +183,7 @@ def main() -> int:
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((yields, market) for market in everything if market.id in YIELDS),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
+            *((odds, market) for market in everything if market.id in ODDS),
             *((settlements, market) for market in everything if market.id in SETTLED),
             *((splits, market) for market in everything if market.id in changing)]
 
@@ -180,7 +196,7 @@ def main() -> int:
 
         with ThreadPoolExecutor(4) as pool:
             found = list(pool.map(run, checks))
-        missing = (BITCOIN | SETTLED | set(YIELDS)) - {market.id for market in everything}
+        missing = (BITCOIN | ODDS | SETTLED | set(YIELDS)) - {market.id for market in everything}
         for (look, market), problems in zip(checks, found, strict=True):
             name = f"{market.id} {look.__name__}"
             print("\n".join(f"WRONG  {name}: {problem}" for problem in problems) or f"ok     {name}")
