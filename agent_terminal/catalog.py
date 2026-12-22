@@ -1,0 +1,136 @@
+"""Knows every asset and which markets track it."""
+
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+from .errors import TerminalError
+from .model import TICKER, Market, iso, name_of
+from .names import asset_name
+from .text import say
+
+LIST_AGE = 6 * 3600  # seconds before asking a venue for its markets again
+SHAPE = "-".join(Market.__dataclass_fields__)  # so an update never reads lists saved in an older shape
+
+
+class Catalog:
+    def __init__(self, terminal):
+        self.terminal = terminal
+        self.problems: list[dict] = []
+        self._markets: list[Market] = []
+        self._until = 0.0
+        self._lock = threading.Lock()
+
+    def markets(self) -> list[Market]:
+        """Every market from every source, refreshed every six hours."""
+        with self._lock:
+            if self.terminal.now() >= self._until:
+                self.problems = []
+                usable = [source for source in self.terminal.sources.values() if not source.problem()]
+                with ThreadPoolExecutor(8) as pool:
+                    self._markets = [market for markets in pool.map(self._list_markets, usable) for market in markets]
+                # Look again in ten minutes, or in one if something went wrong. Saved lists make this cheap.
+                self._until = self.terminal.now() + (60 if self.problems else 600)
+            return self._markets
+
+    def _list_markets(self, source) -> list[Market]:
+        key = f"markets:{source.name}:{SHAPE}"
+        saved = self.terminal.store.load(key, LIST_AGE, self.terminal.now())
+        if saved is None:
+            try:
+                saved = [market.as_dict() for market in source.markets()]
+                self.terminal.store.save(key, saved, self.terminal.now())
+                self.terminal.note(source.name)
+            except Exception as error:
+                self.terminal.note(source.name, error)
+                saved = self.terminal.store.load(key) or []
+                age = f"using its list from {iso(self.terminal.store.saved_at(key))}" if saved else "none of its markets are included"
+                self.problems.append({"source": source.name, "problem": f"{say(error)} So {age}."})
+        return [Market(**row) for row in saved]
+
+    def assets(self) -> dict[str, list[Market]]:
+        assets: dict[str, list[Market]] = {}
+        for market in self.markets():
+            assets.setdefault(market.asset, []).append(market)
+        return assets
+
+    def search(self, text: str) -> list[str]:
+        """Asset names that fit, best kind of match first."""
+        text, assets = text.strip(), self.assets()
+        upper = text.upper()
+        by_id = next((name for name in assets if name.upper() == upper), None)
+        if by_id:
+            return [by_id]
+        names = {asset_name(kind, upper) for kind in ("stock", "crypto", "commodity", "index", "fx", "other")}
+        found = [name for name in assets if name in names]
+        if not found:
+            found = [name for name, markets in assets.items() if any(m.symbol.upper() == upper for m in markets)]
+        if not found:
+            found = [name for name, markets in assets.items() if any(m.name.upper() == upper for m in markets)]
+        if not found and len(text) > 2:
+            words = upper.split()
+            found = [name for name, markets in assets.items()
+                     if any(all(any(have.startswith(word) for have in f"{m.name} {m.words}".upper().split()) for word in words)
+                            for m in markets)]
+        return sorted(found, key=lambda name: -len(assets[name]))
+
+    def resolve(self, target: str) -> tuple[str, list[Market]]:
+        """One asset and its markets, or just one market if that's what was named."""
+        for market in self.markets():
+            if market.id.upper() == target.strip().upper():
+                return market.asset, [market]
+        for source in self.terminal.sources.values():  # sources that don't publish a list, such as alpaca:TSLA
+            if target.startswith(source.name + ":"):
+                market = source.market_for(f"stock:{target.split(':', 1)[1].upper()}", "US", "")
+                if market:
+                    return market.asset, [market]
+        found = self.search(target)
+        if not found:
+            raise TerminalError("not_found", f"No market found for {target!r}", problems=self.terminal.problems())
+        if len(found) > 1:
+            raise TerminalError("which_one", f"{target!r} could be more than one thing. Ask again with one of these.",
+                                choices=[self._describe(name) for name in found[:12]])
+        return found[0], self._linked(found[0])
+
+    def _linked(self, asset: str) -> list[Market]:
+        """All markets for an asset, checked with the venue where only the names match, plus the real share."""
+        markets = [Market(**market.as_dict()) for market in self.assets()[asset]]
+        if asset.startswith("stock:"):
+            with ThreadPoolExecutor(8) as pool:
+                markets = list(pool.map(self._confirm, markets))
+            region = next((m.region for m in markets if m.region), "")
+            name = name_of(markets)
+            for source in self.terminal.sources.values():
+                real = None if source.problem() else source.market_for(asset, region, name)
+                if real:
+                    markets.append(real)
+        return markets
+
+    def _confirm(self, market: Market) -> Market:
+        if market.link != TICKER:
+            return market
+        key = f"checked:{market.id}:{SHAPE}"
+        saved = self.terminal.store.load(key, 7 * 86400, self.terminal.now())
+        if saved:
+            return Market(**saved)
+        try:
+            market = self.terminal.sources[market.source].confirm(market)
+            self.terminal.store.save(key, market.as_dict(), self.terminal.now())
+        except Exception as error:
+            self.terminal.note(market.source, error)
+        return market
+
+    def _describe(self, asset: str) -> dict:
+        markets = self.assets()[asset]
+        name = name_of(markets)
+        return {"asset": asset, **({"name": name} if name else {}), "markets": len(markets), "example": markets[0].id}
+
+    def find(self, text: str) -> dict:
+        """The asset and every market it trades on."""
+        found = self.search(text) or ([self.resolve(text)[0]] if ":" in text else [])
+        results = []
+        for asset in found[:8]:
+            markets = self._linked(asset) if len(found) <= 3 else self.assets()[asset]
+            results.append({**self._describe(asset), "markets": [
+                {"market": m.id, "kind": m.kind, "unit": m.unit, "link": m.link,
+                 **({"units": m.units} if m.units != 1 else {})} for m in markets]})
+        return self.terminal.answer({"query": text, "found": results, **({"more": len(found) - 8} if len(found) > 8 else {})})

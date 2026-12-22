@@ -1,0 +1,98 @@
+"""An invented market. No test needs the internet."""
+
+import tempfile
+from pathlib import Path
+
+from agent_terminal.errors import TerminalError
+from agent_terminal.model import TICKER, Market, Quote, from_iso
+from agent_terminal.sources.base import Source
+from agent_terminal.store import Store
+from agent_terminal.terminal import Terminal
+
+NIGHT = from_iso("2026-12-22T08:22:00Z")  # Tuesday, 3:22 am in New York
+MIDDAY = from_iso("2026-12-22T17:00:00Z")
+
+
+class Clock:
+    def __init__(self, now):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+class Venue(Source):
+    """Markets and prices are whatever the test says they are."""
+
+    def __init__(self, name, clock, markets):
+        super().__init__({})
+        self.name, self.clock, self.rows, self.down = name, clock, markets, False
+        self.prices, self.ages, self.books = {}, {}, {}
+
+    def markets(self):
+        if self.down:
+            raise TerminalError("unreachable", f"Couldn't reach {self.name}")
+        return self.rows
+
+    def quote(self, market):
+        if self.down:
+            raise TerminalError("unreachable", f"Couldn't reach {self.name}")
+        price = self.prices[market.id]
+        return Quote(market.id, self.clock() - self.ages.get(market.id, 0), bid=price * 0.9999, ask=price * 1.0001,
+                     volume_24h_usd=1000 * (len(self.rows) - self.rows.index(next(m for m in self.rows if m.id == market.id))))
+
+    def history(self, market, interval, limit):
+        return [{"time": self.clock() - 3600 * n, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0}
+                for n in range(limit, 0, -1)]
+
+    def funding(self, market, limit):
+        return [{"time": self.clock() - 8 * 3600 * n, "rate": 0.0001} for n in range(limit, 0, -1)]
+
+    def book(self, market):
+        return {"time": self.clock(), **self.books[market.id]}
+
+
+class Shares(Source):
+    name = "alpaca"
+
+    def __init__(self, clock, price, traded, key=True):
+        super().__init__({})
+        self.clock, self.price, self.traded, self.key = clock, price, traded, key
+
+    def problem(self):
+        return None if self.key else "Needs a key"
+
+    def market_for(self, asset, region, name):
+        kind, ticker = asset.split(":")
+        return Market(f"alpaca:{ticker}", self.name, ticker, asset, "stock", "USD", name, region) if region == "US" else None
+
+    def quote(self, market):
+        return Quote(market.id, self.traded, "last_trade", last=self.price)
+
+
+def market(id, asset, kind="perp", unit="USDT", **more):
+    source, symbol = id.split(":", 1)
+    return Market(id, source, symbol, asset, kind, unit, **{"link": TICKER, **more})
+
+
+def terminal(now=NIGHT, shares=None, **venues):
+    clock = Clock(now)
+    sources = {name: Venue(name, clock, rows) for name, rows in venues.items()}
+    if shares:
+        sources["alpaca"] = Shares(clock, *shares)
+    made = Terminal(sources, Store(Path(tempfile.mkdtemp()) / "t.db"), clock)
+    made.clock = clock
+    return made
+
+
+# Tesla on two venues, with the real share last traded at the close.
+TESLA = dict(bybit=[market("bybit:TSLAUSDT", "stock:TSLA", name="Tesla Inc", region="US")],
+             other=[market("other:TSLA", "stock:TSLA", unit="USD")])
+CLOSED_AT = from_iso("2026-12-21T21:00:00Z")
+
+
+def one_market():
+    """Just bitcoin, at 100."""
+    t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC")])
+    t.sources["bybit"].prices = {"bybit:BTCUSDT": 100.0}
+    return t
