@@ -29,8 +29,8 @@ def _easter(year: int) -> date:
 
 
 def _observed(day: date) -> date | None:
+    """The weekday a holiday is taken on. New Year's Day on a Saturday isn't moved back into the old year."""
     if day.weekday() == 5:
-        # A Saturday New Year's Day isn't moved back into the old year.
         return None if (day.month, day.day) == (1, 1) else day - timedelta(days=1)
     return day + timedelta(days=1) if day.weekday() == 6 else day
 

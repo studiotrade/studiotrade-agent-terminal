@@ -76,7 +76,7 @@ class Story:
         """What really happened, worked out separately from the code being tested."""
         if number in self.crossed or number in self.over or isinstance(quote, Exception):
             return
-        if self.t.now() - quote.time <= watch.QUIET_AFTER:
+        if self.t.now() - quote.time <= watch.QUIET_AFTER_SECONDS:
             self.last_fresh[number] = self.t.now()
             rule, level = self.rules[number]
             if quote.price >= level if rule == "above" else quote.price <= level:
@@ -88,7 +88,7 @@ class Story:
             self.saw(row["id"], quote)
         watch.check(self.t)
         for number, last in self.last_fresh.items():
-            if number not in self.crossed and number not in self.over and self.t.now() - last > watch.QUIET_AFTER:
+            if number not in self.crossed and number not in self.over and self.t.now() - last > watch.QUIET_AFTER_SECONDS:
                 assert self.story_of(number).endswith("n"), f"watch {number} went blind and didn't say so"
 
     def slow_check_starts(self):
@@ -102,8 +102,8 @@ class Story:
                 before = len(self.sent())
                 watch._check_one(self.t, row, quote)
                 for event in self.sent()[before:]:
-                    quiet = self.t.now() - self.last_fresh[row["id"]]
-                    assert event["what"] != "no_data" or quiet > watch.QUIET_AFTER, "said it was blind when it wasn't"
+                    was_blind = self.t.now() - self.last_fresh[row["id"]] > watch.QUIET_AFTER_SECONDS
+                    assert event["what"] != "no_data" or was_blind, "said it was blind when it wasn't"
                 self.saw(row["id"], quote)
 
     def wait(self):

@@ -26,6 +26,6 @@ def load_sources(config: dict, extra: Path | None = None) -> tuple[dict[str, Sou
             spec.loader.exec_module(module)
             source = module.Source(config.get(name) or {})
             sources[source.name] = source
-        except Exception as error:  # someone else's code: anything can go wrong
+        except Exception as error:
             broken.append({"source": name, "file": str(path), "problem": f"{type(error).__name__}: {error}"})
     return sources, broken

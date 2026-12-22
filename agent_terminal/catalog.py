@@ -13,8 +13,9 @@ from .text import say
 if TYPE_CHECKING:
     from .terminal import Terminal
 
-LIST_AGE = 6 * 3600  # seconds before asking a venue for its markets again
-SHAPE = "-".join(Market.__dataclass_fields__)  # so an update never reads lists saved in an older shape
+LIST_GOOD_FOR_SECONDS = 6 * 3600
+LOOK_AGAIN_SECONDS = 600
+LOOK_AGAIN_AFTER_A_PROBLEM_SECONDS = 60
 
 
 class Catalog:
@@ -26,20 +27,20 @@ class Catalog:
         self._lock = threading.Lock()
 
     def markets(self) -> list[Market]:
-        """Every market from every source, refreshed every six hours."""
+        """Every market from every source. Each source's list is saved, so looking again is cheap."""
         with self._lock:
             if self.terminal.now() >= self._until:
                 self.problems = []
                 usable = [source for source in self.terminal.sources.values() if not source.problem()]
                 with ThreadPoolExecutor(8) as pool:
                     self._markets = [market for markets in pool.map(self._list_markets, usable) for market in markets]
-                # Look again in ten minutes, or in one if something went wrong. Saved lists make this cheap.
-                self._until = self.terminal.now() + (60 if self.problems else 600)
+                self._until = self.terminal.now() + (
+                    LOOK_AGAIN_AFTER_A_PROBLEM_SECONDS if self.problems else LOOK_AGAIN_SECONDS)
             return self._markets
 
     def _list_markets(self, source: Source) -> list[Market]:
-        key = f"markets:{source.name}:{SHAPE}"
-        saved = self.terminal.store.load(key, LIST_AGE, self.terminal.now())
+        key = _key("markets", source.name)
+        saved = self.terminal.store.load(key, LIST_GOOD_FOR_SECONDS, self.terminal.now())
         if saved is None:
             try:
                 saved = [market.as_dict() for market in source.markets()]
@@ -79,11 +80,14 @@ class Catalog:
         return sorted(found, key=lambda name: -len(assets[name]))
 
     def resolve(self, target: str) -> tuple[str, list[Market]]:
-        """One asset and its markets, or just one market if that's what was named."""
+        """One asset and its markets, or just one market if that's what was named.
+
+        Some sources, such as Alpaca, don't publish a list, so they're asked by name.
+        """
         for market in self.markets():
             if market.id.upper() == target.strip().upper():
                 return market.asset, [market]
-        for source in self.terminal.sources.values():  # sources that don't publish a list, such as alpaca:TSLA
+        for source in self.terminal.sources.values():
             if target.startswith(source.name + ":"):
                 named = source.market_for(f"stock:{target.split(':', 1)[1].upper()}", "US", "")
                 if named:
@@ -113,7 +117,7 @@ class Catalog:
     def _confirm(self, market: Market) -> Market:
         if market.link != Link.TICKER_ONLY:
             return market
-        key = f"checked:{market.id}:{SHAPE}"
+        key = _key("checked", market.id)
         saved = self.terminal.store.load(key, 7 * 86400, self.terminal.now())
         if saved:
             return Market(**saved)
@@ -145,3 +149,8 @@ class Catalog:
 def _matches(words: list[str], text: str) -> bool:
     """Each word starts some word of the text."""
     return all(any(have.startswith(word) for have in text.upper().split()) for word in words)
+
+
+def _key(what: str, name: str) -> str:
+    """Includes the fields a market has, so an update never reads anything saved in an older shape."""
+    return f"{what}:{name}:{'-'.join(Market.__dataclass_fields__)}"

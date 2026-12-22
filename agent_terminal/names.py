@@ -16,6 +16,8 @@ def asset_name(kind: str, ticker: str) -> str:
 
 
 def split_bundle(ticker: str) -> tuple[str, float]:
-    """Cheap tokens trade in bundles: 1000PEPE is a thousand PEPE."""
+    """Cheap tokens trade in bundles: 1000PEPE and kPEPE are both a thousand PEPE."""
+    if re.fullmatch(r"k[A-Z]+", ticker):
+        return ticker[1:], 1000.0
     match = re.fullmatch(r"(10{2,})([A-Z]\w*)", ticker)
     return (match[2], float(match[1])) if match else (ticker, 1.0)

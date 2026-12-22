@@ -103,6 +103,8 @@ When something goes wrong, make it impossible, or add a check that fails and say
 
 If your change loosens or removes a check, say so in the first line of the pull request and wait for the maintainer.
 
+There are no comments in the code, and a check keeps it that way. Use a better name, a type or a test.
+
 What needs judgment:
 
 - A missing number stays missing. Never turn it into zero or a guess.

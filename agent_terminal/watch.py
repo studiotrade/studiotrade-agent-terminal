@@ -13,10 +13,19 @@ from .prices import busiest
 if TYPE_CHECKING:
     from .terminal import Terminal
 
-QUIET_AFTER = 300  # seconds without a fresh price before we say so
-CHECK_EVERY = 5
+QUIET_AFTER_SECONDS = 300
+CHECK_EVERY_SECONDS = 5
 
-worker = threading.local()  # a waiting thread looks here for `stop`, so its caller can cancel it
+
+class Worker(threading.local):
+    """What one waiting thread shares with its caller: how to stop it, and the alerts it took."""
+
+    def __init__(self) -> None:
+        self.stop: threading.Event | None = None
+        self.taken: list[int] = []
+
+
+worker = Worker()
 
 
 def add(terminal: "Terminal", target: str, above: float | None, below: float | None) -> dict:
@@ -71,8 +80,8 @@ def check(terminal: "Terminal") -> None:
 def _check_one(terminal: "Terminal", row: Row, quote: Quote | Exception | None) -> None:
     now = terminal.now()
     if not isinstance(quote, Quote) or quote.price is None or quote.time is None \
-            or now - quote.time > QUIET_AFTER:
-        if not row["silent"] and now - row["last_seen"] > QUIET_AFTER:
+            or now - quote.time > QUIET_AFTER_SECONDS:
+        if not row["silent"] and now - row["last_seen"] > QUIET_AFTER_SECONDS:
             _record(terminal, row, "update watches set silent=1 where id=? and silent=0 and done is null and last_seen=?",
                     (row["id"], row["last_seen"]), {
                 "what": "no_data",
@@ -87,7 +96,7 @@ def _check_one(terminal: "Terminal", row: Row, quote: Quote | Exception | None) 
             db.execute("update watches set last_seen=?, last_price=? where id=?", (now, price, row["id"]))
         return
     body = {"what": "crossed", "price": price, "price_time": iso(quote.time), "price_before": row["last_price"]}
-    if gap > QUIET_AFTER:
+    if gap > QUIET_AFTER_SECONDS:
         body["message"] = f"Not checked for {gap / 60:.0f} minutes before this, so it may have crossed earlier."
     _record(terminal, row, "update watches set done=?, last_seen=?, last_price=? where id=? and done is null",
             (now, now, price, row["id"]), body)
@@ -103,14 +112,17 @@ def _record(terminal: "Terminal", row: Row, change: str, values: tuple, body: di
 
 
 def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
-    """Return as soon as something happens, or when time's up. Each event is handed over once."""
-    end, stop = time.monotonic() + seconds, getattr(worker, "stop", None) or threading.Event()
+    """Return as soon as something happens, or when time's up. Each event is handed over once.
+
+    A cancelled wait leaves them for whoever asks next.
+    """
+    end, stop = time.monotonic() + seconds, worker.stop or threading.Event()
     db = terminal.store.db
     while True:
         beat = terminal.store.load("beat")
         if not beat or terminal.now() - beat["time"] > 30:
             check(terminal)
-        if stop.is_set():  # leave the events for whoever asks next
+        if stop.is_set():
             return {"events": [], "message": "Cancelled"}
         with db:
             rows = db.execute("update events set delivered=? where delivered is null and (? is null or watch=?) "
@@ -125,11 +137,11 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
         left = end - time.monotonic()
         if left <= 0:
             return {"events": [], "still_watching": active, "message": "Nothing yet. Call wait again to keep waiting."}
-        stop.wait(min(CHECK_EVERY, left))
+        stop.wait(min(CHECK_EVERY_SECONDS, left))
 
 
 def give_back(terminal: "Terminal") -> None:
     """Keep alerts this thread took but couldn't pass on, for whoever waits next."""
     with terminal.store.db as db:
-        db.executemany("update events set delivered=null where id=?", [(number,) for number in getattr(worker, "taken", [])])
+        db.executemany("update events set delivered=null where id=?", [(number,) for number in worker.taken])
     worker.taken = []

@@ -13,6 +13,10 @@ if sys.version_info < (3, 11):
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from agent_terminal.cli import main  # noqa: E402
 
-sys.exit(main())
+def start() -> int:
+    from agent_terminal.cli import main
+    return main()
+
+
+sys.exit(start())
