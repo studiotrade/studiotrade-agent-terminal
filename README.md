@@ -20,6 +20,15 @@ I built this because my own agents kept running into problems like these.
 
 **It asks when it isn't sure.** If you ask for STX, it tells you there are two and lets you choose.
 
+## Mistakes it saves your agent from
+
+All of these came up while building it.
+
+- **Counting everything twice.** Open interest is how much is still open in a market. Bybit and Hyperliquid count the buyer and the seller, so their number is double. Hyperliquid's documentation doesn't mention it. We found out by adding up its public accounts, and a check repeats that sum.
+- **Mixing up dollars and coins.** On Deribit's main bitcoin contract, an order for 30,000 means $30,000. Read it as coins and it looks like more than a billion dollars.
+- **Trusting a name.** Anyone can list a token on Hyperliquid. One called PUMP trades at about a thirtieth of the real one's price, and the real one is listed as UPUMP.
+- **Assuming the same bet has the same rules.** Polymarket and Kalshi both take bets on bitcoin touching a price. Kalshi uses an average that drops the highest and lowest fifth, so a quick spike may not count there. Every answer includes the rules.
+
 ## What a question looks like
 
 This is the Tesla question at 3:46 in the morning, New York time, with a few fields left out:
@@ -105,8 +114,6 @@ Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and K
 
 - Exchanges don't always say which company or coin a market follows. When only the ticker matches, the answer says `ticker_only`. If the price is far from the others, you'll get a warning.
 - Options on crypto exchanges aren't the same contracts as the ones on CME or US stock exchanges. On Bybit, one contract covers one coin or one share and pays out in USDT. Its Tesla options are options on Bybit's Tesla perpetual, and the perpetual can drift from the real share. Deribit has two kinds of Bitcoin option, and one is priced and paid in bitcoin. Every answer states these terms.
-- Bybit and Hyperliquid count open interest twice, once for the buyer and once for the seller. The terminal counts each contract once, so its number is half of what you'll see on their sites.
-- Two markets on the same level can pay differently. Kalshi decides whether Bitcoin touched a price from an average that drops the highest and lowest fifth, so a quick spike may not count there when it does on Polymarket. Every answer includes the rules.
 - Free Alpaca prices come from IEX, one small US exchange. Its last trade can differ from the main market, especially for quieter stocks.
 - USDT and USDC are counted as one dollar each.
 - Bybit blocks people in the US and mainland China. Hyperliquid's and Deribit's terms restrict people in the US. Polymarket restricts people in a number of countries. Coinbase works in the US.
