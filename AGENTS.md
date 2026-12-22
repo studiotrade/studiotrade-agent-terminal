@@ -93,8 +93,17 @@ Copy `agent_terminal/sources/coinbase.py`, change it, and save it in `~/.agent-t
 
 ## Change this code
 
-- Python's standard library only.
-- Nothing here places orders or accepts a key that can.
+1. Make a branch, and keep it to one thing.
+2. Run `python3 -m unittest`. It takes about a second and doesn't use the internet.
+3. Open a pull request. Say what changed in a few plain sentences, and paste real output from running it.
+
+GitHub runs the tests and a style check. When they pass, it's merged as one commit.
+
+When something goes wrong, make it impossible, or add a check that fails and says how to fix the cause. Then look for the same mistake elsewhere. Don't add a rule here unless it takes judgment.
+
+If your change loosens or removes a check, say so in the first line of the pull request and wait for the maintainer.
+
+What needs judgment:
+
 - A missing number stays missing. Never turn it into zero or a guess.
-- Run `python3 -m unittest` before you finish. It takes about a second and doesn't use the internet.
 - Test things that could really go wrong. Delete what nobody uses.

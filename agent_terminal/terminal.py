@@ -77,7 +77,8 @@ class Terminal:
             if quote.price is None:
                 raise TerminalError("no_price", "The venue has no price for this market right now")
             self.note(market.source)
-            self.store.save(f"last:{market.id}", {"price": tidy(quote.price / market.units), "time": iso(quote.time)}, self.now())
+            last = {"price": tidy(quote.price / market.units), "time": iso(quote.time)}
+            self.store.save(f"last:{market.id}", last, self.now())
             return quote
         except Exception as error:
             self.note(market.source, error)
@@ -85,7 +86,7 @@ class Terminal:
 
     def quotes(self, markets: list[Market]) -> list[tuple[Market, Quote | Exception]]:
         with ThreadPoolExecutor(8) as pool:
-            return list(zip(markets, pool.map(self.quote, markets)))
+            return list(zip(markets, pool.map(self.quote, markets), strict=True))
 
     def note(self, source: str, error: Exception | None = None) -> None:
         key = f"health:{source}"

@@ -38,8 +38,9 @@ class Venue(Source):
         if self.down:
             raise TerminalError("unreachable", f"Couldn't reach {self.name}")
         price = self.prices[market.id]
+        place = [m.id for m in self.rows].index(market.id)
         return Quote(market.id, self.clock() - self.ages.get(market.id, 0), bid=price * 0.9999, ask=price * 1.0001,
-                     volume_24h_usd=1000 * (len(self.rows) - self.rows.index(next(m for m in self.rows if m.id == market.id))))
+                     volume_24h_usd=1000 * (len(self.rows) - place))
 
     def history(self, market, interval, limit):
         return [{"time": self.clock() - 3600 * n, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0}
@@ -63,7 +64,7 @@ class Shares(Source):
         return None if self.key else "Needs a key"
 
     def market_for(self, asset, region, name):
-        kind, ticker = asset.split(":")
+        ticker = asset.split(":")[1]
         return Market(f"alpaca:{ticker}", self.name, ticker, asset, "stock", "USD", name, region) if region == "US" else None
 
     def quote(self, market):
@@ -86,8 +87,8 @@ def terminal(now=NIGHT, shares=None, **venues):
 
 
 # Tesla on two venues, with the real share last traded at the close.
-TESLA = dict(bybit=[market("bybit:TSLAUSDT", "stock:TSLA", name="Tesla Inc", region="US")],
-             other=[market("other:TSLA", "stock:TSLA", unit="USD")])
+TESLA = {"bybit": [market("bybit:TSLAUSDT", "stock:TSLA", name="Tesla Inc", region="US")],
+         "other": [market("other:TSLA", "stock:TSLA", unit="USD")]}
 CLOSED_AT = from_iso("2026-12-21T21:00:00Z")
 
 
