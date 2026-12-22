@@ -1,4 +1,4 @@
-"""Bybit: perpetuals and futures on crypto, shares, commodities and currencies, plus spot and options.
+"""Bybit: perpetuals and futures on crypto, shares, commodities and currencies, plus spot, options and borrowing rates.
 
 Public data only. Bybit blocks US and mainland China addresses.
 """
@@ -30,6 +30,9 @@ from ..names import asset_name, split_bundle
 from . import base
 
 API = "https://api.bybit.com/v5/market/"
+BORROWING = "https://api.bybit.com/v5/spot-margin-trade/data"
+EVERYONE = "No VIP"
+HOURS_A_YEAR = 24 * 365
 INTERVALS = {"1m": "1", "5m": "5", "15m": "15", "1h": "60", "4h": "240", "1d": "D"}
 KINDS = {"stock": "stock", "ETF": "stock", "commodity": "commodity", "forex": "fx"}
 DOLLARS = set(Unit)
@@ -39,10 +42,14 @@ HAPPENINGS = {"ForwardSplit": Happening.SPLIT, "ReverseSplit": Happening.REVERSE
 
 class Source(base.Source):
     name = "bybit"
-    about = "Perpetuals, futures, spot and options. No account needed. Blocked in the US and mainland China."
+    about = ("Perpetuals, futures, spot, options and borrowing rates. No account needed. "
+             "Blocked in the US and mainland China.")
 
     def _get(self, path: str, **query: Any) -> dict:
-        answer = self.fetch(API + path + "?" + urlencode(query))
+        return self._ask(API + path, **query)
+
+    def _ask(self, address: str, **query: Any) -> dict:
+        answer = self.fetch(address + "?" + urlencode(query))
         if answer.get("retCode") != 0:
             raise TerminalError("source_error", f"Bybit said: {answer.get('retMsg')}")
         return answer
@@ -61,7 +68,18 @@ class Source(base.Source):
         derivatives = [self._derivative(row) for row in self._instruments("linear")]
         on = {row["baseCoin"] for row in self._get("option-base-coins")["result"]["list"]
               if row["hasSymbol"] and row["quoteCoin"] in DOLLARS}
-        return derivatives + self._option_sets(derivatives, on) + [self._spot(row) for row in self._instruments("spot")]
+        return [*derivatives, *self._option_sets(derivatives, on), *map(self._spot, self._instruments("spot")),
+                *(self._loan(row["currency"]) for row in self._borrowing()[1] if row["borrowable"])]
+
+    def _borrowing(self, **query: str) -> tuple[float, list[dict]]:
+        """When it answered, and what an account with no VIP level pays for each coin."""
+        answer = self._ask(BORROWING, vipLevel=EVERYONE, **query)
+        levels = (answer["result"] or {}).get("vipCoinList") or []
+        return answer["time"] / 1000, [row for level in levels if level["vipLevel"] == EVERYONE for row in level["list"]]
+
+    def _loan(self, coin: str) -> Market:
+        return Market(id=f"bybit:borrow/{coin}", source=self.name, symbol=f"borrow/{coin}", asset=f"borrow:{coin}",
+                      kind=Kind.LOAN, unit=Unit.PERCENT, link=Link.CONFIRMED, name=f"Borrowing {coin}")
 
     def _option_sets(self, derivatives: list[Market], on: set[str]) -> list[Market]:
         """Options are on the same thing as the perp with that name, so TSLA options are on whatever TSLAUSDT tracks."""
@@ -94,11 +112,25 @@ class Source(base.Source):
         return Market(id=market_id, source=self.name, symbol=row["symbol"], asset=f"crypto:{coin}", kind=Kind.SPOT,
                       unit=Unit(row["quoteCoin"]), link=Link.TICKER_ONLY)
 
-    @staticmethod
-    def _where(market: Market) -> dict:
+    def _where(self, market: Market) -> dict:
+        if market.kind == Kind.LOAN:
+            raise self.unsupported("more than the rate right now")
         return {"category": "spot" if market.id.startswith("bybit:spot/") else "linear", "symbol": market.symbol}
 
+    def _loan_quote(self, market: Market) -> Quote:
+        coin = market.symbol.removeprefix("borrow/")
+        time, rows = self._borrowing(currency=coin)
+        hourly = number(rows[0]["hourlyBorrowRate"]) if rows and rows[0]["borrowable"] else None
+        if hourly is None:
+            raise TerminalError("no_price", f"Bybit isn't lending {coin} right now")
+        most = number(rows[0]["maxBorrowingAmount"])
+        return Quote(market=market.id, time=time, last=hourly * HOURS_A_YEAR * 100,
+                     note="A yearly rate, not compounded, for an account with no VIP level. Interest is charged every hour."
+                     + (f" The most you can borrow is {most:,.10g} {coin}." if most else ""))
+
     def quote(self, market: Market) -> Quote:
+        if market.kind == Kind.LOAN:
+            return self._loan_quote(market)
         answer = self._get("tickers", **self._where(market))
         row = answer["result"]["list"][0]
         perp = market.kind == Kind.PERP

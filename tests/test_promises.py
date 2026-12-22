@@ -14,6 +14,7 @@ SHIPPED = [ROOT / "agent-terminal", *sorted((ROOT / "agent_terminal").rglob("*.p
 
 READ_ONLY = (
     "https://api.bybit.com/v5/market/",
+    "https://api.bybit.com/v5/spot-margin-trade/data",
     "https://api.hyperliquid.xyz/info",
     "https://api.exchange.coinbase.com/products",
     "https://data.alpaca.markets/v2/stocks/",
@@ -89,7 +90,9 @@ class Promises(unittest.TestCase):
         for code in ("import requests", "from numpy import array", "import urllib.request", "from urllib import request",
                      "from http import client", "import subprocess", "eval('1')",
                      "import os; os.system('ls')", "from importlib import import_module", "url = 'https://' + host",
-                     "API = 'https://api.bybit.com/v5/order/create'", "API = 'https://api.hyperliquid.xyz/exchange'",
+                     "API = 'https://api.bybit.com/v5/order/create'",
+                     "API = 'https://api.bybit.com/v5/spot-margin-trade/switch-mode'",
+                     "API = 'https://api.hyperliquid.xyz/exchange'",
                      "API = 'https://www.deribit.com/api/v2/public/auth'", "API = 'https://www.deribit.com/api/v2/private/buy'",
                      "API = f'https://paper-api.alpaca.markets/v2/orders/{number}'", "API = 'wss://example.com'",
                      "API = 'https://api.elections.kalshi.com/trade-api/v2/portfolio/orders'",

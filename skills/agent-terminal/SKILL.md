@@ -1,6 +1,6 @@
 ---
 name: agent-terminal
-description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options, the odds of reaching a price, and price alerts for crypto, US stocks, commodities and currencies on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca, plus official US Treasury yields, central bank and overnight dollar rates, and odds from Polymarket and Kalshi, including what central banks will do. Use it when someone asks what something trades at, what a trade would cost, how options are priced, how likely a level is, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
+description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options, the odds of reaching a price, and price alerts for crypto, US stocks, commodities and currencies on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca, plus official US Treasury yields, central bank, overnight and borrowing rates, and odds from Polymarket and Kalshi, including what central banks will do. Use it when someone asks what something trades at, what a trade would cost, how options are priced, how likely a level is, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
 license: MIT
 ---
 
@@ -15,8 +15,9 @@ agent-terminal status                                   # what's connected, and 
 agent-terminal find tesla
 agent-terminal price TSLA
 agent-terminal price BTC --futures                      # include dated futures
-agent-terminal price US10Y                              # Treasury yields, in percent
+agent-terminal price US10Y                              # Treasury yields
 agent-terminal price fed                                # or effr, sofr, rrp, and boj, ecb, pboc
+agent-terminal price borrow:USDT                        # Bybit's borrowing rate, yearly
 agent-terminal price DVOL                               # bitcoin's expected volatility, in percent
 agent-terminal history TSLA --interval 1h --limit 48    # 1m 5m 15m 1h 4h 1d
 agent-terminal history BTC --funding --limit 30
