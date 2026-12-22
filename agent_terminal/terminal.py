@@ -54,6 +54,7 @@ class Terminal:
 
     def status(self) -> dict:
         """What's connected, and what's old or broken."""
+        beat = self.store.load("beat")
         rows = []
         for source in self.sources.values():
             seen = self.store.load(f"health:{source.name}") or {}
@@ -62,7 +63,10 @@ class Terminal:
                 row["problem"] = source.problem()
             row |= {key: seen[key] for key in ("last_answer", "last_error", "last_error_time") if key in seen}
             rows.append(row)
+        active = self.store.db.execute("select count(*) from watches where done is null").fetchone()[0]
         return {"time": iso(self.now()), "sources": rows, "broken_sources": self.broken,
+                "background": {"running": bool(beat and self.now() - beat["time"] < 60), "active_watches": active,
+                               "last_seen": iso(beat["time"]) if beat else None},
                 "us_stock_market": us_session(self.now()), "data_folder": str(home())}
 
     # What the commands share

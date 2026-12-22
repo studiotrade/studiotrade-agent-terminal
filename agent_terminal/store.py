@@ -9,6 +9,11 @@ from pathlib import Path
 
 SCHEMA = """
 create table if not exists notes (key text primary key, saved real not null, body text not null);
+create table if not exists watches (id integer primary key, target text not null, market text not null,
+    rule text not null, level real, created real not null, last_seen real, last_price real,
+    silent integer not null default 0, done real);
+create table if not exists events (id integer primary key, watch integer not null, time real not null,
+    body text not null, delivered real);
 """
 
 
@@ -47,3 +52,7 @@ class Store:
     def saved_at(self, key: str) -> float | None:
         row = self.db.execute("select saved from notes where key=?", (key,)).fetchone()
         return row["saved"] if row else None
+
+    def forget_events_before(self, when: float) -> None:
+        with self.db as db:
+            db.execute("delete from events where delivered<?", (when,))
