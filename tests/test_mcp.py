@@ -2,6 +2,7 @@ import io
 import json
 import time
 import unittest
+from unittest import mock
 
 from agent_terminal import mcp, watch
 from agent_terminal.commands import COMMANDS
@@ -42,3 +43,23 @@ class Mcp(unittest.TestCase):
             {"method": "notifications/cancelled", "params": {"requestId": 1}}, {"id": 2, "method": "ping"})], out)
         self.assertEqual([json.loads(line)["id"] for line in out.getvalue().splitlines()], [2])
         self.assertLess(time.monotonic() - started, 5)
+
+    def test_an_alert_nobody_received_is_kept_for_next_time(self):
+        def cancelled_at_the_last_moment(terminal, message):
+            reply = answer(terminal, message)
+            watch.worker.stop.set()
+            return reply
+
+        class Gone(io.StringIO):
+            def write(self, text):
+                raise BrokenPipeError
+
+        answer, wait = mcp.answer, json.dumps({"id": 1, "method": "tools/call",
+                                               "params": {"name": "watch", "arguments": {"action": "wait", "seconds": 0}}})
+        for how, change, out in (("cancelled", cancelled_at_the_last_moment, io.StringIO()), ("agent gone", answer, Gone())):
+            t = one_market()
+            watch.add(t, "BTC", above=110, below=None)
+            t.sources["bybit"].prices = {"bybit:BTCUSDT": 111.0}
+            with mock.patch.object(mcp, "answer", change):
+                mcp.run(t, [wait], out)
+            self.assertEqual([event["what"] for event in watch.wait(t, None, 0)["events"]], ["crossed"], how)
