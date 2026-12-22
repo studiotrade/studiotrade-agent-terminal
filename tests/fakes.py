@@ -14,8 +14,8 @@ from agent_terminal.terminal import Terminal
 
 NIGHT = from_iso("2026-12-22T08:22:00Z")
 MIDDAY = from_iso("2026-12-22T17:00:00Z")
-TERMS = Terms(underlying="An invented index", contract_size=1.0, smallest_trade=0.1, exercise="Only at expiry", pays="Cash",
-              settles_on="The index at expiry")
+TERMS = Terms(underlying="An invented index", contract_size=1.0, smallest_trade=0.1, quoted_in="USDT",
+              exercise="Only at expiry", pays="Cash", settles_on="The index at expiry")
 
 
 class Clock:
@@ -62,7 +62,8 @@ class Venue(Source):
     def options(self, market):
         if self.down:
             raise TerminalError("unreachable", f"Couldn't reach {self.name}")
-        return Chain(time=self.clock() - self.ages.get(market.id, 0), terms=TERMS, options=self.contracts[market.id])
+        return Chain(time=self.clock() - self.ages.get(market.id, 0), index=100.0, terms=TERMS,
+                     options=self.contracts[market.id])
 
 
 class Shares(Source):

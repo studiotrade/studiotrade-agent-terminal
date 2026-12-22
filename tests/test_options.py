@@ -33,7 +33,7 @@ class Options(unittest.TestCase):
         self.assertEqual((first["expiry"], first["days"], first["strikes"], first["open_interest"]),
                          ("2026-12-25T08:00:00Z", 2.98, 3, 8.0))
         self.assertEqual((first["middle_strike"], first["middle_iv"], first["straddle_pct"], first["put_minus_call_iv"]),
-                         (100.0, 0.6, 2.0, 0.3))
+                         (100.0, 0.6, 2.02, 0.3))
         self.assertNotIn("middle_strike", second, "no strike has both a call and a put")
         self.assertNotIn("put_minus_call_iv", second, "nothing is near a delta of 0.25")
 
@@ -53,6 +53,12 @@ class Options(unittest.TestCase):
         self.assertEqual((set(row["chain"][0]) - {"strike"}, row["strikes_left_out"]), ({"call", "put"}, 2))
         row = self.t.options("BTC", expiry="2026-12-25", strikes=1, around=92.0)["options"][0]
         self.assertEqual([strike["strike"] for strike in row["chain"]], [90.0])
+
+    def test_says_when_a_venue_leaves_out_the_sizes(self):
+        missing = self.t.options("BTC", expiry="2026-12-25")["missing"]
+        self.assertEqual([item["why"] for item in missing], ["bybit leaves that out of its full list"])
+        self.list([contract("put", 100.0, -0.5, 0.6, bid_size=3.0)])
+        self.assertEqual(self.t.options("BTC", expiry="2026-12-25")["missing"], [])
 
     def test_a_wrong_expiry_gets_the_real_ones(self):
         with self.assertRaises(TerminalError) as caught:

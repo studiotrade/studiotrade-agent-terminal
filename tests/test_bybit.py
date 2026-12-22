@@ -57,7 +57,7 @@ class Bybit(unittest.TestCase):
     def test_expired_options_are_left_out_and_zero_means_nobody_is_there(self):
         quote = dict.fromkeys(("bid1Price", "bid1Size", "bid1Iv", "openInterest", "volume24h"), "0") | dict.fromkeys(
             ("ask1Price", "ask1Size", "ask1Iv", "markPrice", "markIv", "delta", "gamma", "vega", "theta"), "0.5") | {
-            "underlyingPrice": "390"}
+            "underlyingPrice": "390", "indexPrice": "389"}
         source = self.source(
             tickers=[{**quote, "symbol": "TSLA-8JAN27-382.5-P-USDT"}, {**quote, "symbol": "TSLA-21DEC26-390-C-USDT"}],
             option=[{"symbol": "TSLA-8JAN27-382.5-P-USDT", "status": "Trading", "optionsType": "Put", "quoteCoin": "USDT",
@@ -69,4 +69,4 @@ class Bybit(unittest.TestCase):
         self.assertIn("BTC itself", source.options(market("bybit:options/BTC", "crypto:BTC", "options")).terms.underlying)
         oil = source.options(market("bybit:options/CL", "commodity:OIL", "options"))
         self.assertIn("options on the perp", oil.terms.underlying)
-        self.assertEqual((chain.terms.contract_size, chain.terms.smallest_trade), (1, 1))
+        self.assertEqual((chain.index, chain.terms.contract_size, chain.terms.smallest_trade), (389, 1, 1))
