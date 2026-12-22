@@ -1,9 +1,11 @@
 """Knows every asset and which markets track it."""
 
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
+from . import feed
 from .errors import TerminalError
 from .model import Kind, Link, Market, iso, name_of
 from .names import MARKET_WORDS, asset_name, is_called
@@ -13,6 +15,7 @@ from .text import say
 if TYPE_CHECKING:
     from .terminal import Terminal
 
+TICKER = re.compile(r"[A-Z]{1,5}(\.[A-Z])?")
 KINDS = ("stock", "crypto", "commodity", "index", "fx", "yield", "rate", "cash", "other")
 LIST_GOOD_FOR_SECONDS = 6 * 3600
 LOOK_AGAIN_SECONDS = 600
@@ -96,23 +99,44 @@ class Catalog:
 
         Some sources, such as Alpaca, don't publish a list, so they're asked by name.
         """
-        for market in self.markets():
-            if market.id.upper() == target.strip().upper():
-                return market.asset, [market]
-        for source in self.terminal.sources.values():
-            if target.startswith(source.name + ":"):
-                named = source.market_for(f"stock:{target.split(':', 1)[1].upper()}", "US", "")
-                if named:
-                    return named.asset, [named]
+        named = self.market(target)
+        if named:
+            return named.asset, [named]
         found = self.search(target)
+        called = [name for name in found if self._is_called(name, target)]
+        share = None if called else self._unlisted(target)
+        if share:
+            return share.asset, [share]
         if not found:
             raise TerminalError("not_found", f"No market found for {target!r}", problems=self.terminal.problems())
-        called = [name for name in found if self._is_called(name, target)]
         if len(called) == 1:
             return called[0], self._linked(called[0])
         why = "could be more than one thing" if called else "isn't the name of anything here, but these mention it"
         raise TerminalError("which_one", f"{target!r} {why}. If you meant one of them, ask again with its asset.",
-                            choices=[self._describe(name) for name in (called or found)[:12]])
+                            choices=[self._describe(name, self.assets()[name]) for name in (called or found)[:12]])
+
+    def market(self, target: str) -> Market | None:
+        """The one market with this id, such as bybit:TSLAUSDT, or alpaca:HYG from a source that has no list."""
+        listed = next((market for market in self.markets() if market.id.upper() == target.strip().upper()), None)
+        source = self.terminal.sources.get(target.split(":")[0])
+        if listed or not source or ":" not in target:
+            return listed
+        return source.market_for(f"stock:{target.split(':', 1)[1].upper()}", "US", "")
+
+    def _unlisted(self, target: str) -> Market | None:
+        """A share nobody lists here but a source knows. It has to have a price, so a typo doesn't pass for a share."""
+        ticker = target.strip().upper()
+        if ticker in MARKET_WORDS or not TICKER.fullmatch(ticker := ticker.removeprefix("STOCK:")):
+            return None
+        for source in self.terminal.sources.values():
+            share = None if source.problem() else source.market_for(f"stock:{ticker}", "US", "")
+            try:
+                if share and feed.quote(self.terminal, share).price:
+                    return share
+            except TerminalError as error:
+                if error.code not in ("not_found", "no_price"):
+                    raise
+        return None
 
     def _is_called(self, asset: str, text: str) -> bool:
         """Some tokens have a name that means something else in markets, such as CORN. Ask for those in full.
@@ -156,23 +180,25 @@ class Catalog:
             self.terminal.note(market.source, error)
         return market
 
-    def _describe(self, asset: str) -> dict:
-        markets = self.assets()[asset]
+    @staticmethod
+    def _describe(asset: str, markets: list[Market]) -> dict:
         name = name_of(markets)
         return {"asset": asset, **({"name": name} if name else {}), "markets": len(markets), "example": markets[0].id}
 
     def find(self, text: str) -> dict:
         """The asset and every market it trades on."""
-        found = self.search(text) or ([self.resolve(text)[0]] if ":" in text else [])
+        found = self.search(text)
+        named = any(self._is_called(asset, text) for asset in found)
+        only = None if named else self.market(text) or self._unlisted(text)
+        groups = [(only.asset, [only])] if only else [
+            (asset, self._linked(asset) if len(found) <= 3 else self.assets()[asset]) for asset in found[:8]]
         results = []
-        for asset in found[:8]:
-            markets = self._linked(asset) if len(found) <= 3 else self.assets()[asset]
-            results.append({**self._describe(asset), "markets": [
+        for asset, markets in groups:
+            results.append({**self._describe(asset, markets), "markets": [
                 {"market": m.id, "kind": m.kind, "unit": m.unit, "link": m.link,
                  **({"units": m.units} if m.units != 1 else {})} for m in markets]})
-        more = {"more": len(found) - 8} if len(found) > 8 else {}
-        named = any(self._is_called(asset, text) for asset in found)
-        warnings = [f"Nothing here is called {text!r}. These only mention it."] if found and not named else []
+        more = {"more": len(found) - 8} if len(found) > 8 and not only else {}
+        warnings = [f"Nothing here is called {text!r}. These only mention it."] if found and not named and not only else []
         return self.terminal.answer({"query": text, "found": results, **more}, warnings)
 
 

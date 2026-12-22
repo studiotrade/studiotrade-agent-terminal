@@ -2,7 +2,7 @@ import unittest
 
 from agent_terminal.errors import TerminalError
 
-from .fakes import market, terminal
+from .fakes import NIGHT, market, terminal
 
 
 class Book(unittest.TestCase):
@@ -37,3 +37,8 @@ class Book(unittest.TestCase):
             t = terminal(other=[market("other:DVOL", "index:BTCDVOL", kind)])
             with self.assertRaisesRegex(TerminalError, "nothing to trade"):
                 t.book("DVOL")
+
+    def test_a_real_share_has_no_book_here(self):
+        t = terminal(shares=(76.1, NIGHT), bybit=[])
+        with self.assertRaisesRegex(TerminalError, "No connected source has an order book"):
+            t.book("HYG")

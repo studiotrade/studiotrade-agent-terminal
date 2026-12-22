@@ -2,8 +2,9 @@ import unittest
 
 from agent_terminal import watch
 from agent_terminal.errors import TerminalError
+from agent_terminal.model import from_iso
 
-from .fakes import market, terminal
+from .fakes import CLOSED_AT, market, terminal
 
 
 class Watch(unittest.TestCase):
@@ -79,3 +80,39 @@ class Watch(unittest.TestCase):
         self.assertEqual(self.events(), [])
         watch.worker.stop = None
         self.assertEqual(len(self.events()), 1)
+
+
+class SharesWatched(unittest.TestCase):
+    """A real share, which no list has, last traded at 100 when New York shut."""
+
+    def setUp(self):
+        self.t = terminal(shares=(100.0, CLOSED_AT), bybit=[])
+        self.share = self.t.sources["alpaca"]
+        self.added = watch.add(self.t, "HYG", above=110, below=None)
+
+    def events(self, now=None, traded=None, price=None):
+        self.t.clock.now = from_iso(now) if now else self.t.clock.now
+        self.share.traded = from_iso(traded) if traded else self.share.traded
+        self.share.price = price or self.share.price
+        watch.check(self.t)
+        try:
+            return [event["what"] for event in watch.wait(self.t, None, 0)["events"]]
+        except TerminalError:
+            return []
+
+    def test_it_fires_and_says_it_can_be_late(self):
+        self.assertIn("15 minutes late", " ".join(self.added["warnings"]))
+        self.assertEqual(self.events(price=111.0), ["crossed"])
+
+    def test_a_shut_market_isnt_a_blind_one(self):
+        self.assertEqual(self.events(now="2026-12-22T14:00:00Z"), [])
+        self.assertEqual(self.events(now="2026-12-22T14:36:00Z"), [], "it only opened six minutes ago")
+
+    def test_an_open_market_with_no_trades_is_blind(self):
+        self.assertEqual(self.events(now="2026-12-22T17:00:00Z", traded="2026-12-22T16:40:00Z"), [])
+        self.assertEqual(self.events(now="2026-12-22T17:20:00Z"), ["no_data"])
+
+    def test_an_outage_is_blind_even_at_night(self):
+        self.share.down = True
+        self.t.clock.now += 400
+        self.assertEqual(self.events(), ["no_data"])

@@ -23,6 +23,8 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
     if all(market.kind in NOT_TRADED for market in markets):
         raise TerminalError("not_available", f"{asset} is a published figure, so there's nothing to trade")
     markets = [m for m in markets if m.kind not in REAL and (m.kind != Kind.FUTURE or len(markets) == 1)]
+    if not markets:
+        raise TerminalError("not_available", f"No connected source has an order book for {asset}")
 
     def one(market: Market) -> Book | Exception:
         try:

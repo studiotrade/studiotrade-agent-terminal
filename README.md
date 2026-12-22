@@ -96,7 +96,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | Hyperliquid | Crypto, both perpetuals and spot. Perpetuals on stocks, commodities, currencies, indices and Treasury yields | None |
 | Coinbase | Crypto in dollars | None |
 | Deribit | Crypto, both perpetuals and spot. Perpetuals on stocks and commodities, options on crypto, and its volatility indexes | None |
-| Alpaca | Real US shares | Free key |
+| Alpaca | Any US share or fund, whether or not an exchange above lists it | Free key |
 | Polymarket | Odds on prices, and on what the Fed will do | None |
 | Kalshi | Odds on prices, and on what the Fed, ECB, Bank of England and Bank of Japan will do | None |
 | US Treasury | Official Treasury yields, once each business day | None |

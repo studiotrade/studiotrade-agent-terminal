@@ -81,6 +81,7 @@ class Shares(Source):
     def __init__(self, clock, price, traded, key=True):
         super().__init__({})
         self.clock, self.price, self.traded, self.key = clock, price, traded, key
+        self.unknown, self.down = ("TYPO",), False
 
     def problem(self):
         return None if self.key else "Needs a key"
@@ -91,6 +92,10 @@ class Shares(Source):
                       link=Link.CONFIRMED, name=name, region=region) if region == "US" else None
 
     def quote(self, market):
+        if self.down:
+            raise TerminalError("unreachable", "Couldn't reach alpaca")
+        if market.symbol in self.unknown:
+            raise TerminalError("not_found", "It answered 404.")
         return Quote(market=market.id, time=self.traded, time_from=TimeFrom.LAST_TRADE, last=self.price)
 
 

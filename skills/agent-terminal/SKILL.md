@@ -50,13 +50,13 @@ Read `terms` before you compare venues. The same name can be a different contrac
 
 ## Read the answer properly
 
-Every answer is JSON. A failed command returns `error` and `message`, and exits with 1.
+Every answer is JSON. A failed command returns `error` and `message`, and exits 1.
 
 - **`warnings`**: what could make the numbers misleading. Pass on any that matter.
 - **`missing`**: what it couldn't find out, and why. Say so instead of filling the gap yourself.
 - **`time` and `age_seconds`**: when the price was true. `time_from` says whether that's the exchange's clock or the last trade.
-- **`real`**: the actual share, from Alpaca or an added source, or the official yield. Alpaca needs a free key, and the `AGENTS.md` beside the command explains how.
-- **`vs_real_pct` or `vs_median_pct`**: how far a market is from `real`, or from the middle of all its markets. `vs_official_points` is for yields.
+- **`real`**: the actual share, from Alpaca or an added source, or the official yield. A free Alpaca key adds every US ticker, and the `AGENTS.md` beside the command explains how.
+- **`vs_real_pct` or `vs_median_pct`**: how far a market is from `real`, or the middle of all its markets. `vs_official_points` is for yields.
 - **`price`**: halfway between the best buy and sell orders.
 - **`link`**: how sure we are what a market tracks. `confirmed` is the venue's word, `ticker_and_price` means the name matches and the price is within 2% of the others, and `ticker_only` is the name alone, so be careful.
 - **`units`**: bundles, such as 1000PEPE. Prices are already for one.
