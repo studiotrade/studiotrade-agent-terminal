@@ -21,6 +21,13 @@ class Price(unittest.TestCase):
         t.sources["bybit"].open_interest = {"bybit:TSLAUSDT": 1234.6}
         self.assertEqual([row.get("open_interest_usd") for row in t.price("TSLA")["markets"]], [1235, None])
 
+    def test_a_wide_market_comes_with_a_warning(self):
+        t = terminal(**TESLA)
+        t.sources["bybit"].prices, t.sources["other"].prices = {"bybit:TSLAUSDT": 396.0}, {"other:TSLA": 398.0}
+        t.sources["other"].half_gap = 0.02
+        wide = [warning for warning in t.price("TSLA")["warnings"] if "between buyers and sellers" in warning]
+        self.assertEqual(wide, ["other:TSLA has a 4.1% gap between buyers and sellers, so its price is a guess."])
+
     def test_no_closed_warning_when_the_market_is_open(self):
         t = terminal(MIDDAY, shares=(400.0, MIDDAY - 3), **TESLA)
         t.sources["bybit"].prices, t.sources["other"].prices = {"bybit:TSLAUSDT": 396.0}, {"other:TSLA": 398.0}

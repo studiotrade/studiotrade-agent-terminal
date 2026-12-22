@@ -1,8 +1,11 @@
 import unittest
 
+from agent_terminal.errors import TerminalError
 from agent_terminal.greeks import YEAR, price
 from agent_terminal.model import Side
 from agent_terminal.sources import deribit
+
+from .fakes import market
 
 START = 1_800_000_000_000
 EXPIRY = START + YEAR * 1000
@@ -10,6 +13,7 @@ EXPIRY = START + YEAR * 1000
 
 def listing(name, base="BTC", settled="BTC", kind="reversed", **more):
     return {"instrument_name": name, "base_currency": base, "settlement_currency": settled, "instrument_type": kind,
+            "kind": "option",
             "option_type": "call" if name.endswith("C") else "put", "strike": 100.0, "expiration_timestamp": EXPIRY,
             "contract_size": 1, "min_trade_amount": 0.1, "state": "open", **more}
 
@@ -37,6 +41,44 @@ class Deribit(unittest.TestCase):
         self.assertEqual({name: (m.asset, m.unit, m.kind) for name, m in found.items()},
                          {"deribit:options/BTC": ("crypto:BTC", "USD", "options"),
                           "deribit:options/BTC_USDC": ("crypto:BTC", "USDC", "options")})
+
+    def traded(self, name, base="BTC", quoted="USDC", period="perpetual", tracks="crypto", kind="future"):
+        return {"instrument_name": name, "base_currency": base, "quote_currency": quoted, "settlement_period": period,
+                "underlying_type": tracks, "kind": kind, "state": "open"}
+
+    def test_perpetuals_futures_and_spot(self):
+        found = {m.symbol: (m.asset, m.kind, m.unit, m.units) for m in self.source([
+            self.traded("BTC-PERPETUAL", quoted="USD"), self.traded("BTC_USDC-26MAR27", period="month"),
+            self.traded("1000PEPE_USDC-PERPETUAL", "1000PEPE"), self.traded("NVDA_USDC-PERPETUAL", "NVDA", tracks="equity"),
+            self.traded("WTIOIL_USDC-PERPETUAL", "WTIOIL", tracks="commodity"),
+            self.traded("NEW-PERPETUAL", "NEW", tracks="?"), {**self.traded("OLD-PERPETUAL", "OLD"), "state": "closed"},
+            self.traded("BTC_USDC", period=None, kind="spot"),
+            self.traded("ETH_BTC", "ETH", "BTC", None, kind="spot")]).markets()}
+        self.assertEqual(found, {
+            "BTC-PERPETUAL": ("crypto:BTC", "perp", "USD", 1), "BTC_USDC-26MAR27": ("crypto:BTC", "future", "USDC", 1),
+            "1000PEPE_USDC-PERPETUAL": ("crypto:PEPE", "perp", "USDC", 1000),
+            "NVDA_USDC-PERPETUAL": ("stock:NVDA", "perp", "USDC", 1),
+            "WTIOIL_USDC-PERPETUAL": ("commodity:WTI", "perp", "USDC", 1), "NEW-PERPETUAL": ("other:NEW", "perp", "USDC", 1),
+            "BTC_USDC": ("crypto:BTC", "spot", "USDC", 1)})
+
+    def test_contracts_sized_in_dollars_are_turned_into_coins(self):
+        """10 dollars at a price of 5 is 2 coins. The newer contracts already count in coins."""
+        prices = [{"instrument_name": name, "creation_timestamp": START, "bid_price": 4.0, "ask_price": None, "last": 5.0,
+                   "mark_price": 5.0, "open_interest": 10.0, "funding_8h": 0.001}
+                  for name in ("BTC-PERPETUAL", "BTC_USDC-PERPETUAL")]
+
+        def fetch(url):
+            return {"result": {"timestamp": START, "bids": [[5.0, 10.0]], "asks": []} if "order_book" in url else prices}
+        source = deribit.Source({}, fetch)
+        for name, unit, size, dollars in (("BTC-PERPETUAL", "USD", 2, 10), ("BTC_USDC-PERPETUAL", "USDC", 10, 50)):
+            traded = market(f"deribit:{name}", "crypto:BTC", unit=unit)
+            self.assertEqual(source.book(traded).bids, [(5.0, size)], name)
+            quote = source.quote(traded)
+            self.assertEqual((quote.open_interest_usd, quote.ask, quote.funding_hours), (dollars, None, 8), name)
+
+    def test_a_market_that_disappears_is_an_error(self):
+        with self.assertRaisesRegex(TerminalError, "no price for GONE"):
+            self.source([]).quote(market("deribit:GONE", "crypto:BTC", unit="USDC"))
 
     def test_prices_in_coins_are_turned_into_dollars(self):
         """The dollars are what it costs today, so they use the index. Volatility uses the forward."""

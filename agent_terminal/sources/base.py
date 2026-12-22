@@ -1,9 +1,13 @@
+import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
 from ..errors import TerminalError
 from ..model import Book, Candle, Chain, Event, Market, Question, Quote, Rate
 from ..net import fetch_json
+
+KEEP_SECONDS = 2
 
 
 class Source:
@@ -15,6 +19,8 @@ class Source:
     def __init__(self, config: dict, fetch: Callable[..., Any] = fetch_json) -> None:
         self.config = config
         self.fetch = fetch
+        self._kept: dict[str, tuple[float, Any]] = {}
+        self._lock = threading.Lock()
 
     def problem(self) -> str | None:
         """Why this source can't be used yet, such as a missing key."""
@@ -56,6 +62,15 @@ class Source:
     def questions(self, asset: str, markets: list[Market]) -> list[Question]:
         """Yes or no markets on where an asset's price will go. `markets` are the ones this source lists for it."""
         return []
+
+    def keep(self, name: str, ask: Callable[[], Any]) -> Any:
+        """For numbers that come for many markets at once: ask one time, and use the answer for two seconds."""
+        with self._lock:
+            when, answer = self._kept.get(name, (0, None))
+            if answer is None or time.monotonic() - when > KEEP_SECONDS:
+                answer = ask()
+                self._kept[name] = (time.monotonic(), answer)
+            return answer
 
     def unsupported(self, what: str, **details: Any) -> TerminalError:
         return TerminalError("not_available", f"{self.name} doesn't offer {what} for this market", **details)

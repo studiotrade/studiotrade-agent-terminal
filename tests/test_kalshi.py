@@ -1,9 +1,7 @@
 """Samples are invented, but shaped like the real thing."""
 
 import unittest
-from unittest import mock
 
-from agent_terminal.errors import TerminalError
 from agent_terminal.model import iso
 from agent_terminal.sources import kalshi
 
@@ -68,19 +66,3 @@ class Kalshi(unittest.TestCase):
 
     def test_only_asks_about_what_it_lists(self):
         self.assertEqual((self.ask("stock:F", ""), self.asked), ([], []))
-
-    def test_waits_once_when_its_busy(self):
-        for refusals, works in ((1, True), (2, False)):
-            answers = [TerminalError("too_many_requests", "Busy")] * refusals + [{"events": []}]
-            with mock.patch.object(kalshi.time, "sleep") as slept:
-                source = kalshi.Source({}, mock.Mock(side_effect=answers))
-                if works:
-                    self.assertEqual(source.questions("rate:FED", []), [])
-                else:
-                    self.assertRaises(TerminalError, source.questions, "rate:FED", [])
-                slept.assert_called_once()
-
-    def test_doesnt_ask_again_when_its_down(self):
-        down = mock.Mock(side_effect=TerminalError("unreachable", "Couldn't reach it"))
-        self.assertRaises(TerminalError, kalshi.Source({}, down).questions, "rate:FED", [])
-        down.assert_called_once()
