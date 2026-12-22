@@ -1,18 +1,21 @@
-"""Compare the terminal with the real exchanges. It needs the internet and takes about ten seconds.
+"""Compare the terminal with the real exchanges. It needs the internet and takes a few seconds.
 
 Run `python3 -m tests.live` after changing a source. It catches what the other tests can't: an exchange that changed.
 """
 
+import statistics
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from agent_terminal import feed
 from agent_terminal.greeks import greeks, price
-from agent_terminal.model import Chain, Kind, Market, Option, iso
-from agent_terminal.sources import deribit, load_sources
+from agent_terminal.hours import us_session
+from agent_terminal.model import Chain, Kind, Market, Option, from_iso, iso
+from agent_terminal.sources import bybit, deribit, load_sources
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
 
@@ -20,7 +23,11 @@ FRESH_SECONDS = 60
 PRICE_WITHIN_PCT = 0.05
 GREEKS_WITHIN = 0.02
 TOO_SMALL_TO_COMPARE = {"delta": 0.005, "vega_per_iv_point": 0.00002, "theta_per_day": 0.00002}
-DERIBIT_LOOKUPS = 4
+DERIBIT_LOOKUPS = 2
+DAY, HALF_HOUR = 86400, 1800
+SETTLEMENT_WITHIN_PCT = 0.03
+SETTLED = {"bybit:options/BTC", "bybit:options/ETH", "bybit:options/TSLA", "bybit:options/NVDA",
+           "deribit:options/BTC", "deribit:options/ETH", "deribit:options/SOL_USDC"}
 BITCOIN = {"bybit:BTCUSDT", "bybit:spot/BTCUSDT", "hyperliquid:BTC", "coinbase:BTC-USD"}
 
 
@@ -56,6 +63,42 @@ def options(terminal: Terminal, market: Market) -> Iterator[str]:
             return
 
 
+def settlements(terminal: Terminal, market: Market) -> Iterator[str]:
+    """The APIs don't say how options settle, but they do say what they settled at. Check that against the rule."""
+    past = _bybit_settlements if market.source == "bybit" else _deribit_settlements
+    misses = [abs(settled / statistics.fmean(index) - 1) * 100 for settled, index in past(terminal, market) if index]
+    if not misses:
+        yield "there are no past settlements to check"
+    elif statistics.median(misses) > SETTLEMENT_WITHIN_PCT:
+        yield (f"it settled {statistics.median(misses):.3f}% away from the last half hour's average. The rule may have "
+               f"changed, so read the exchange's page and fix settles_on in sources/{market.source}.py")
+
+
+def _bybit_settlements(terminal: Terminal, market: Market) -> Iterator[tuple[float, list[float]]]:
+    """The last five. Bybit only gives the day, so coins are taken at 08:00 UTC and shares at that day's US close."""
+    def ask(path: str) -> list:
+        return terminal.sources["bybit"].fetch(f"{bybit.API}{path}")["result"]["list"]
+
+    for row in ask(f"new-delivery-price?category=option&baseCoin={market.symbol}")[:5]:
+        day = int(row["deliveryTime"]) / 1000
+        end = day + 8 * 3600 if market.asset.startswith("crypto:") else from_iso(us_session(day + DAY - 1)["closed"])
+        minutes = ask(f"index-price-kline?category=linear&symbol={market.symbol}USDT&interval=1"
+                      f"&start={(end - HALF_HOUR) * 1000:.0f}&end={end * 1000 - 1:.0f}")
+        yield float(row["deliveryPrice"]), [(float(minute[1]) + float(minute[4])) / 2 for minute in minutes]
+
+
+def _deribit_settlements(terminal: Terminal, market: Market) -> Iterator[tuple[float, list[float]]]:
+    """Its minute-by-minute index only goes back two days."""
+    def ask(path: str) -> Any:
+        return terminal.sources["deribit"].fetch(f"{deribit.API}{path}")["result"]
+
+    index = ask(f"index_chart_data?range=2d&index_name={deribit.index_name(market)}")
+    for row in ask(f"delivery_prices?count=2&index_name={deribit.index_name(market)}")["data"]:
+        end = from_iso(row["date"] + "T08:00:00Z")
+        if index[0][0] / 1000 <= end - HALF_HOUR:
+            yield row["delivery_price"], [value for time, value in index if end - HALF_HOUR <= time / 1000 <= end]
+
+
 def _adds_up(chain: Chain, option: Option) -> bool:
     fair = price(option.side, option.forward, option.strike, option.expiry - chain.time, option.iv or 0)
     mark = (option.mark or 0) if option.coin_mark is None else option.coin_mark * option.forward
@@ -83,7 +126,8 @@ def main() -> int:
         everything = terminal.catalog.markets()
         checks: list[tuple[Callable[[Terminal, Market], Iterator[str]], Market]] = [
             *((prices, market) for market in everything if market.id in BITCOIN),
-            *((options, market) for market in everything if market.kind == Kind.OPTIONS)]
+            *((options, market) for market in everything if market.kind == Kind.OPTIONS),
+            *((settlements, market) for market in everything if market.id in SETTLED)]
 
         def run(check: tuple[Callable[[Terminal, Market], Iterator[str]], Market]) -> list[str]:
             look, market = check
@@ -94,9 +138,10 @@ def main() -> int:
 
         with ThreadPoolExecutor(4) as pool:
             found = list(pool.map(run, checks))
-        missing = BITCOIN - {market.id for market in everything}
-        for (_, market), problems in zip(checks, found, strict=True):
-            print("\n".join(f"WRONG  {market.id}: {problem}" for problem in problems) or f"ok     {market.id}")
+        missing = (BITCOIN | SETTLED) - {market.id for market in everything}
+        for (look, market), problems in zip(checks, found, strict=True):
+            name = f"{market.id} {look.__name__}"
+            print("\n".join(f"WRONG  {name}: {problem}" for problem in problems) or f"ok     {name}")
         for name in sorted(missing):
             print(f"WRONG  {name}: it isn't listed any more, or its exchange can't be reached from here")
         print("Not checked: alpaca, which needs a key.")
