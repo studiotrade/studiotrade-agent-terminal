@@ -1,4 +1,4 @@
-"""Compare the terminal with the real exchanges. It needs the internet and takes a few seconds.
+"""Compare the terminal with the real exchanges. It needs the internet and takes less than a minute.
 
 Run `python3 -m tests.live` after changing a source. It catches what the other tests can't: an exchange that changed.
 """
@@ -9,7 +9,6 @@ import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +16,7 @@ from agent_terminal import feed
 from agent_terminal.greeks import greeks, price
 from agent_terminal.hours import us_session
 from agent_terminal.model import Chain, Happening, Kind, Market, Option, from_iso, iso
-from agent_terminal.sources import bybit, deribit, load_sources
+from agent_terminal.sources import bybit, deribit, hyperliquid, load_sources
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
 
@@ -34,6 +33,8 @@ YIELDS = {f"treasury:{length}": f"hyperliquid:para:{length}" for length in ("2Y"
 POINTS_APART = 0.5
 ODDS = ("hyperliquid", "kalshi", "polymarket")
 ODDS_APART = 0.15
+OTHERS_LIST_HERE = "xyz"
+SMALLEST_MARKETS = 6
 BITCOIN = {"bybit:BTCUSDT", "bybit:spot/BTCUSDT", "hyperliquid:BTC", "coinbase:BTC-USD"}
 
 
@@ -86,15 +87,44 @@ def options(terminal: Terminal, market: Market) -> Iterator[str]:
 
 def odds(terminal: Terminal, market: Market) -> Iterator[str]:
     """People and option prices should roughly agree. If they don't, we've probably read a level or a date wrongly."""
-    dates = [date["by"] for date in terminal.odds(market.asset)["dates"] if market.source in date["sources"]]
-    lines = [(date, line) for date in dates[-3:] for question in terminal.odds(market.asset, by=date)["questions"]
-             if question["source"] == market.source for line in question["lines"]]
-    both = [(date, line) for date, line in lines if None not in (line["chance"], line.get("options_chance"))]
-    if not both:
-        yield f"none of its {len(lines)} lines could be compared with options"
-    for date, line in both:
-        if abs(line["chance"] - line["options_chance"]) > ODDS_APART:
-            yield f"{line['market']} says {line['chance']} by {date}, and options say {line['options_chance']}"
+    every_date = terminal.odds(market.asset)
+    yield from (f"{gap['what']}: {gap['why']}" for gap in every_date["missing"])
+    dates = {source: [date["by"] for date in every_date["dates"] if source in date["sources"]][-3:] for source in ODDS}
+    answers = {date: terminal.odds(market.asset, by=date)["questions"] for date in sorted(set().union(*dates.values()))}
+    for source, days in dates.items():
+        lines = [(date, line) for date in days for question in answers[date] if question["source"] == source
+                 for line in question["lines"]]
+        both = [(date, line) for date, line in lines if None not in (line["chance"], line.get("options_chance"))]
+        if not both:
+            yield f"none of the {len(lines)} lines from {source} could be compared with options"
+        for date, line in both:
+            if abs(line["chance"] - line["options_chance"]) > ODDS_APART:
+                yield f"{line['market']} says {line['chance']} by {date}, and options say {line['options_chance']}"
+
+
+def counted_twice(terminal: Terminal, market: Market) -> Iterator[str]:
+    """Hyperliquid doesn't say its open interest counts both sides, so add up the accounts in its smallest markets."""
+    def ask(kind: str, **query: str) -> Any:
+        body = {"type": kind, "dex": OTHERS_LIST_HERE, **query}
+        return terminal.sources["hyperliquid"].fetch(hyperliquid.API, body=body)
+
+    meta, numbers = ask("metaAndAssetCtxs")
+    published = {asset["name"]: float(row["openInterest"]) * float(row["markPx"] or 0)
+                 for asset, row in zip(meta["universe"], numbers, strict=True)}
+    smallest = [name for dollars, name in sorted((dollars, name) for name, dollars in published.items())
+                if dollars > 1500][:SMALLEST_MARKETS]
+    with ThreadPoolExecutor(6) as pool:
+        accounts = {user for trades in pool.map(lambda name: ask("recentTrades", coin=name), smallest)
+                    for trade in trades for user in trade["users"]}
+        held = [row["position"] for state in pool.map(lambda user: ask("clearinghouseState", user=user), accounts)
+                for row in state["assetPositions"]]
+    shares = [sum(float(row["positionValue"]) for row in held if row["coin"] == name and (float(row["szi"]) > 0) == buyers)
+              / published[name] for name in smallest for buyers in (True, False)]
+    if max(shares) > 0.51:
+        yield (f"one side holds {max(shares):.0%} of the open interest, so it can't count both sides any more. "
+               "Stop halving it in sources/hyperliquid.py")
+    elif max(shares) < 0.25:
+        yield f"only found {max(shares):.0%} of any market's open interest, which is too little to tell"
 
 
 def settlements(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -184,8 +214,7 @@ def main() -> int:
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((yields, market) for market in everything if market.id in YIELDS),
             *((options, market) for market in everything if market.kind == Kind.OPTIONS),
-            *((odds, replace(market, id=f"{source}:BTC", source=source)) for source in ODDS
-              for market in everything if market.id == "hyperliquid:BTC"),
+            *((look, market) for look in (odds, counted_twice) for market in everything if market.id == "hyperliquid:BTC"),
             *((settlements, market) for market in everything if market.id in SETTLED),
             *((splits, market) for market in everything if market.id in changing)]
 

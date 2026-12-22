@@ -104,6 +104,7 @@ Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and K
 
 - Exchanges don't always say which company or coin a market follows. When only the ticker matches, the answer says `ticker_only`. If the price is far from the others, you'll get a warning.
 - Options on crypto exchanges aren't the same contracts as the ones on CME or US stock exchanges. On Bybit, one contract covers one coin or one share and pays out in USDT. Its Tesla options are options on Bybit's Tesla perpetual, and the perpetual can drift from the real share. Deribit has two kinds of Bitcoin option, and one is priced and paid in bitcoin. Every answer states these terms.
+- Bybit and Hyperliquid count open interest twice, once for the buyer and once for the seller. The terminal counts each contract once, so its number is half of what you'll see on their sites.
 - Two markets on the same level can pay differently. Kalshi decides whether Bitcoin touched a price from an average that drops the highest and lowest fifth, so a quick spike may not count there when it does on Polymarket. Every answer includes the rules.
 - Free Alpaca prices come from IEX, one small US exchange. Its last trade can differ from the main market, especially for quieter stocks.
 - USDT and USDC are counted as one dollar each.

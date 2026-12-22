@@ -42,6 +42,12 @@ class Bybit(unittest.TestCase):
             "bybit:XAUUSDT": ("commodity:GOLD", "perp", 1), "bybit:spot/TSLAXUSDT": ("stock:TSLA", "token", 1.002),
             "bybit:spot/STXUSDT": ("crypto:STX", "spot", 1)})
 
+    def test_open_interest_counts_each_contract_once(self):
+        row = dict.fromkeys(("bid1Price", "ask1Price", "lastPrice"), "2") | {"openInterestValue": "20",
+                                                                               "singleOpenInterestValue": "10"}
+        quote = self.source(tickers=[row]).quote(market("bybit:BTCUSDT", "crypto:BTC"))
+        self.assertEqual(quote.open_interest_usd, 10)
+
     def test_an_error_inside_a_good_answer_is_still_an_error(self):
         with self.assertRaises(TerminalError):
             bybit.Source({}, lambda url: {"retCode": 10001, "retMsg": "bad"}).markets()
