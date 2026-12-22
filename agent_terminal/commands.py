@@ -1,4 +1,4 @@
-"""One list of commands. Every way in is built from it."""
+"""One list of commands. The command line, the MCP tools and the web address are all built from it."""
 
 from dataclasses import dataclass
 from typing import Callable

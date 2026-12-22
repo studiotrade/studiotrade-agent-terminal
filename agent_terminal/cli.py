@@ -2,7 +2,7 @@ import argparse
 import json
 import sys
 
-from . import __version__, service
+from . import __version__, mcp, service
 from .commands import COMMANDS
 from .errors import TerminalError
 from .terminal import Terminal
@@ -27,6 +27,7 @@ def parser() -> argparse.ArgumentParser:
                 sub.add_argument(f"--{arg.name}", type=arg.type, default=arg.default, help=about, **choices)
     serve = commands.add_parser("serve", help="Keep checking watches, and answer other programs on this computer.")
     serve.add_argument("--port", type=int, default=service.PORT)
+    commands.add_parser("mcp", help="Run as an MCP server. Your agent starts this itself.")
     return top
 
 
@@ -37,6 +38,8 @@ def main() -> int:
         terminal = Terminal()
         if name == "serve":
             service.serve(terminal, given["port"])
+        elif name == "mcp":
+            mcp.run(terminal)
         else:
             print(json.dumps(COMMANDS[name](terminal, given), indent=2))
         return 0
