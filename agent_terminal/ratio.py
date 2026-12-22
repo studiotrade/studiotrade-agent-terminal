@@ -7,8 +7,8 @@ from . import feed
 from .errors import TerminalError
 from .history import INTERVALS
 from .model import REAL, Kind, Market, Quote, iso
-from .prices import OLD_AFTER_SECONDS, busiest
-from .text import say, span, tidy
+from .prices import busiest, old
+from .text import say, tidy
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -24,15 +24,15 @@ def ratio(terminal: "Terminal", top: str, bottom: str, interval: str = "1d", lim
     if over == under:
         raise TerminalError("same_thing", f"{top} and {bottom} are both {over}. Use price to compare its markets.")
     one, two = _pair(terminal, (over, over_markets), (under, under_markets))
-    now, newest_finished = [_now(terminal, market) for market in (one, two)], terminal.now() - INTERVALS[interval]
+    top_now, bottom_now, newest_finished = _now(terminal, one), _now(terminal, two), terminal.now() - INTERVALS[interval]
     first, second = ({candle.time: candle.close for candle in feed.candles(terminal, market, interval, limit)}
                      for market in (one, two))
     past = {time: first[time] / second[time] for time in sorted(first.keys() & second.keys())}
-    current = now[0]["price"] / now[1]["price"]
+    current = top_now["price"] / bottom_now["price"]
     rows = [{"time": iso(time), "ratio": tidy(value), "complete": time <= newest_finished} for time, value in past.items()]
-    return terminal.answer({"ratio": tidy(current), "top": now[0], "bottom": now[1], "interval": interval,
+    return terminal.answer({"ratio": tidy(current), "top": top_now, "bottom": bottom_now, "interval": interval,
                             **_range(current, [value for time, value in past.items() if time <= newest_finished]),
-                            "rows": rows}, _warnings(*now, len(rows), limit))
+                            "rows": rows}, _warnings(top_now, bottom_now, len(rows), limit))
 
 
 def _now(terminal: "Terminal", market: Market) -> dict:
@@ -69,9 +69,7 @@ def _range(current: float, past: list[float]) -> dict:
 
 
 def _warnings(top: dict, bottom: dict, got: int, asked: int) -> list[str]:
-    ages = {side["market"]: side["age_seconds"] for side in (top, bottom)}
-    warnings = [f"{market} is old: " + ("no time given" if age is None else span(age)) for market, age in ages.items()
-                if age is None or age > OLD_AFTER_SECONDS]
+    warnings = old([top, bottom])
     if top["market"].split(":")[0] != bottom["market"].split(":")[0]:
         warnings.append(f"No venue has both, so this divides {top['market']} by {bottom['market']}.")
     if any(side["asset"].startswith("stock:") and side["kind"] != Kind.STOCK for side in (top, bottom)):

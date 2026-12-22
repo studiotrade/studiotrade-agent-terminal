@@ -9,15 +9,17 @@ DAY = 86400
 
 
 class Ratio(unittest.TestCase):
-    """Bitcoin and QQQ both trade on `both`. Each also trades somewhere else, where the volume is bigger."""
+    """Bitcoin and QQQ both trade on `both`, and less on `thin`. The futures on `both` trade the most of all."""
 
     def setUp(self):
         self.t = terminal(
             coins=[market("coins:BTC", "crypto:BTC", "spot"), *(market(f"coins:X{n}", f"crypto:X{n}") for n in range(9))],
-            both=[market("both:BTC", "crypto:BTC"), market("both:QQQ", "stock:QQQ"),
-                  market("both:QQQ-JUN", "stock:QQQ", "future")])
+            both=[market("both:BTC-JUN", "crypto:BTC", "future"), market("both:QQQ-JUN", "stock:QQQ", "future"),
+                  market("both:BTC", "crypto:BTC"), market("both:QQQ", "stock:QQQ"), market("both:X", "crypto:X")],
+            thin=[market("thin:BTC", "crypto:BTC"), market("thin:QQQ", "stock:QQQ")])
         self.t.sources["coins"].prices = {"coins:BTC": 90.0}
-        self.t.sources["both"].prices = {"both:BTC": 100.0, "both:QQQ": 50.0, "both:QQQ-JUN": 10.0}
+        self.t.sources["thin"].prices = {"thin:BTC": 80.0, "thin:QQQ": 10.0}
+        self.t.sources["both"].prices = {"both:BTC": 100.0, "both:QQQ": 50.0, "both:BTC-JUN": 10.0, "both:QQQ-JUN": 10.0}
 
     def closes(self, **closes):
         """The last days' closing prices, newest last. None is a day it didn't trade."""
@@ -38,9 +40,9 @@ class Ratio(unittest.TestCase):
         self.assertIn("Asked for 3 rows, and both had a price at the same moment in 2 of them.", answer["warnings"])
 
     def test_where_it_sits_in_its_past(self):
-        self.closes(BTC=[50.0, 75.0, 150.0, 200.0], QQQ=[50.0] * 4)
+        self.closes(BTC=[50.0, 75.0, 75.0, 200.0], QQQ=[50.0] * 4)
         answer = self.t.ratio("BTC", "QQQ", limit=4)
-        self.assertEqual([answer[name] for name in ("low", "high", "average", "past_rows_below_now_pct")], [1, 4, 2.375, 50])
+        self.assertEqual([answer[name] for name in ("low", "high", "average", "past_rows_below_now_pct")], [1, 4, 2, 75])
 
     def test_a_day_that_isnt_over_doesnt_count_as_the_past(self):
         self.t.sources["both"].history = lambda asked, interval, limit: [
