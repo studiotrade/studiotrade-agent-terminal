@@ -1,6 +1,6 @@
 ---
 name: agent-terminal
-description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options, the odds of reaching a price, and price alerts for crypto, US stocks, commodities and currencies on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca, plus official US Treasury yields and odds from Polymarket and Kalshi, including what central banks will do. Use it when someone asks what something trades at, what a trade would cost, how options are priced, how likely a level is, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
+description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options, the odds of reaching a price, and price alerts for crypto, US stocks, commodities and currencies on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca, plus official US Treasury yields, Fed and overnight dollar rates, and odds from Polymarket and Kalshi, including what central banks will do. Use it when someone asks what something trades at, what a trade would cost, how options are priced, how likely a level is, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
 license: MIT
 ---
 
@@ -16,6 +16,7 @@ agent-terminal find tesla
 agent-terminal price TSLA
 agent-terminal price BTC --futures                      # include dated futures
 agent-terminal price US10Y                              # Treasury yields, in percent
+agent-terminal price fed                                # or effr, sofr, rrp (reverse repo)
 agent-terminal price DVOL                               # bitcoin's expected volatility, in percent
 agent-terminal history TSLA --interval 1h --limit 48    # 1m 5m 15m 1h 4h 1d
 agent-terminal history BTC --funding --limit 30
@@ -53,7 +54,7 @@ Every answer is JSON. A failed command returns `error` and `message`, and exits 
 - **`warnings`**: what could make the numbers misleading. Pass on any that matter.
 - **`missing`**: what it couldn't find out, and why. Say so instead of filling the gap yourself.
 - **`time` and `age_seconds`**: when the price was true. `time_from` says whether that's the exchange's clock or the last trade.
-- **`real`**: the actual share, from Alpaca or an added source, or the official yield. Alpaca needs a free key, and the `AGENTS.md` beside the command explains how. It's old when the US market is closed, so a gap may only be news since then.
+- **`real`**: the actual share, from Alpaca or an added source, or the official yield. Alpaca needs a free key, and the `AGENTS.md` beside the command explains how.
 - **`vs_real_pct` or `vs_median_pct`**: how far a market is from `real`, or from the middle of all its markets. `vs_official_points` is for yields.
 - **`price`**: halfway between the best buy and sell orders.
 - **`link`**: how sure we are what a market tracks. `confirmed` is the venue's word, `ticker_and_price` means the name matches and the price is within 2% of the others, and `ticker_only` is the name alone, so be careful.
