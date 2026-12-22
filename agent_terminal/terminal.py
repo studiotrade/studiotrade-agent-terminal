@@ -5,7 +5,7 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import history, prices
+from . import book, history, prices
 from .catalog import Catalog
 from .errors import TerminalError
 from .hours import us_session
@@ -47,6 +47,10 @@ class Terminal:
     def history(self, target: str, interval: str = "1d", limit: int = 30, funding: bool = False) -> dict:
         """Past prices or funding, oldest first."""
         return history.history(self, target, interval, limit, funding)
+
+    def book(self, target: str, size: float | None = None, usd: float | None = None) -> dict:
+        """The best prices, how much is waiting, and what a given size would cost."""
+        return book.book(self, target, size, usd)
 
     def status(self) -> dict:
         """What's connected, and what's old or broken."""
