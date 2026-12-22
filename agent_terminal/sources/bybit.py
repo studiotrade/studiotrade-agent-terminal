@@ -106,7 +106,8 @@ class Source(base.Source):
                      ask=number(row["ask1Price"]), last=number(row["lastPrice"]), mark=number(row.get("markPrice")),
                      funding_rate=number(row.get("fundingRate")) if perp else None,
                      funding_hours=number(row.get("fundingIntervalHour")) if perp else None,
-                     volume_24h_usd=number(row.get("turnover24h")))
+                     volume_24h_usd=number(row.get("turnover24h")),
+                     open_interest_usd=number(row.get("singleOpenInterestValue")))
 
     def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         rows = self._get("kline", interval=INTERVALS[interval], limit=limit, **self._where(market))["result"]["list"]

@@ -50,8 +50,9 @@ def _row(terminal: "Terminal", market: Market, quote: Quote) -> dict:
             "age_seconds": None if age is None else round(max(age, 0), 1), "link": market.link}
     if quote.funding_rate is not None:
         row |= {"funding_rate": quote.funding_rate, "funding_hours": quote.funding_hours}
-    if quote.volume_24h_usd is not None:
-        row["volume_24h_usd"] = round(quote.volume_24h_usd)
+    for name in ("volume_24h_usd", "open_interest_usd"):
+        if (dollars := getattr(quote, name)) is not None:
+            row[name] = round(dollars)
     if market.units != 1:
         row["units"] = market.units
     if quote.note:

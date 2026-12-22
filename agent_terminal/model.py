@@ -97,7 +97,10 @@ class Market:
 
 @dataclass(kw_only=True)
 class Quote:
-    """What a venue says right now. `time` is when the price was true, in seconds since 1970."""
+    """What a venue says right now. `time` is when the price was true, in seconds since 1970.
+
+    `open_interest_usd` counts each open contract once. Some venues add buyers and sellers together, which doubles it.
+    """
 
     market: str
     time: float | None
@@ -109,6 +112,7 @@ class Quote:
     funding_rate: float | None = None
     funding_hours: float | None = None
     volume_24h_usd: float | None = None
+    open_interest_usd: float | None = None
     note: str = ""
 
     @property

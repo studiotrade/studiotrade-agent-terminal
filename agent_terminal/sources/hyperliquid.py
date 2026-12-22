@@ -85,11 +85,14 @@ class Source(base.Source):
         return rows.get(market.symbol) or {}
 
     def quote(self, market: Market) -> Quote:
+        """Its open interest adds buyers and sellers together. It doesn't say so, but its public accounts add up that way."""
         row, book = self._numbers(market), self.book(market)
+        contracts, mark = number(row.get("openInterest")), number(row.get("markPx"))
         return Quote(market=market.id, time=book.time, bid=book.bids[0][0] if book.bids else None,
-                     ask=book.asks[0][0] if book.asks else None, mark=number(row.get("markPx")),
+                     ask=book.asks[0][0] if book.asks else None, mark=mark,
                      funding_rate=number(row.get("funding")), funding_hours=1.0,
-                     volume_24h_usd=number(row.get("dayNtlVlm")))
+                     volume_24h_usd=number(row.get("dayNtlVlm")),
+                     open_interest_usd=None if contracts is None or mark is None else contracts * mark / 2)
 
     def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         now = time.time()

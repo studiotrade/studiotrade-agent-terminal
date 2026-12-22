@@ -39,6 +39,21 @@ BOOKS = {"#100": ([["0.24", "80"]], [["0.26", "60"]]), "#110": ([["0.3", "5"]], 
 TOUCH = "perp:BTC|priceDescription:BTC-USDC perp mark|seconds:3|target:{}|time:20270101-0000"
 
 
+class OpenInterest(unittest.TestCase):
+    def quote(self, **numbers):
+        def fetch(url, body):
+            return {"metaAndAssetCtxs": [{"universe": [{"name": "BTC"}]}, [numbers]],
+                    "l2Book": {"time": 1000, "levels": [[], []]}}[body["type"]]
+        return hyperliquid.Source({}, fetch).quote(market("hyperliquid:BTC", "crypto:BTC"))
+
+    def test_counts_each_contract_once(self):
+        self.assertEqual(self.quote(openInterest="10", markPx="3").open_interest_usd, 15)
+
+    def test_missing_stays_missing(self):
+        self.assertIsNone(self.quote(openInterest="10").open_interest_usd)
+        self.assertIsNone(self.quote(markPx="3").open_interest_usd)
+
+
 class Questions(unittest.TestCase):
     def setUp(self):
         self.asked, self.mark = Counter(), "45000"
