@@ -4,7 +4,7 @@ import re
 
 COMMODITIES = {
     "XAU": "GOLD", "XAG": "SILVER", "XPT": "PLATINUM", "XPD": "PALLADIUM", "XCU": "COPPER",
-    "CL": "WTI", "OIL": "WTI", "WTIOIL": "WTI", "BZ": "BRENT", "BRENTOIL": "BRENT", "GAS": "NATGAS",
+    "CL": "WTI", "OIL": "WTI", "WTIOIL": "WTI", "BZ": "BRENT", "BRENTOIL": "BRENT", "GAS": "NATGAS", "NG": "NATGAS",
 }
 INDICES = {"USA500": "SP500", "SPX": "SP500", "S&P 500": "SP500", "S&P500": "SP500", "NIKKEI": "JP225"}
 CURRENCIES = {"EUR": "EURUSD", "GBP": "GBPUSD", "JPY": "USDJPY", "KRW": "USDKRW", "EURO": "EURUSD",
@@ -12,6 +12,7 @@ CURRENCIES = {"EUR": "EURUSD", "GBP": "GBPUSD", "JPY": "USDJPY", "KRW": "USDKRW"
 YIELDS = {form.format(years): f"US{years}Y" for years in (1, 2, 3, 5, 7, 10, 20, 30)
           for form in ("{}Y", "{}-YEAR", "{} YEAR")}
 YIELDS |= {form.format(months): f"US{months}M" for months in (1, 2, 3, 4, 6) for form in ("{}-MONTH", "{} MONTH")}
+ONLY_ODDS = {"FED": "rate:FED", "FOMC": "rate:FED", "DXY": "index:DXY"}
 MARKET_WORDS = {"BONDS", "COCOA", "COFFEE", "CORN", "COTTON", "DJI", "DOW", "DXY", "MOVE", "NDX", "RUT", "SOYBEANS", "SUGAR",
                 "VIX", "WHEAT"}
 

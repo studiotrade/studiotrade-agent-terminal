@@ -1,6 +1,6 @@
 ---
 name: agent-terminal
-description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options, the odds of reaching a price, and price alerts for crypto, US stocks, commodities and currencies on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca, plus official US Treasury yields. Use it when someone asks what something trades at, what a trade would cost, how options are priced, how likely a level is, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
+description: Look up live market data with the Studiotrade Agent Terminal, covering prices, history, funding, order books, options, the odds of reaching a price, and price alerts for crypto, US stocks, commodities and currencies on Bybit, Hyperliquid, Deribit, Coinbase and Alpaca, plus official US Treasury yields and Polymarket odds, including what the Fed will do. Use it when someone asks what something trades at, what a trade would cost, how options are priced, how likely a level is, whether a crypto version of a stock matches the real share, or to be told when a price is hit. It can't place orders.
 license: MIT
 ---
 
@@ -18,12 +18,12 @@ agent-terminal price BTC --futures                      # include dated futures
 agent-terminal price US10Y                              # Treasury yields, in percent
 agent-terminal history TSLA --interval 1h --limit 48    # 1m 5m 15m 1h 4h 1d
 agent-terminal history BTC --funding --limit 30
-agent-terminal book TSLA --usd 20000                    # what $20,000 would cost to buy or sell
-agent-terminal book BTC --size 1.5                      # or in units
+agent-terminal book TSLA --usd 20000                    # what $20,000 would cost, or use --size
 agent-terminal options BTC                              # every expiry
 agent-terminal options BTC --expiry 2027-01-29 --around 60000 --strikes 5
 agent-terminal odds BTC                                 # every date with odds on it
 agent-terminal odds BTC --by 2026-12-31                 # odds of each level, beside options
+agent-terminal odds fed                                 # rate decisions
 ```
 
 You can name an asset (`TSLA`, `stock:STX`) or one market (`bybit:TSLAUSDT`). If a name could mean several things, the error lists them. Don't guess.
@@ -38,7 +38,7 @@ Read `terms` before you compare venues. The same name can be a different contrac
 
 - **`iv`** is a fraction, so 0.6 is 60% a year. It goes with `mark`, the venue's own estimate. `bid_iv` and `ask_iv` go with prices you could trade at.
 - **`coin_bid`** and **`coin_ask`** are what the venue shows when it prices in the coin. `bid` and `ask` are the same prices in dollars.
-- A `bid` or `ask` of null means nobody is there. A `bid_iv` of null beside a real bid means the bid is below what the option is already worth.
+- A `bid` or `ask` of null means nobody is there.
 
 ## Odds
 
@@ -73,4 +73,4 @@ An asset is watched on its busiest market, often a perp. To choose, name one: `w
 
 `wait` returns when a level is crossed, or when prices stop arriving. Each event is handed over once. If it returns no events, call it again. Keep `--seconds` shorter than your own time limit for a command.
 
-Watches are only checked during `wait`, or while `agent-terminal serve` is running. Other programs on this computer can then ask it too, at `http://127.0.0.1:8125/v1/price?target=TSLA`.
+Watches are only checked during `wait`, or while `agent-terminal serve` is running.
