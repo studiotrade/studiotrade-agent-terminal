@@ -32,6 +32,13 @@ class Finding(unittest.TestCase):
         t = terminal(other=[market("other:B", "index:BTCDVOL", "index"), market("other:E", "index:ETHDVOL", "index")])
         self.assertEqual([t.catalog.resolve(asked)[0] for asked in ("DVOL", "ethdvol")], ["index:BTCDVOL", "index:ETHDVOL"])
 
+    def test_a_market_nobody_explains_doesnt_make_a_ticker_unclear(self):
+        t = terminal(bybit=[market("bybit:SOXLUSDT", "stock:SOXL", region="US")],
+                     other=[market("other:io:SOXL", "other:SOXL"), market("other:io:OAI", "other:OAI")])
+        for asked, asset in (("SOXL", "stock:SOXL"), ("other:SOXL", "other:SOXL"), ("OAI", "other:OAI")):
+            self.assertEqual(t.catalog.resolve(asked)[0], asset, asked)
+        self.assertEqual({found["asset"] for found in t.find("SOXL")["found"]}, {"stock:SOXL", "other:SOXL"})
+
     def test_nothing_found(self):
         with self.assertRaises(TerminalError) as caught:
             self.t.catalog.resolve("NOPE")

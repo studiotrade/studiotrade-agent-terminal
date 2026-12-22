@@ -97,13 +97,15 @@ class Catalog:
     def _resolve(self, target: str) -> tuple[str, list[Market]]:
         """One asset and its markets, or just one market if that's what was named.
 
-        Some sources, such as Alpaca, don't publish a list, so they're asked by name.
+        Some sources, such as Alpaca, don't publish a list, so they're asked by name. A market whose venue doesn't say
+        what it is can't make a plain ticker unclear, though find still shows it.
         """
         named = self.market(target)
         if named:
             return named.asset, [named]
         found = self.search(target)
         called = [name for name in found if self._is_called(name, target)]
+        called = [name for name in called if not name.startswith("other:")] or called
         share = None if called else self._unlisted(target)
         if share:
             return share.asset, [share]

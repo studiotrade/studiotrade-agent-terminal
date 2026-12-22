@@ -1,7 +1,7 @@
 import unittest
 
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import Candle
+from agent_terminal.model import Candle, Quote
 
 from .fakes import NIGHT, market, terminal
 
@@ -32,6 +32,18 @@ class Ratio(unittest.TestCase):
         self.assertEqual((answer["top"]["market"], answer["bottom"]["market"]), ("both:BTC", "both:QQQ"))
         self.assertEqual(answer["ratio"], 2.0)
         self.assertIn("They can drift from the real share", answer["warnings"][0])
+
+    def test_when_the_quiet_side_is_the_same_the_busier_market_wins(self):
+        t = terminal(both=[market("both:BTC", "crypto:BTC"), market("both:BTC-SMALL", "crypto:BTC", unit="USDC"),
+                           market("both:QQQ", "stock:QQQ")])
+        venue = t.sources["both"]
+        for order in (venue.rows, [venue.rows[1], venue.rows[0], venue.rows[2]]):
+            venue.prices = {market.id: 100.0 for market in order}
+            traded = {"both:BTC": 7e9, "both:BTC-SMALL": 6e7, "both:QQQ": 1e6}
+            venue.quote = lambda asked, traded=traded: Quote(market=asked.id, time=NIGHT, last=100.0,
+                                                             volume_24h_usd=traded[asked.id])
+            t.catalog.markets = lambda order=order: order
+            self.assertEqual(t.ratio("BTC", "QQQ")["top"]["market"], "both:BTC")
 
     def test_only_divides_prices_from_the_same_moment(self):
         self.closes(BTC=[10.0, 20.0, 60.0], QQQ=[10.0, None, 20.0])

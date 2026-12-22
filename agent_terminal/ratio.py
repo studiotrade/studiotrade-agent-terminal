@@ -48,7 +48,7 @@ def _now(terminal: "Terminal", market: Market) -> dict:
 
 
 def _pair(terminal: "Terminal", *sides: tuple[str, list[Market]]) -> tuple[Market, Market]:
-    """Two markets of the same kind on one venue, picking the pair whose quieter side trades the most."""
+    """Two markets of the same kind on one venue, picking the pair whose quieter side trades the most, then the busier."""
     shared = [(one, two) for one, two in product(sides[0][1], sides[1][1])
               if (one.source, one.kind) == (two.source, two.kind) and one.kind != Kind.FUTURE]
     if len(shared) == 1:
@@ -57,7 +57,7 @@ def _pair(terminal: "Terminal", *sides: tuple[str, list[Market]]) -> tuple[Marke
         markets = {market.id: market for pair in shared for market in pair}
         traded = {market.id: quote.volume_24h_usd or 0 for market, quote in terminal.quotes(list(markets.values()))
                   if isinstance(quote, Quote)}
-        return max(shared, key=lambda pair: min(traded.get(market.id, -1) for market in pair))
+        return max(shared, key=lambda pair: sorted(traded.get(market.id, -1) for market in pair))
     one, two = (busiest(terminal, asset, [market for market in markets if market.kind not in REAL] or markets)
                 for asset, markets in sides)
     return one, two
