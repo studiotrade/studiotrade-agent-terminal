@@ -37,9 +37,9 @@ class Watch(unittest.TestCase):
         watch.add(self.t, "BTC", above=None, below=90)
         self.set(80)
         row = self.t.store.db.execute("select * from watches").fetchone()
-        found = self.t.catalog.markets()[0], self.t.quote(self.t.catalog.markets()[0])
-        watch._check_one(self.t, row, *found)
-        watch._check_one(self.t, row, *found)
+        quote = self.t.quote(self.t.catalog.markets()[0])
+        watch._check_one(self.t, row, quote)
+        watch._check_one(self.t, row, quote)
         self.assertEqual(len(self.events()), 1)
 
     def test_tells_you_when_it_goes_blind_and_when_it_can_see_again(self):

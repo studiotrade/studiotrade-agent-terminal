@@ -1,6 +1,6 @@
 """Coinbase: crypto spot in dollars. No account needed, and it works in the US."""
 
-from ..model import Kind, Link, Market, Quote, Unit, from_iso, number
+from ..model import Book, Candle, Kind, Link, Market, Quote, Unit, from_iso, number
 from . import base
 
 API = "https://api.exchange.coinbase.com/products"
@@ -27,14 +27,13 @@ class Source(base.Source):
                      ask=number(book["asks"][0][0]) if book["asks"] else None,
                      volume_24h_usd=last * volume if last and volume else None)
 
-    def history(self, market: Market, interval: str, limit: int) -> list[dict]:
+    def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         if interval not in SECONDS:
             raise self.unsupported(f"{interval} history", intervals=sorted(SECONDS))
         rows = self.fetch(f"{API}/{market.symbol}/candles?granularity={SECONDS[interval]}")
-        return [{"time": r[0], "open": r[3], "high": r[2], "low": r[1], "close": r[4], "volume": r[5]}
-                for r in sorted(rows)][-limit:]
+        return [Candle(time=r[0], low=r[1], high=r[2], open=r[3], close=r[4], volume=r[5]) for r in sorted(rows)][-limit:]
 
-    def book(self, market: Market) -> dict:
+    def book(self, market: Market) -> Book:
         answer = self.fetch(f"{API}/{market.symbol}/book?level=2")
-        return {"time": from_iso(answer["time"]), "bids": [[float(p), float(s)] for p, s, _ in answer["bids"][:1000]],
-                "asks": [[float(p), float(s)] for p, s, _ in answer["asks"][:1000]]}
+        return Book(time=from_iso(answer["time"]), bids=[(float(p), float(s)) for p, s, _ in answer["bids"][:1000]],
+                    asks=[(float(p), float(s)) for p, s, _ in answer["asks"][:1000]])
