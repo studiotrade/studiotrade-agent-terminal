@@ -1,3 +1,94 @@
 # Studiotrade Agent Terminal
 
 A trading terminal with no screen. Your AI agents ask it for prices, order books and history, and it tells them how old each number is and what's missing.
+
+## Why
+
+Trading terminals were built for people. They have charts, colors and a lot of windows, and an agent can't use any of that. So agents go and fetch prices themselves, and they get things wrong in ways that are hard to spot.
+
+Here's a real one. Tesla now trades around the clock on crypto exchanges, while the actual shares only trade when New York is open. Ask an agent at 3 am whether the crypto version looks cheap, and it may compare a price from this second with a share price from 12 hours ago. The gap looks like an opportunity. It might just be old news.
+
+Another: STX is a crypto token, and it's also the ticker for Seagate, the hard drive company. An agent that picks the wrong one won't know.
+
+I built this because my own agents kept running into problems like these.
+
+## How it works
+
+**It knows the difference between a thing and the places it trades.** Tesla is one asset. It has several markets: the shares themselves, perpetual futures on Bybit and Hyperliquid, and a token. Ask for Tesla and you get all of them side by side, compared with the real share price.
+
+**Every price says where it came from and how old it is.** If something is old, missing or looks wrong, the answer says so in plain words.
+
+**It asks when it isn't sure.** If you ask for STX, it tells you there are two and lets you choose.
+
+## What a question looks like
+
+This is the Tesla question at 3:46 in the morning, New York time, with a few fields left out:
+
+```text
+$ agent-terminal price tesla
+
+"real":      391.54    last trade 12 hours ago, market closed
+"markets":
+  hyperliquid:xyz:TSLA    385.24    0.7 seconds old    1.6% below the real share
+  bybit:TSLAUSDT          385.87    0.3 seconds old    1.4% below the real share
+"warnings":
+  The US market is closed. The real share price is 12 hours old, so gaps
+  against it may be out of date. It reopens at 2026-12-22T14:30:00Z.
+```
+
+The real output is JSON, so any agent can read it.
+
+## Set it up
+
+Give this to your agent:
+
+```text
+Set up the Studiotrade Agent Terminal for me from
+https://github.com/studiotrade/studiotrade-agent-terminal
+
+Read AGENTS.md first. Then ask it for the price of Tesla and explain the
+answer to me, including any warnings and anything that's missing.
+```
+
+It needs Python 3.11 or newer. There's nothing else to install, and most prices work without an account.
+
+### Real share prices
+
+Prices for the actual US shares come from [Alpaca](https://alpaca.markets), which needs a free key. You can open a paper trading account there with only an email address, and it can't touch real money. Your agent can tell you where to put the key. Please don't paste it into a chat.
+
+## What it can do today
+
+| Command | What you get |
+| --- | --- |
+| `find` | An asset and every market it trades on |
+| `price` | The price everywhere it trades, compared with the real thing |
+| `history` | Past prices or funding rates |
+| `book` | The order book, and what a trade of a given size would cost |
+| `watch` | Wakes your agent when a price crosses a level, or when the data stops |
+| `status` | What's connected, what's broken, and whether the US market is open |
+
+| Source | What it covers | Account |
+| --- | --- | --- |
+| Bybit | Crypto, stocks, commodities and currencies | None |
+| Hyperliquid | Crypto, stocks, commodities and indices | None |
+| Coinbase | Crypto in dollars | None |
+| Alpaca | Real US shares | Free key |
+
+Options, your own positions, and decentralized exchanges come next, in that order.
+
+## Is it safe?
+
+- **It can't trade.** There's no code in it that places an order. It also refuses Alpaca keys for real-money accounts.
+- **There are no outside packages.** It only uses what comes with Python, so there's nobody else's code to trust.
+- **It stays on your computer.** There's no Studiotrade server and no tracking. It only talks to the sources above.
+- **You can add your own sources.** Those run with full access to your computer, so only add code you've read.
+
+## What to watch out for
+
+- Exchanges don't always say which company or coin a market follows. When only the ticker matches, the answer says `ticker_only`. If the price is far from the others, you'll get a warning.
+- Free Alpaca prices come from IEX, one small US exchange. Its last trade can differ from the main market, especially for quieter stocks.
+- USDT and USDC are counted as one dollar each.
+- Bybit blocks people in the US and mainland China. Hyperliquid's terms restrict people in the US. Coinbase works there.
+- It's new. If a number looks wrong, please [open an issue](https://github.com/studiotrade/studiotrade-agent-terminal/issues).
+
+This is a tool for looking things up. It isn't financial advice.
