@@ -32,3 +32,25 @@ class Finding(unittest.TestCase):
         with self.assertRaises(TerminalError) as caught:
             self.t.catalog.resolve("NOPE")
         self.assertEqual(caught.exception.code, "not_found")
+
+    def test_a_name_that_is_only_mentioned_isnt_an_answer(self):
+        t = terminal(bybit=[
+            market("bybit:UVXYUSDT", "stock:UVXY", name="ProShares Ultra VIX Short-Term Futures ETF", region="US"),
+            market("bybit:SPXUSDT", "crypto:SPX", name="SPX6900"), market("bybit:US500USDT", "index:SP500"),
+            market("bybit:CORNUSDT", "crypto:CORN"), market("bybit:ETHUSDT", "crypto:ETH", name="Ethereum"),
+            market("bybit:ETHFIUSDT", "crypto:ETHFI", name="ether.fi"),
+            market("bybit:MUUSDT", "stock:MU", name="Micron Technology"),
+            market("bybit:MUUUSDT", "stock:MUU", name="Direxion Daily Micron Bull 2X")])
+        for asked, choices, says in (("VIX", ["stock:UVXY"], "isn't the name of anything"),
+                                     ("SPX", ["crypto:SPX", "index:SP500"], "more than one thing"),
+                                     ("corn", ["crypto:CORN"], "isn't the name of anything"),
+                                     ("ether", ["crypto:ETH", "crypto:ETHFI"], "isn't the name of anything")):
+            with self.subTest(asked), self.assertRaises(TerminalError) as caught:
+                t.catalog.resolve(asked)
+            self.assertEqual(sorted(c["asset"] for c in caught.exception.details["choices"]), choices)
+            self.assertIn(says, str(caught.exception))
+        self.assertIn("only mention it", t.find("VIX")["warnings"][0])
+        self.assertEqual(t.find("micron")["warnings"], [])
+        for asked, asset in (("micron", "stock:MU"), ("crypto:corn", "crypto:CORN"), ("CORNUSDT", "crypto:CORN"),
+                             ("S&P 500", "index:SP500"), ("UVXY", "stock:UVXY")):
+            self.assertEqual(t.catalog.resolve(asked)[0], asset, asked)

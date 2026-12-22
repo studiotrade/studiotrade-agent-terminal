@@ -6,13 +6,22 @@ COMMODITIES = {
     "XAU": "GOLD", "XAG": "SILVER", "XPT": "PLATINUM", "XPD": "PALLADIUM", "XCU": "COPPER",
     "CL": "WTI", "OIL": "WTI", "WTIOIL": "WTI", "BZ": "BRENT", "BRENTOIL": "BRENT", "GAS": "NATGAS",
 }
-INDICES = {"USA500": "SP500"}
-CURRENCIES = {"EUR": "EURUSD", "GBP": "GBPUSD", "JPY": "USDJPY", "KRW": "USDKRW"}
+INDICES = {"USA500": "SP500", "SPX": "SP500", "S&P 500": "SP500", "S&P500": "SP500", "NIKKEI": "JP225"}
+CURRENCIES = {"EUR": "EURUSD", "GBP": "GBPUSD", "JPY": "USDJPY", "KRW": "USDKRW", "EURO": "EURUSD",
+              "POUND": "GBPUSD", "YEN": "USDJPY"}
+MARKET_WORDS = {"BONDS", "COCOA", "COFFEE", "CORN", "COTTON", "DJI", "DOW", "DXY", "MOVE", "NDX", "RUT", "SOYBEANS", "SUGAR",
+                "VIX", "WHEAT"}
 
 
 def asset_name(kind: str, ticker: str) -> str:
     table = {"commodity": COMMODITIES, "index": INDICES, "fx": CURRENCIES}.get(kind, {})
     return f"{kind}:{table.get(ticker.upper(), ticker.upper())}"
+
+
+def is_called(name: str, text: str) -> bool:
+    """Seagate Technology is called Seagate. ProShares Ultra VIX Short-Term Futures ETF isn't called VIX."""
+    words, asked = name.upper().split(), text.upper().split()
+    return bool(asked) and words[:len(asked)] == asked
 
 
 def split_bundle(ticker: str) -> tuple[str, float]:

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from .errors import TerminalError
 from .model import Kind, Link, Market, iso, name_of
-from .names import asset_name
+from .names import MARKET_WORDS, asset_name, is_called
 from .sources.base import Source
 from .text import say
 
@@ -106,10 +106,23 @@ class Catalog:
         found = self.search(target)
         if not found:
             raise TerminalError("not_found", f"No market found for {target!r}", problems=self.terminal.problems())
-        if len(found) > 1:
-            raise TerminalError("which_one", f"{target!r} could be more than one thing. Ask again with one of these.",
-                                choices=[self._describe(name) for name in found[:12]])
-        return found[0], self._linked(found[0])
+        called = [name for name in found if self._is_called(name, target)]
+        if len(called) == 1:
+            return called[0], self._linked(called[0])
+        why = "could be more than one thing" if called else "isn't the name of anything here, but these mention it"
+        raise TerminalError("which_one", f"{target!r} {why}. If you meant one of them, ask again with its asset.",
+                            choices=[self._describe(name) for name in (called or found)[:12]])
+
+    def _is_called(self, asset: str, text: str) -> bool:
+        """Some tokens have a name that means something else in markets, such as CORN. Ask for those in full."""
+        text = text.strip().upper()
+        kind, ticker = asset.upper().split(":", 1)
+        if text == asset.upper():
+            return True
+        if text in MARKET_WORDS:
+            return kind != "CRYPTO" and text == ticker
+        return asset_name(kind.lower(), text).upper() == asset.upper() or any(
+            text == market.symbol.upper() or is_called(market.name, text) for market in self.assets()[asset])
 
     def _linked(self, asset: str) -> list[Market]:
         """All markets for an asset, checked with the venue where only the names match, plus the real share."""
@@ -154,7 +167,9 @@ class Catalog:
                 {"market": m.id, "kind": m.kind, "unit": m.unit, "link": m.link,
                  **({"units": m.units} if m.units != 1 else {})} for m in markets]})
         more = {"more": len(found) - 8} if len(found) > 8 else {}
-        return self.terminal.answer({"query": text, "found": results, **more})
+        named = any(self._is_called(asset, text) for asset in found)
+        warnings = [f"Nothing here is called {text!r}. These only mention it."] if found and not named else []
+        return self.terminal.answer({"query": text, "found": results, **more}, warnings)
 
 
 def _matches(words: list[str], text: str) -> bool:
