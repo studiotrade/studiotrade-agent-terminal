@@ -60,6 +60,11 @@ class Hours(unittest.TestCase):
             self.assertIn(says, in_words(us_session(from_iso(f"2026-12-{when}:00Z"))), when)
 
 
+    def test_before_the_bell_it_opens_today_and_closed_yesterday(self):
+        session = us_session(from_iso("2026-12-22T14:29:59Z"))
+        self.assertEqual((session["closed"], session["opens"]), ("2026-12-21T21:00:00Z", "2026-12-22T14:30:00Z"))
+
+
 class TheExchangesOwnCalendar(unittest.TestCase):
     """The weekdays listed as closed, or as closing at 1 pm, on nyse.com/markets/hours-calendars in December 2026."""
 

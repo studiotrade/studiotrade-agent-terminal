@@ -70,7 +70,9 @@ class Price(unittest.TestCase):
     def test_doesnt_suggest_a_us_key_for_a_korean_share(self):
         t = terminal(shares=(400.0, CLOSED_AT, False), bybit=[market("bybit:HYNIXUSDT", "stock:000660", region="KR")])
         t.sources["bybit"].prices = {"bybit:HYNIXUSDT": 800.0}
-        self.assertEqual(t.price("000660")["missing"][0]["why"], "No connected source covers KR shares.")
+        answer = t.price("000660")
+        self.assertEqual(answer["missing"][0]["why"], "No connected source covers KR shares.")
+        self.assertEqual(answer["warnings"], [], "New York's hours don't matter to it")
 
     def test_one_venue_down_doesnt_hide_the_others(self):
         t = terminal(**TESLA)
@@ -176,6 +178,26 @@ class WholeAnswer(unittest.TestCase):
             self.assertEqual(bool(quoted(wide).price("BTC")["warnings"]), warned, ask)
 
 
+    def test_a_seller_with_no_buyer_isnt_a_wide_market(self):
+        answer = quoted(Quote(market="venue:A", time=NIGHT, ask=150.0, last=100.0)).price("BTC")
+        self.assertEqual((answer["markets"][0]["price"], answer["warnings"]), (100.0, []))
+
+    def test_funding_that_doesnt_say_how_often_has_no_yearly_figure(self):
+        row = quoted(Quote(market="venue:A", time=NIGHT, last=100.0, funding_rate=0.0001)).price("BTC")["markets"][0]
+        self.assertEqual((row["funding_rate"], row["funding_hours"], "funding_yearly_pct" in row), (0.0001, None, False))
+
+    def test_one_perp_on_a_yield_has_nothing_to_be_compared_with(self):
+        answer = quoted(last("A", 5.0), asset="yield:US10Y").price("10Y")
+        self.assertFalse([name for name in answer["markets"][0] if name.startswith("vs_")])
+
+    def test_a_price_only_vouches_for_a_market_when_theres_another_to_compare(self):
+        def links(*quotes, **more):
+            return [row["link"] for row in quoted(*quotes, **more).price("BTC")["markets"]]
+        self.assertEqual(links(last("A", 100.0)), ["ticker_only"])
+        self.assertEqual(links(last("A", 100.0), last("B", 101.0)), ["ticker_and_price"] * 2)
+        self.assertEqual(links(last("A", 100.0), last("B", 101.0), link="confirmed"), ["confirmed"] * 2)
+
+
 class DatedFutures(unittest.TestCase):
     def setUp(self):
         self.t = quoted(last("BTC", 100.0), last("MAR", 103.0), last("JUN", 106.0),
@@ -190,6 +212,11 @@ class DatedFutures(unittest.TestCase):
             {"what": "2 dated futures", "why": "Left out. Ask with futures on to include them."}]))
         self.assertEqual(self.shown("BTC", True), ({"venue:BTC", "venue:MAR", "venue:JUN"}, []))
         self.assertEqual(self.shown("venue:MAR"), ({"venue:MAR"}, []))
+
+
+    def test_one_future_beside_one_perp_is_left_out_too(self):
+        t = quoted(last("BTC", 100.0), last("MAR", 103.0), kinds={"venue:MAR": "future"})
+        self.assertEqual([row["market"] for row in t.price("BTC")["markets"]], ["venue:BTC"])
 
 
 class OddOnesOut(unittest.TestCase):
@@ -240,7 +267,12 @@ class RealShare(unittest.TestCase):
     def test_one_market_knowing_where_its_listed_is_enough(self):
         t = self.tesla(shares=(400.0, MIDDAY), bybit=[market("bybit:TSLAUSDT", "stock:TSLA")],
                        other=[market("other:TSLA", "stock:TSLA", unit="USD", region="US")])
-        self.assertEqual(t.price("TSLA")["real"]["price"], 400.0)
+        real = t.price("TSLA")["real"]
+        self.assertEqual((real["price"], real["session"]), (400.0, "regular"))
+
+    def test_an_old_share_price_isnt_called_a_figure(self):
+        t = self.tesla(NIGHT, shares=(400.0, NIGHT - 6 * 86400))
+        self.assertNotIn("This figure", " ".join(t.price("TSLA")["warnings"]))
 
 
 class PublishedFigures(unittest.TestCase):
@@ -256,6 +288,16 @@ class PublishedFigures(unittest.TestCase):
                    kinds={"venue:REAL": "official"})
         self.assertIn("The official yield is 2 hours old", " ".join(t.price("10Y")["warnings"]))
         self.assertEqual(t.price("venue:REAL")["warnings"], [], "there's nothing to compare it with")
+
+    def test_what_a_coin_is_worth_doesnt_matter_to_a_yield(self):
+        t = quoted(last("PERP", 5.0), last("REAL", 4.9), asset="yield:US10Y", kinds={"venue:REAL": "official"}, unit="USDT")
+        self.assertNotIn("USDT", " ".join(t.price("10Y")["warnings"]))
+
+    def test_nothing_real_is_missing_when_it_isnt_or_nothing_is_traded(self):
+        for kinds, missing in (({"venue:B": "official"}, 0), ({"venue:B": "index"}, 1),
+                               ({"venue:A": "index", "venue:B": "index"}, 0)):
+            t = quoted(last("A", 100.0), last("B", 100.0), asset="index:SP500", kinds=kinds)
+            self.assertEqual(len(t.price("SPX")["missing"]), missing, kinds)
 
 
 class Busiest(unittest.TestCase):

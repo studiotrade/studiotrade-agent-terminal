@@ -169,6 +169,10 @@ class Options(unittest.TestCase):
             self.assertEqual(self.t.options("BTC", expiry="2026-12-25")["missing"],
                              [{"what": "options on other:options/BTC", "why": why}])
 
+    def test_a_venue_whose_clock_runs_fast_isnt_from_the_future(self):
+        self.venue.ages = {"bybit:options/BTC": -5}
+        self.assertEqual(self.t.options("BTC")["options"][0]["age_seconds"], 0)
+
     def test_expiries_are_in_order(self):
         months = [f"2027-0{month}-26" for month in (7, 3, 5, 1, 6, 2, 4)]
         self.list([contract("put", 100.0, -0.5, 0.6, from_iso(f"{day}T08:00:00Z")) for day in months])

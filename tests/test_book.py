@@ -101,6 +101,15 @@ class ManyBooks(unittest.TestCase):
         self.assertNotIn("you don't own the asset", " ".join(self.t.book("BTC", size=1)["warnings"]))
 
 
+    def test_a_venue_that_answers_again_isnt_still_called_broken(self):
+        usual = self.t.sources["cheap"].book
+        self.t.sources["cheap"].book = lambda asked: (_ for _ in ()).throw(TerminalError("unreachable", "No luck"))
+        for ready in (False, True):
+            self.t.book("BTC")
+            self.assertEqual(self.t.status()["sources"][0]["ready"], ready)
+            self.t.sources["cheap"].book = usual
+
+
 class WhatIsWaiting(unittest.TestCase):
     """The middle is 100, so half a percent either way is 99.5 to 100.5."""
 
@@ -120,6 +129,17 @@ class WhatIsWaiting(unittest.TestCase):
         self.assertNotIn("note", self.row(deep, [*shallow, [101.0, 1]]))
 
 
+    def test_orders_most_of_a_percent_away_arent_near(self):
+        row = self.row([[99.9, 10], [99.4, 5], [99.0, 1]], [[100.1, 10], [100.7, 20], [101.0, 1]])
+        self.assertEqual((row["buy_within_half_pct_usd"], row["sell_within_half_pct_usd"]), (1001, 999))
+
+    def test_how_old_it_is_and_what_its_of(self):
+        t = terminal(bybit=[market("bybit:BTCUSDC", "crypto:BTC", "spot", "USDC")])
+        t.sources["bybit"].book = lambda asked: Orders(time=NIGHT - 12.34, bids=[(99.0, 1.0)], asks=[(101.0, 1.0)])
+        answer = t.book("BTC")
+        self.assertEqual((answer["asset"], answer["books"][0]["age_seconds"]), ("crypto:BTC", 12.3))
+
+
 class Futures(unittest.TestCase):
     """A dated future costs something else on purpose, so it's only shown when it's the one that was asked for."""
 
@@ -134,3 +154,15 @@ class Futures(unittest.TestCase):
         t = terminal(bybit=[market("bybit:US10Y", "yield:US10Y"), market("bybit:OFFICIAL", "yield:US10Y", "official")])
         t.sources["bybit"].books = {"bybit:US10Y": {"bids": [[4.9, 1]], "asks": [[5.1, 1]]}}
         self.assertEqual([row["market"] for row in t.book("10Y")["books"]], ["bybit:US10Y"])
+
+
+class Refusals(unittest.TestCase):
+    def test_every_refusal_has_a_code_a_program_can_read(self):
+        t = terminal(shares=(76.1, NIGHT), bybit=[market("bybit:BTCUSDT", "crypto:BTC"),
+                                                  market("bybit:DVOL", "index:BTCDVOL", "index")])
+        for asked, given, code in (("BTC", {"size": 0}, "bad_size"), ("BTC", {"usd": 0}, "bad_size"),
+                                   ("BTC", {"size": 1, "usd": 1}, "bad_size"), ("DVOL", {}, "not_available"),
+                                   ("HYG", {}, "not_available")):
+            with self.subTest(asked, given=given), self.assertRaises(TerminalError) as caught:
+                t.book(asked, **given)
+            self.assertEqual(caught.exception.code, code)

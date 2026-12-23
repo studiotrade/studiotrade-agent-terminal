@@ -219,13 +219,14 @@ class Odds(unittest.TestCase):
 
     def test_only_options_worth_reading_are_used(self):
         """In-the-money ones hardly trade, some have no volatility, and some are about to expire or long gone."""
-        clean = self.lines(line(0.2, above=112.0))[0]["options_chance"]
+        lines = line(0.2, above=112.0), line(0.4, above=102.0)
+        clean = [row["options_chance"] for row in self.lines(*lines)]
         noise = [replace(option, side=Side.CALL if option.side == Side.PUT else Side.PUT, iv=3.0) for option in smile()]
         noise += [replace(option, strike=option.strike + 1, iv=None) for option in smile()]
         noise += smile(NIGHT - 86400, iv=5.0) + smile(CHRISTMAS, iv=4.0) + smile(from_iso("2027-03-26T08:00:00Z"), iv=2.0)
         self.t.sources["bybit"].contracts = {"bybit:options/BTC": noise[::-1] + smile()[::-1]}
-        row = self.ask(question([line(0.2, above=112.0)]))["questions"][0]
-        self.assertEqual((row["options_used"], row["lines"][0]["options_chance"]),
+        row = self.ask(question(list(lines)))["questions"][0]
+        self.assertEqual((row["options_used"], [line["options_chance"] for line in row["lines"]]),
                          ("bybit:options/BTC expiring 2027-01-01T08:00:00Z", clean))
 
     def test_options_say_nothing_at_either_end_of_their_strikes(self):
@@ -267,6 +268,9 @@ class Odds(unittest.TestCase):
         answer = self.ask()
         self.assertEqual(answer["missing"][0], {"what": "odds from other", "why": "Couldn't reach other"})
         self.assertIn("Couldn't reach other", self.t.status()["sources"][0]["problem"])
+        self.t.sources["bybit"].asked = {"crypto:BTC": [question([line(0.3, above=110.0)], source="bybit")]}
+        self.assertEqual(self.t.odds("BTC")["missing"], answer["missing"][:1])
+        self.t.sources["bybit"].asked = {}
         self.t.sources["other"].problem = lambda: "Needs a key"
         self.assertEqual([item["what"] for item in self.ask()["missing"]], ["odds on crypto:BTC"])
 
@@ -276,3 +280,21 @@ class Odds(unittest.TestCase):
         answer = self.ask(question([line(0.3, above=110.0, counting_since=NIGHT)]))
         self.assertEqual(answer["missing"], [{"what": "options on bybit:options/BTC", "why": "No luck"}])
         self.assertIn("No luck", self.t.status()["sources"][1]["problem"])
+
+    def test_only_the_two_nearest_strikes_count(self):
+        def said():
+            return self.lines(line(0.2, above=112.0), pays_on=PaysOn.SETTLE)[0]["options_chance"]
+        clean, wild = said(), smile()
+        for option in wild:
+            option.iv = option.iv if option.strike in (110.0, 115.0) else 2.0
+        self.t.sources["bybit"].contracts = {"bybit:options/BTC": wild}
+        self.assertEqual(said(), clean)
+
+    def test_having_nothing_to_say_isnt_an_answer(self):
+        """Most sources have no odds, and weren't asked anything over the internet."""
+        self.t.catalog.markets()
+        self.t.clock.now += 100
+        self.t.sources["other"].asked = {"crypto:BTC": [question([line(0.3, above=110.0)], source="bybit")]}
+        self.t.sources["bybit"].contracts = {}
+        self.t.odds("BTC")
+        self.assertEqual([row["last_answer"][-9:] for row in self.t.status()["sources"]], ["08:23:40Z", "08:22:00Z"])

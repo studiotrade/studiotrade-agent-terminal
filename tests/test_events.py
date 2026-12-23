@@ -70,20 +70,20 @@ class Events(unittest.TestCase):
     def test_a_split_without_a_real_price_to_compare_says_nothing_about_a_gap(self):
         self.t.sources["alpaca"].down = True
         self.list(PERP, Happening.SPLIT, NIGHT - HOUR, 10.0, done=True)
-        warnings = " ".join(self.t.price("TSLA")["warnings"])
-        self.assertIn("10-for-1 split", warnings)
-        self.assertNotIn("the gap between them", warnings)
+        self.assertEqual(self.t.price("TSLA")["warnings"][0], f"{PERP} had a 10-for-1 split at 2026-12-22T07:22:00Z. "
+                                                              "Any level noted before then is 10 times out.")
 
     def test_why_no_dividend_is_listed(self):
         missing = next(item for item in self.t.options("TSLA")["missing"] if "dividends coming up" in item["what"])
         self.assertIn("bybit lists none", missing["why"])
 
     def test_a_dividend_already_paid_leaves_no_empty_warning(self):
+        before = self.t.price("TSLA")["warnings"]
         self.list(PERP, Happening.DIVIDEND, NIGHT - HOUR, 0.25, done=True, currency="USD")
-        self.assertNotIn("", self.t.price("TSLA")["warnings"])
+        self.assertEqual(self.t.price("TSLA")["warnings"], before)
 
     def test_a_market_with_no_price_isnt_asked_about(self):
-        self.venue.down = True
         self.t.catalog.markets()
+        self.venue.down = True
         self.list(PERP, Happening.SPLIT, NIGHT - HOUR, 10.0, done=True)
         self.assertNotIn("split", " ".join(self.t.price("TSLA")["warnings"]))

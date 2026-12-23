@@ -104,6 +104,19 @@ class Funding(unittest.TestCase):
         self.assertEqual(t.history("BTC", funding=True)["market"], "bybit:PERP")
 
 
+    def test_rates_an_hour_and_a_half_apart(self):
+        t = one_market()
+        t.sources["bybit"].rates = [Rate(time=NIGHT - n * 1.5 * HOUR, rate=0.0001) for n in (2, 1, 0)]
+        self.assertEqual(t.history("BTC", funding=True, limit=3)["funding_hours"], 1.5)
+
+    def test_spot_alone_gets_the_venues_own_refusal(self):
+        t = terminal(coins=[market("coins:BTC", "crypto:BTC", "spot"), market("coins:BTC-2", "crypto:BTC", "spot")])
+        t.sources["coins"].prices = {"coins:BTC": 100.0, "coins:BTC-2": 100.0}
+        t.sources["coins"].funding = lambda asked, limit: (_ for _ in ()).throw(TerminalError("not_available", "No funding"))
+        with self.assertRaisesRegex(TerminalError, "No funding"):
+            t.history("BTC", funding=True)
+
+
 class FurtherBack(unittest.TestCase):
     """Each venue only gives so many funding rates at a time."""
 

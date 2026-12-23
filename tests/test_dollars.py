@@ -1,6 +1,7 @@
 """USDT trades at 0.99 dollars here, so anything priced in it is 1% cheaper than it looks."""
 
 import unittest
+from dataclasses import replace
 
 from agent_terminal.model import Quote
 
@@ -86,3 +87,29 @@ class Dollars(unittest.TestCase):
         self.coins.quote = lambda asked: Quote(market=asked.id, time=NIGHT, last=0.4, volume_24h_usd=9e9, **odd[asked.id]) \
             if asked.id in odd else usual(asked)
         self.assertEqual(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], 99.99)
+
+    def test_the_busiest_market_says_what_its_worth(self):
+        self.coins.rows = [replace(row, id="coins:QUIET", symbol="QUIET") if row.id == "coins:USDT-THIN" else row
+                           for row in reversed(self.coins.rows)]
+        traded = {"coins:QUIET": (0.5, 10.0), "coins:USDT": (0.99, 9e9)}
+        usual = self.coins.quote
+
+        def quote(asked):
+            if asked.id not in traded:
+                return usual(asked)
+            price, volume = traded[asked.id]
+            return Quote(market=asked.id, time=NIGHT, bid=price, ask=price, volume_24h_usd=volume)
+        self.coins.quote = quote
+        self.assertEqual(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], 99.99)
+
+    def test_the_middle_price_is_in_dollars(self):
+        rows = [market(f"coins:BTC-{n}", "crypto:BTC", "spot", "USDT") for n in range(3)]
+        self.coins.rows = [row for row in self.coins.rows if row.asset == "crypto:USDT"] + rows
+        self.coins.prices |= {row.id: 100.0 for row in rows}
+        self.assertEqual([row["vs_median_pct"] for row in self.t.price("BTC")["markets"]], [0, 0, 0])
+
+    def test_two_markets_are_shown_in_dollars_and_one_alone_isnt(self):
+        self.coins.prices |= {"coins:BTC": 99.0, "coins:BTC-T": 100.0}
+        self.coins.rows = [row for row in self.coins.rows if row.id != "coins:BTC-C"]
+        self.assertEqual([row.get("price_usd") for row in self.t.price("BTC")["markets"]], [None, 99.0])
+        self.assertNotIn("price_usd", self.t.price("coins:BTC-T")["markets"][0])

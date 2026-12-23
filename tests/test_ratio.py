@@ -129,8 +129,9 @@ class Ratio(unittest.TestCase):
         for unit, warned in (("USDC", True), ("USDT", False)):
             t = terminal(one=[market("one:BTC", "crypto:BTC")], two=[market("two:ETH", "crypto:ETH", unit=unit)])
             t.sources["one"].prices, t.sources["two"].prices = {"one:BTC": 100.0}, {"two:ETH": 50.0}
-            self.assertEqual("One is priced in USDT and the other in USDC. This counts them as equal."
-                             in t.ratio("BTC", "ETH")["warnings"], warned)
+            self.assertEqual(t.ratio("BTC", "ETH")["warnings"], [
+                "No venue has both, so this divides one:BTC by two:ETH.",
+                *["One is priced in USDT and the other in USDC. This counts them as equal."] * warned])
 
     def test_only_a_share_standing_in_for_the_real_one_can_drift(self):
         """Two coins have no real share to drift from, and the real share can't drift from itself."""
@@ -157,3 +158,18 @@ class Ratio(unittest.TestCase):
         self.t.sources["both"].quote = type(self.t.sources["both"]).quote.__get__(self.t.sources["both"])
         volumes["thin:QQQ"] = None
         self.assertEqual(self.t.ratio("BTC", "QQQ")["top"]["market"], "thin:BTC", "a quiet market beats one that's down")
+
+    def test_rows_are_oldest_first_however_many_there_are(self):
+        self.closes(BTC=[100.0] * 40, QQQ=[50.0] * 40)
+        times = [row["time"] for row in self.t.ratio("BTC", "QQQ", limit=40)["rows"]]
+        self.assertEqual((len(times), times), (40, sorted(times)))
+
+    def test_a_past_the_same_as_now_isnt_below_it(self):
+        self.closes(BTC=[100.0] * 4, QQQ=[50.0] * 4)
+        self.assertEqual(self.t.ratio("BTC", "QQQ", limit=4)["past_rows_below_now_pct"], 0)
+
+    def test_nothing_is_divided_by_a_rate_of_zero(self):
+        t = terminal(both=[market("both:BTC", "crypto:BTC"), market("both:BOJ", "rate:BOJ", "official", "percent")])
+        t.sources["both"].quote = lambda asked: Quote(market=asked.id, time=NIGHT, last=0.0 if "BOJ" in asked.id else 100.0)
+        with self.assertRaisesRegex(TerminalError, "both:BOJ has no price right now. Nobody is quoting one."):
+            t.ratio("BTC", "both:BOJ")

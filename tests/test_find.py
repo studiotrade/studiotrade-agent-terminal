@@ -154,7 +154,7 @@ class WhatPeopleType(unittest.TestCase):
 
     def test_one_of_its_markets_is_enough_to_name_it(self):
         t = terminal(**TESLA)
-        for asked in ("TSLAUSDT", "Tesla"):
+        for asked in ("TSLAUSDT", "Tesla", "tesla inc"):
             self.assertEqual(t.catalog.resolve(asked)[0], "stock:TSLA", asked)
 
     def test_bundles_are_only_what_looks_like_one(self):
@@ -204,6 +204,22 @@ class WhatFindingShows(unittest.TestCase):
                      other=[market("other:B", "crypto:B")])
         self.assertEqual([row["asset"] for row in t.find("dog")["found"]], ["crypto:B", "crypto:A"])
 
+    def test_a_share_nobody_lists_isnt_lost_among_names_that_mention_it(self):
+        t = terminal(shares=(76.1, NIGHT), bybit=[
+            market(f"bybit:T{n}USDT", f"stock:T{n}", name=f"Like HYG {n}", region="US") for n in range(9)])
+        answer = t.find("HYG")
+        self.assertEqual((answer["found"], answer["warnings"], answer.get("more")), ([
+            {"asset": "stock:HYG", "example": "alpaca:HYG", "markets": [
+                {"market": "alpaca:HYG", "kind": "stock", "unit": "USD", "link": "confirmed"}]}], [], None))
+
+    def test_finding_nothing_says_only_that(self):
+        answer = terminal(bybit=self.listed(1)).find("nothing like it")
+        self.assertEqual((answer["found"], answer["warnings"]), ([], []))
+
+    def test_a_pair_isnt_mistaken_for_a_class_of_share(self):
+        t = terminal(coinbase=[market("coinbase:BTC-USD", "crypto:BTC", "spot", "USD")])
+        self.assertEqual(t.catalog.resolve("BTC-USD")[0], "crypto:BTC")
+
     def test_two_letters_are_too_few_to_search_for(self):
         t = terminal(bybit=[market("bybit:AUSDT", "crypto:A", name="Dog one")])
         self.assertEqual([len(t.find(asked)["found"]) for asked in ("do", "dog")], [0, 1])
@@ -221,6 +237,11 @@ class WhenItHasToAsk(unittest.TestCase):
         self.assertEqual(self.refused(t, "STX").details["choices"], [
             {"asset": "stock:STX", "name": "Seagate", "markets": 2, "example": "bybit:STXXUSDT"},
             {"asset": "crypto:STX", "markets": 1, "example": "bybit:STXUSDT"}])
+
+    def test_it_doesnt_offer_a_market_nobody_explains(self):
+        t = terminal(bybit=[market("bybit:SUSDT", "stock:SOXL"), market("bybit:CUSDT", "crypto:SOXL")],
+                     other=[market("other:io:SOXL", "other:SOXL")])
+        self.assertEqual({row["asset"] for row in self.refused(t, "SOXL").details["choices"]}, {"stock:SOXL", "crypto:SOXL"})
 
     def test_it_offers_twelve_at_most(self):
         t = terminal(bybit=[market(f"bybit:T{n}USDT", f"stock:T{n}", name=f"Big widget {n}") for n in range(15)])
@@ -244,8 +265,8 @@ class WhenItHasToAsk(unittest.TestCase):
         t = terminal(bybit=[], other=[], third=[])
         t.sources["bybit"].down = t.sources["third"].down = True
         refused = self.refused(t, "NOPE")
-        self.assertIn("these didn't answer: bybit, third", str(refused))
-        self.assertEqual([row["source"] for row in refused.details["problems"]], ["bybit", "third"])
+        self.assertRegex(str(refused), "these didn't answer: (bybit, third|third, bybit)$")
+        self.assertEqual({row["source"] for row in refused.details["problems"]}, {"bybit", "third"})
 
 
 class HowFreshTheListsAre(unittest.TestCase):
