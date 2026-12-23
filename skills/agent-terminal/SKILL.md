@@ -34,7 +34,7 @@ You can name an asset (`TSLA`, `stock:STX`) or one market (`bybit:TSLAUSDT`). If
 
 `history` uses `real` if it can, or the busiest market. Each row's `time` is when it starts, and `complete` is false while it's filling.
 
-`book` lists the cheapest place to buy first. Compare `average` between markets. `cost_pct` starts from each market's own middle price, before fees, so don't rank markets by it. A `perp` or `future` is a contract. `spot` and `token` are things you'd hold.
+`book` lists the cheapest place to buy first. Compare `average_usd` between markets. `cost_pct` starts from each market's own middle price, before fees, so don't rank markets by it. A `perp` or `future` is a contract. `spot` and `token` are things you'd hold.
 
 ## Options
 

@@ -153,7 +153,7 @@ class Source(base.Source):
         return [Rate(time=int(r["fundingRateTimestamp"]) / 1000, rate=float(r["fundingRate"])) for r in reversed(rows)]
 
     def book(self, market: Market) -> Book:
-        result = self._get("orderbook", limit=200, **self._where(market))["result"]
+        result = self._get("orderbook", limit=1000, **self._where(market))["result"]
         return Book(time=result["ts"] / 1000, bids=[(float(p), float(s)) for p, s in result["b"]],
                     asks=[(float(p), float(s)) for p, s in result["a"]])
 
