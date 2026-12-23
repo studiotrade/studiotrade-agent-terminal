@@ -22,7 +22,6 @@ breaks = [
     '''agent_terminal/book.py book: `row['kind'] in (Kind.PERP, Kind.FUTURE)` became `row['kind'] not in (Kind.PERP, Kind.FUTURE)`''',
     '''agent_terminal/book.py _fill: `0` became `1` #2''',
     '''agent_terminal/catalog.py Listed: `0.0` became `1.0`''',
-    '''agent_terminal/catalog.py Catalog._linked: `if asset.startswith('stock:')` is always True''',
     '''agent_terminal/catalog.py Catalog._linked: `''` became `'~'`''',
     '''agent_terminal/catalog.py Catalog._confirm: `'learned'` became `'learned~'`''',
     '''agent_terminal/names.py is_called: without `bool(asked)`''',

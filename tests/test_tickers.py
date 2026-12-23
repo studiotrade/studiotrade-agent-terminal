@@ -153,6 +153,7 @@ class CoinOrShare(unittest.TestCase):
         for ticker, others in (("F", ["commodity:F", "crypto:F"]), ("NIU", ["crypto:NIULAI", "crypto:NIUX"])):
             choices = [row["asset"] for row in self.refused(t, ticker).details["choices"]]
             self.assertEqual((sorted(choices[:-1]), choices[-1]), (others, f"stock:{ticker}"))
+            self.assertNotIn("missing", self.refused(t, ticker).details)
 
         t.sources["alpaca"].key = False
         self.assertEqual(self.refused(t, "NIU").details["missing"], [{
