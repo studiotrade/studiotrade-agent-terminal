@@ -236,10 +236,15 @@ class Line:
     """One yes or no you can buy, which pays 1 if it's yes. So a price of 0.25 is a 25% chance.
 
     Yes needs a price above `above`, below `below`, or between the two. A decision has an `outcome` instead.
-    Sizes are how many are on offer. `counting_since` is when a touch starts to count, if the venue says.
+    `decided_by` is whose price or word settles it, and `rules` is what the venue says a yes needs. `time` is when
+    the prices were true. `counting_since` is when a touch starts to count, if the venue says.
     """
 
     market: str
+    ends: float
+    decided_by: str
+    rules: str = ""
+    time: float | None = None
     above: float | None = None
     below: float | None = None
     outcome: str = ""
@@ -253,19 +258,12 @@ class Line:
 
 @dataclass(kw_only=True)
 class Question:
-    """Lines on the same thing with the same end. `decided_by` is whose price or word settles it.
-
-    `time` is when the prices were true, and `rules` is what the venue says a yes needs.
-    """
+    """Lines a venue lists together. Each has its own rules, end and age, because one venue's lines can differ."""
 
     source: str
     title: str
     pays_on: PaysOn
-    ends: float
-    decided_by: str
     lines: list[Line]
-    rules: str = ""
-    time: float | None = None
 
 
 def name_of(markets: list[Market]) -> str:

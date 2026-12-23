@@ -110,9 +110,12 @@ class OwnRules(unittest.TestCase):
                           for by in ("2026-12-25", "2026-12-31") for question in self.ask(by=by)],
                          [("2026-12-26T04:59:59Z", [17500]), (YEAR_END, [40000])])
         self.setUp()
-        self.polymarket(on_polymarket("↑ 60,000", "Yes.", endDate="2027-01-01T04:00:00Z"), on_polymarket("↓ 40,000", "Yes."))
-        ends = {line["market"]: line.get("ends", question["ends"]) for question in self.ask() for line in question["lines"]}
-        self.assertEqual(ends, {"polymarket:↑ 60,000": "2027-01-01T04:00:00Z", "polymarket:↓ 40,000": "2027-01-01T05:00:00Z"})
+        self.polymarket(on_polymarket("↑ 60,000", "Yes.", endDate="2027-01-01T04:00:00Z"),
+                        on_polymarket("↓ 40,000", "Yes."))
+        ends = {line["market"]: line.get("ends", question.get("ends"))
+                for question in self.ask() for line in question["lines"]}
+        self.assertEqual(ends, {"polymarket:↑ 60,000": "2027-01-01T04:00:00Z",
+                                "polymarket:↓ 40,000": "2027-01-01T05:00:00Z"})
 
     def test_each_line_has_its_own_age(self):
         """An hour-old price used to look two seconds old beside a newer one."""

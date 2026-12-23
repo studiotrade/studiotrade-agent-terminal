@@ -43,17 +43,16 @@ class Source(base.Source):
             page = self.fetch(f"{API}{tag}&after_cursor={page['next_cursor']}")
 
 
-def _decided_by(event: dict) -> str:
-    """Where it looks the price up. Some events only say so in the rules."""
-    first = event["markets"][0]
-    found = event.get("resolutionSource") or first.get("resolutionSource") or first["description"]
+def _decided_by(event: dict, market: dict) -> str:
+    """Where it looks the price up. Some only say so in the rules."""
+    found = market.get("resolutionSource") or event.get("resolutionSource") or market["description"]
     page = re.search(r"//(?:www\.)?(\S+)", found)
     return unquote(page[1]).rstrip("/.") if page else ""
 
 
 def _asset(event: dict) -> str | None:
     """The page that decides it names the asset more reliably than the title does."""
-    title, page = event["title"], _decided_by(event)
+    title, page = event["title"], _decided_by(event, event["markets"][0])
     years = re.search(r"(\d+)-year Treasury yield", title)
     ticker = re.search(r"\(([A-Z]+)\)", title)
     if years:
@@ -73,29 +72,27 @@ def _asset(event: dict) -> str | None:
 
 
 def _questions(event: dict) -> list[Question]:
-    """When a level is hit, that market pays and a new one opens that only counts from then. Keep those apart."""
+    """One event can mix rules for highs, for lows and for levels opened again. Keep those apart."""
     pays_on = PaysOn.DECISION if _asset(event) == "rate:FED" else PaysOn.SETTLE if event["tag"] == SETTLES else PaysOn.TOUCH
-    fresh = [market for market in event["markets"] if FROM_CREATION.search(market["description"])]
-    groups = (fresh, [market for market in event["markets"] if market not in fresh])
-    found = []
-    for group in groups:
-        lines = [line for market in group if (line := _line(event, market, pays_on, group is fresh))]
-        if lines:
-            found.append(Question(source="polymarket", title=as_written(event["title"]), pays_on=pays_on,
-                                  ends=_end(event["endDate"]), decided_by=as_written(_decided_by(event)), lines=lines,
-                                  rules=as_written(group[0]["description"]),
-                                  time=max(from_iso(market["updatedAt"]) for market in group)))
-    return found
+    same_rules: dict[str, list[Line]] = {}
+    for market in event["markets"]:
+        if line := _line(event, market, pays_on):
+            same_rules.setdefault(line.rules, []).append(line)
+    return [Question(source="polymarket", title=as_written(event["title"]), pays_on=pays_on, lines=lines)
+            for lines in same_rules.values()]
 
 
-def _line(event: dict, market: dict, pays_on: PaysOn, fresh: bool) -> Line | None:
+def _line(event: dict, market: dict, pays_on: PaysOn) -> Line | None:
     name = market.get("groupItemTitle") or ""
     words = f"{event['title']} {market['question']}"
     terms = _decision(name) if pays_on == PaysOn.DECISION else _levels(words, name, pays_on)
     if not terms:
         return None
-    since = max(from_iso(market["createdAt"]), _first_day(event["title"])) if fresh and pays_on == PaysOn.TOUCH else None
-    return Line(market=f"polymarket:{market['slug']}", bid=number(market.get("bestBid")) or None,
+    fresh = pays_on == PaysOn.TOUCH and FROM_CREATION.search(market["description"])
+    since = max(from_iso(market["createdAt"]), _first_day(event["title"])) if fresh else None
+    return Line(market=f"polymarket:{market['slug']}", ends=_end(market.get("endDate") or event["endDate"]),
+                decided_by=as_written(_decided_by(event, market)), rules=as_written(market["description"]),
+                time=from_iso(market["updatedAt"]), bid=number(market.get("bestBid")) or None,
                 ask=number(market.get("bestAsk")) or None, volume_24h_usd=number(market.get("volume24hr")),
                 counting_since=since, **terms)
 

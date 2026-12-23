@@ -75,7 +75,6 @@ class Kalshi(unittest.TestCase):
             self.assertEqual(self.ask("crypto:BTC", series, bet())[0].pays_on, pays_on, series)
 
     def test_the_whole_answer(self):
-        """The last market to close decides when it ends."""
         def fetch(url):
             asked.append(url)
             return {"events": [
@@ -88,13 +87,14 @@ class Kalshi(unittest.TestCase):
         found = kalshi.Source({}, fetch).questions("index:DXY", [])
         self.assertEqual(asked, ["https://api.elections.kalshi.com/trade-api/v2/events?status=open&with_nested_markets=true"
                                  "&limit=200&series_ticker=KXDXYHIT"])
-        opened = from_iso("2026-12-04T18:40:00Z")
+        same = {"decided_by": "CF Benchmarks and Kalshi", "rules": ISSUED + "\n\nA quick spike may not count.",
+                "counting_since": from_iso("2026-12-04T18:40:00Z")}
         self.assertEqual(found, [Question(
-            source="kalshi", title="How high will it get?", pays_on="touch", ends=from_iso("2027-01-02T04:59:59Z"),
-            decided_by="CF Benchmarks and Kalshi", rules=ISSUED + "\n\nA quick spike may not count.", lines=[
+            source="kalshi", title="How high will it get?", pays_on="touch", lines=[
                 Line(market="kalshi:A", above=50000, bid=0.23, ask=0.24, bid_size=20.5, ask_size=3213.25,
-                     counting_since=opened),
-                Line(market="kalshi:B", above=60000, bid=0.05, ask=0.07, bid_size=7, ask_size=8, counting_since=opened)])])
+                     ends=from_iso("2027-01-01T04:59:59Z"), **same),
+                Line(market="kalshi:B", above=60000, bid=0.05, ask=0.07, bid_size=7, ask_size=8,
+                     ends=from_iso("2027-01-02T04:59:59Z"), **same)])])
 
     def test_levels(self):
         for strikes, expected in (({}, (50000, None)), ({"floor_strike": None, "cap_strike": 40000}, (None, 40000)),
@@ -126,7 +126,7 @@ class Kalshi(unittest.TestCase):
         rules = "If there's a Hike of >25bps, then <Yes>.\n[1] https://example.com/?a=b&c=~d"
         asked = self.ask("rate:FED", "KXFEDDECISION", *(bet(yes_sub_title=name, rules=rules) for name in outcomes))[0]
         self.assertEqual([line.outcome for line in asked.lines], outcomes)
-        self.assertEqual(asked.rules, rules + "\n\nA quick spike may not count.")
+        self.assertEqual(asked.lines[0].rules, rules + "\n\nA quick spike may not count.")
 
     def test_only_asks_about_what_it_lists(self):
         self.assertEqual((self.ask("stock:F", ""), self.asked), (None, []))

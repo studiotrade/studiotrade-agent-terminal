@@ -1,6 +1,6 @@
 import unittest
 
-from agent_terminal.model import Happening, Kind, Line, PaysOn, Question, Quote, TimeFrom, from_iso, iso
+from agent_terminal.model import Happening, Kind, Line, Quote, TimeFrom, from_iso, iso
 
 from .fakes import NIGHT, market
 
@@ -24,11 +24,11 @@ class Model(unittest.TestCase):
 
     def test_what_a_venue_leaves_out_stays_empty(self):
         bare = market("bybit:BTCUSDT", "crypto:BTC")
-        question = Question(source="bybit", title="Invented", pays_on=PaysOn.TOUCH, ends=NIGHT, decided_by="Bybit", lines=[])
+        line = Line(market="yes", ends=NIGHT, decided_by="Bybit")
         quote = Quote(market="bybit:BTCUSDT", time=NIGHT)
         self.assertEqual((bare.name, bare.region, bare.words), ("",) * 3)
-        self.assertEqual((quote.note, Line(market="yes").outcome, question.rules), ("",) * 3)
-        self.assertEqual((quote.time_from, question.time), ("exchange", None))
+        self.assertEqual((quote.note, line.outcome, line.rules), ("",) * 3)
+        self.assertEqual((quote.time_from, line.time), ("exchange", None))
 
     def test_times_are_in_utc_to_the_second(self):
         self.assertEqual((iso(NIGHT + 0.75), iso(None)), ("2026-12-22T08:22:00Z", None))

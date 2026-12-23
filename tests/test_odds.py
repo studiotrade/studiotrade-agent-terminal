@@ -1,23 +1,26 @@
 import unittest
 from dataclasses import replace
+from functools import partial
 from math import erfc, exp, log, pi, sqrt
 
+from agent_terminal import model
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import Line, Option, PaysOn, Question, Side, from_iso
+from agent_terminal.model import Option, PaysOn, Question, Side, from_iso
 
 from .fakes import NIGHT, market, terminal
 
 DECEMBER, CHRISTMAS = from_iso("2027-01-01T05:00:00Z"), from_iso("2026-12-25T08:00:00Z")
 NEW_YEAR = from_iso("2027-01-01T08:00:00Z")
+Line = partial(model.Line, ends=DECEMBER, decided_by="An invented price", time=NIGHT)
 
 
 def line(chance, above=None, below=None, gap=0.02, **more):
     return Line(market="other:1", above=above, below=below, bid=chance - gap / 2, ask=chance + gap / 2, **more)
 
 
-def question(lines, pays_on=PaysOn.TOUCH, ends=DECEMBER, source="other", **more):
-    return Question(**{"source": source, "title": "What will it hit?", "pays_on": pays_on, "ends": ends,
-                       "decided_by": "An invented price", "lines": lines, "time": NIGHT, **more})
+def question(lines, pays_on=PaysOn.TOUCH, ends=DECEMBER, source="other", **every_line):
+    return Question(source=source, title="What will it hit?", pays_on=pays_on,
+                    lines=[replace(line, ends=ends, **every_line) for line in lines])
 
 
 def smile(expiry=NEW_YEAR, iv=0.6, rising=0.0):
@@ -70,8 +73,9 @@ class Odds(unittest.TestCase):
         self.assertEqual([row["chance"] for row in answer["questions"][0]["lines"]], [None, None])
         self.assertIn("2 of the 2 lines", answer["warnings"][0])
 
-    def test_no_buyers_at_all_means_a_low_chance(self):
-        self.assertEqual(self.lines(Line(market="other:1", above=120.0, ask=0.02))[0]["chance"], 0.01)
+    def test_a_missing_side_means_no_chance_is_given(self):
+        for side in ({"ask": 0.02}, {"bid": 0.98}):
+            self.assertIsNone(self.lines(Line(market="other:1", above=120.0, **side))[0]["chance"])
 
     def test_keeps_the_least_certain_lines_or_the_ones_you_name(self):
         lines = [line(chance, above=level) for level, chance in ((105.0, 0.75), (110.0, 0.45), (115.0, 0.2), (120.0, 0.05))]
@@ -133,6 +137,13 @@ class Odds(unittest.TestCase):
         self.assertEqual([item["what"] for item in answer["missing"]], ["how old the prices on other are"])
         self.assertNotIn("age_seconds", answer["questions"][0])
 
+    def test_one_price_with_no_time_is_enough_to_say_so(self):
+        """The line that has a time keeps its age, and it isn't lent to the one that doesn't."""
+        lines = [line(0.3, above=110.0, counting_since=NIGHT), line(0.4, above=105.0, counting_since=NIGHT, time=None)]
+        answer = self.ask(Question(source="other", title="What will it hit?", pays_on=PaysOn.TOUCH, lines=lines))
+        self.assertEqual([item["what"] for item in answer["missing"]], ["how old the prices on other are"])
+        self.assertEqual([row.get("age_seconds") for row in answer["questions"][0]["lines"]], [None, 0])
+
     def test_one_venue_being_down_doesnt_hide_the_others(self):
         self.t.catalog.markets()
         self.t.sources["bybit"].down = True
@@ -177,7 +188,7 @@ class Odds(unittest.TestCase):
             "asked": "2026-12-22T08:22:00Z", "asset": "crypto:BTC", "by": "2026-12-31", "questions": [{
                 "source": "other", "question": "What will it hit?", "pays_on": "touch", "ends": "2027-01-01T05:00:00Z",
                 "decided_by": "An invented price", "rules": "Any trade counts", "age_seconds": 30.3,
-                "options_used": "bybit:options/BTC expiring 2027-01-01T08:00:00Z", "lines": [
+                "options_used": "bybit:options/BTC expiring 2027-01-01T08:00:00Z", "options_age_seconds": 0, "lines": [
                     {"market": "other:1", "above": 110.0, "chance": 0.3, "bid": 0.29, "ask": 0.31, "bid_size": 5.0,
                      "ask_size": 7.0, "volume_24h_usd": 900.0, "counting_since": "2026-12-22T08:22:00Z"},
                     {"market": "other:1", "above": 125.0, "chance": 0.5, "bid": 0.49, "ask": 0.51, "options_chance": None,

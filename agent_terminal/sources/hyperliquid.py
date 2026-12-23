@@ -158,20 +158,17 @@ class Source(base.Source):
         mark = number(self._numbers(ours[symbol]).get("markPx")) if touch else None
         if touch and mark is None:
             raise TerminalError("no_price", f"It has no price for {symbol}, so it isn't clear which side each touch is on")
-        lines, times = [], []
+        lines = []
         for outcome, level in listed:
             book = self.book(Market(id=market_id, source=self.name, symbol=f"#{outcome['outcome'] * 10}",
                                     asset=ours[symbol].asset, kind=Kind.PERP, unit=Unit.USD, link=Link.CONFIRMED))
-            times.append(book.time)
             below = touch and mark is not None and level < mark
             (bid, bid_size), (ask, ask_size) = (side[0] if side else (None, None) for side in (book.bids, book.asks))
-            lines.append(Line(market=f"hyperliquid:#{outcome['outcome'] * 10}", above=None if below else level,
+            lines.append(Line(market=f"hyperliquid:#{outcome['outcome'] * 10}", ends=ends, decided_by=price,
+                              rules=as_written(outcome["description"]), time=book.time, above=None if below else level,
                               below=level if below else None, bid=bid, ask=ask, bid_size=bid_size, ask_size=ask_size))
         return Question(source=self.name, title=f"{symbol} {'touches' if touch else 'ends above'}",
-                        pays_on=PaysOn.TOUCH if touch else PaysOn.SETTLE,
-                        ends=ends,
-                        decided_by=price, lines=lines, time=min(times),
-                        rules=as_written(listed[0][0]["description"]))
+                        pays_on=PaysOn.TOUCH if touch else PaysOn.SETTLE, lines=lines)
 
 
 def _when(text: str) -> float:
