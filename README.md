@@ -114,7 +114,8 @@ Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and K
 
 ## What to watch out for
 
-- Exchanges don't always say which company or coin a market follows. When only the ticker matches, the answer says `ticker_only`. A small coin can also share its ticker with a US company, such as `F` or `T`. Then it asks which one you mean, or tells you it couldn't check. The biggest coins, such as `BTC`, always mean the coin. If the price is far from the others, you'll get a warning.
+- Exchanges don't always say which company or coin a market follows. When only the ticker matches, the answer says `ticker_only`. If the price is far from the others, you'll get a warning.
+- A small coin can have the same ticker as a US company, such as `F` or `T`. For well-known companies, it asks which one you mean. For the rest, it can only check if you have an Alpaca key, and says so if it couldn't. The biggest coins, such as `BTC` and `ETH`, always mean the coin.
 - Options on crypto exchanges aren't the same contracts as the ones on CME or US stock exchanges. On Bybit, one contract covers one coin or one share and pays out in USDT. Its Tesla options are options on Bybit's Tesla perpetual, and the perpetual can drift from the real share. Deribit has two kinds of Bitcoin option, and one is priced and paid in bitcoin. Every answer states these terms.
 - A free Alpaca key gets live trades from one small exchange, IEX, and the whole US market 15 minutes late. A share's price is whichever traded last, and the answer says which. Its history is the whole market, so it stops 15 minutes ago.
 - Venues price things in dollars, USDT or USDC. USDT is usually worth slightly less than a dollar, so comparisons use its price right now. USDC is counted as one dollar.

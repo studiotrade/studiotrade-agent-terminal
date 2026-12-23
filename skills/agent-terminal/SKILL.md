@@ -58,7 +58,7 @@ A failed command returns `error` and `message`, and exits 1.
 - **`real`**: the actual share, or the official yield. A free Alpaca key adds every US ticker, and the `AGENTS.md` beside the command explains how.
 - **`vs_real_pct` or `vs_median_pct`**: how far a market is from `real`, or the middle of its markets. `vs_official_points` is for yields and rates.
 - **`price`**: halfway between the best buy and sell orders.
-- **`link`**: how sure we are what a market tracks. `confirmed` is the venue's word, `ticker_and_price` means the name matches and the price is within 2% of the others, and `ticker_only` is the name alone.
+- **`link`**: how sure we are what a market tracks. `confirmed` is the venue's word, `ticker_and_price` means the name matches and the price is within 2% of the others, `ticker_only` is the name alone, and `unchecked` may not exist.
 - **`units`**: bundles, such as 1000PEPE. Prices are already for one.
 - **`funding_rate`**: a fraction (0.0001 is 0.01%), paid every `funding_hours` hours. When it's positive, buyers pay sellers. Compare `funding_yearly_pct`.
 
