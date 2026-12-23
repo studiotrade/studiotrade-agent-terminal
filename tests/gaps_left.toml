@@ -58,7 +58,6 @@ breaks = [
     '''agent_terminal/store.py Store.__init__: `384` became `768`''',
     '''agent_terminal/net.py _fetch_once: `'utf-8'` became `'utf-8~'`''',
     '''agent_terminal/sources/__init__.py load_sources: without `extra.is_dir()`''',
-    '''agent_terminal/sources/__init__.py load_sources: `'agent_terminal.sources.'` became `'agent_terminal.sources.~'`''',
     '''agent_terminal/sources/__init__.py load_sources: `if not spec or not spec.loader` is always False''',
     '''agent_terminal/sources/__init__.py load_sources: without `not spec`''',
     '''agent_terminal/sources/__init__.py load_sources: without `not spec.loader`''',

@@ -112,8 +112,9 @@ class Catalog:
 
     def _is_a_share_elsewhere(self, name: str, source: Source) -> bool:
         """A source of shares takes any name that starts with its own for a share, so nobody else can use one."""
-        owner = self._source_called(name.partition(":")[0])
-        return owner is not None and owner is not source and _share(owner, "A") is not None
+        prefix, _, ticker = name.partition(":")
+        owner = self._source_called(prefix)
+        return owner is not None and owner is not source and _share(owner, ticker) is not None
 
     def _source_called(self, name: str) -> Source | None:
         return next((source for source in self.terminal.sources.values() if source.name.lower() == name.lower()), None)
@@ -355,9 +356,9 @@ def _share(source: Source, ticker: str) -> Market | None:
 
 
 def _share_on(source: Source, asset: str, region: str, name: str) -> Market | None:
-    """Its name always starts with the source's own, so asking for it by name comes back to the same source."""
+    """Named after the source and the ticker, so asking for it by name comes back to the same share."""
     share = source.market_for(asset, region, name)
-    return share and replace(share, id=f"{source.name}:{share.id.split(':', 1)[-1]}")
+    return share and replace(share, id=f"{source.name}:{asset.partition(':')[2]}")
 
 
 def _named(target: str, markets: list[Market]) -> Market | None:

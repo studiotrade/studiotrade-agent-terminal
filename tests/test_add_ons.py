@@ -120,6 +120,11 @@ class BorrowedNames(unittest.TestCase):
         t.sources["mine"].prices = {"coins:KAS": 5.0}
         self.assertEqual((t.price("coins:KAS")["asset"], t.catalog.problems), ("crypto:KAS", []))
 
+    def test_a_source_of_shares_can_also_have_a_list(self):
+        t = terminal(shares=(76.1, NIGHT))
+        t.sources["alpaca"].markets = lambda: [market("alpaca:HYG", "stock:HYG", "stock", "USD")]
+        self.assertEqual(([row.id for row in t.catalog.markets()], t.catalog.problems), (["alpaca:HYG"], []))
+
     def test_a_second_source_of_shares_always_uses_its_own_name(self):
         """It was copied from Alpaca's and still calls its shares alpaca:."""
         t = terminal(shares=(400.0, NIGHT, False), bybit=TESLA["bybit"])
