@@ -106,9 +106,9 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
                         "site.")
     elif real and real["kind"] == Kind.OFFICIAL and real["age_seconds"] > OLD_FIGURE_SECONDS:
         warnings.append(f"This figure is {span(real['age_seconds'])} old. Anything decided since then isn't in it.")
+    middle = statistics.median(prices) if len(prices) > 1 else None
     for row in rows:
-        apart = abs(in_dollars[row["market"]] / statistics.median(prices) - 1)
-        if row["link"] == Link.TICKER_ONLY and len(prices) > 1 and apart < 0.02:
+        if row["link"] == Link.TICKER_ONLY and middle and abs(in_dollars[row["market"]] / middle - 1) < 0.02:
             row["link"] = Link.TICKER_AND_PRICE
     if (why := NOTHING_REAL.get(asset.split(":")[0])) and not real and any(row["kind"] not in NOT_TRADED for row in rows):
         missing.append({"what": f"the real price behind {asset}", "why": f"No connected source has it. {why}"})
@@ -168,11 +168,15 @@ def busiest(terminal: "Terminal", asset: str, markets: list[Market]) -> Market:
 
 def strangers(prices: dict[str, float], real: float | None = None) -> list[str]:
     """Markets priced so differently that they're probably not the same thing."""
+    if not real and not any(prices.values()):
+        return []
     if not real and len(prices) == 2:
         (one, a), (two, b) = prices.items()
-        far = abs(a / b - 1) * 100
+        far = abs(a - b) / abs(b or a) * 100
         return [f"{one} and {two} are {far:.0f}% apart. They may not track the same thing."] if far > FAR_APART_PCT else []
-    middle = real or (statistics.median(prices.values()) if prices else 0)
+    middle = real or statistics.median(prices.values())
+    if not middle:
+        return ["The middle price is zero, so how far apart these are can't be given as a percentage."]
     return [f"{market} is {(price / middle - 1) * 100:+.0f}% from the {'real share' if real else 'middle price'}. "
             "It may not track the same thing." for market, price in prices.items()
             if abs(price / middle - 1) * 100 > FAR_APART_PCT]

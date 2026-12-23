@@ -144,6 +144,25 @@ class WholeAnswer(unittest.TestCase):
             "time": "2026-12-22T08:22:00Z", "time_from": "exchange", "age_seconds": 0, "link": "ticker_only",
             "vs_median_pct": -3.0})
 
+    def test_a_rate_of_zero_is_compared_like_any_other(self):
+        """Borrowing can cost nothing, and a percentage of nothing means nothing."""
+        no_percentage = ["The middle price is zero, so how far apart these are can't be given as a percentage."]
+        far = ["venue:A and venue:B are 100% apart. They may not track the same thing."]
+        below = ["venue:A and venue:B are 200% apart. They may not track the same thing."]
+        for prices, warnings in (([0.0], []), ([1.0, -1.0], below), ([0.0, 0.0], []), ([0.0, 5.0], far), ([5.0, 0.0], far),
+                                 ([0.0, 0.0, 0.0], []), ([0.0, 0.0, 5.0], no_percentage)):
+            quotes = [last(name, price) for name, price in zip("ABC", prices, strict=False)]
+            kinds = {quote.market: "loan" for quote in quotes}
+            answer = quoted(*quotes, asset="borrow:USDT", kinds=kinds).price("borrow:USDT")
+            self.assertEqual(([row["price"] for row in answer["markets"]], answer["warnings"]), (prices, warnings))
+            self.assertEqual({row["link"] for row in answer["markets"]}, {"ticker_only"}, prices)
+
+    def test_a_market_at_zero_is_far_from_an_official_rate_that_isnt(self):
+        kinds = {"venue:OFFICIAL": "official", "venue:A": "loan"}
+        answer = quoted(last("OFFICIAL", 4.0), last("A", 0.0), asset="rate:FED", kinds=kinds).price("fed")
+        self.assertEqual(answer["markets"][0]["vs_real_pct"], -100)
+        self.assertIn("venue:A is -100% from the", " ".join(answer["warnings"]))
+
     def test_a_bundle_says_how_many_it_holds(self):
         self.assertEqual(quoted(last("A", 4.0), units=1000.0).price("BTC")["markets"][0]["units"], 1000)
 

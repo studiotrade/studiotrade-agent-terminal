@@ -173,3 +173,11 @@ class Ratio(unittest.TestCase):
         t.sources["both"].quote = lambda asked: Quote(market=asked.id, time=NIGHT, last=0.0 if "BOJ" in asked.id else 100.0)
         with self.assertRaisesRegex(TerminalError, "both:BOJ has no price right now. Nobody is quoting one."):
             t.ratio("BTC", "both:BOJ")
+
+    def test_past_rows_where_the_bottom_was_zero_are_left_out_and_it_says_so(self):
+        self.closes(BTC=[100.0, 0.0, 100.0], QQQ=[0.0, 50.0, 50.0])
+        answer = self.t.ratio("BTC", "QQQ", limit=3)
+        self.assertEqual([row["ratio"] for row in answer["rows"]], [0.0, 2.0])
+        self.assertEqual(answer["warnings"][-1], "Past rows left out because both:QQQ was at zero: 1.")
+        self.closes(BTC=[100.0, 100.0], QQQ=[50.0, 50.0])
+        self.assertNotIn("left out", " ".join(self.t.ratio("BTC", "QQQ", limit=2)["warnings"]))
