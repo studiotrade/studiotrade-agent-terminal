@@ -18,6 +18,7 @@ from agent_terminal import feed
 from agent_terminal.greeks import greeks, price
 from agent_terminal.hours import us_session
 from agent_terminal.model import Chain, Happening, Kind, Market, Option, Side, Unit, from_iso, iso
+from agent_terminal.names import ONLY_ODDS
 from agent_terminal.sources import bybit, deribit, hyperliquid, load_sources
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal, load_config
@@ -182,6 +183,16 @@ def odds(terminal: Terminal, market: Market) -> Iterator[str]:
                 yield f"{line['market']} says {line['chance']} by {date}, and options say {line['options_chance']}"
 
 
+def decisions(terminal: Terminal, market: Market) -> Iterator[str]:
+    """Two outcomes with one name can't be told apart, so an agent could give the odds of the wrong one."""
+    for bank in sorted(set(ONLY_ODDS.values())):
+        for date in terminal.odds(bank)["dates"]:
+            for question in terminal.odds(bank, by=date["by"], lines=500)["questions"]:
+                names = [line["outcome"] for line in question["lines"] if "outcome" in line]
+                if len(set(names)) != len(names):
+                    yield f"{question['question']} on {question['source']} has two outcomes with the same name: {names}"
+
+
 def counted_twice(terminal: Terminal, market: Market) -> Iterator[str]:
     """Hyperliquid doesn't say its open interest counts both sides, so add up the accounts in its smallest markets."""
     def ask(kind: str, **query: str) -> Any:
@@ -342,6 +353,7 @@ def main() -> int:
             *((prices, market) for market in everything if market.id in BITCOIN),
             *((yields, market) for market in everything if market.id in YIELDS),
             *((overnight, market) for market in everything if market.id in OVERNIGHT),
+            *((decisions, market) for market in everything if market.id == "nyfed:TARGET"),
             *((same_target, market) for market in everything if market.id == "nyfed:TARGET"),
             *((central_banks, market) for market in everything if market.id in CENTRAL_BANKS),
             *((borrowing, market) for market in everything if market.id in BORROWING),
