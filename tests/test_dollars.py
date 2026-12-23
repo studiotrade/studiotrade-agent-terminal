@@ -118,3 +118,17 @@ class Dollars(unittest.TestCase):
         usual = self.coins.quote
         self.coins.quote = lambda asked: replace(usual(asked), volume_24h_usd=None)
         self.assertIn(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], (99.99, 50.5))
+
+    def test_a_coin_that_has_lost_its_value_doesnt_make_the_same_price_look_different(self):
+        """At 80 cents a coin, 500 of them are 400 dollars. Both commands have to say the same about that."""
+        self.coins.prices["coins:USDT"], self.coins.prices["coins:BTC"] = 0.8, 100.0
+        for in_coins, strange in ((495.0, False), (396.0, True)):
+            self.t.store.save("usdt", 0, 0)
+            self.t.sources["bybit"].prices = {"bybit:TSLAUSDT": in_coins}
+            answer = self.t.price("TSLA")
+            self.assertEqual(any("may not track" in warning for warning in answer["warnings"]), strange, in_coins)
+            self.assertEqual({row["link"] for row in answer["markets"]}, {"ticker_only" if strange else "ticker_and_price"})
+            for name, ask in (("bybit", in_coins), ("other", 396.0)):
+                self.t.sources[name].books = {self.t.sources[name].rows[0].id: self.asks(ask)}
+            warnings = self.t.book("TSLA")["warnings"]
+            self.assertEqual(any("may not track" in warning for warning in warnings), strange, in_coins)

@@ -8,11 +8,13 @@ from unittest import mock
 from agent_terminal import store
 from agent_terminal.store import Store
 
+from .fakes import FOLDER
+
 
 class Private(unittest.TestCase):
     def setUp(self):
         self.addCleanup(os.umask, os.umask(0o022))
-        self.folder = Path(tempfile.mkdtemp())
+        self.folder = Path(tempfile.mkdtemp(dir=FOLDER.name))
 
     def test_other_people_cant_read_what_it_remembers_even_in_an_open_folder(self):
         self.folder.chmod(0o755)
@@ -37,7 +39,7 @@ class Private(unittest.TestCase):
 
 class Memory(unittest.TestCase):
     def setUp(self):
-        self.path = Path(tempfile.mkdtemp()) / "t.db"
+        self.path = Path(tempfile.mkdtemp(dir=FOLDER.name)) / "t.db"
         self.store = Store(self.path)
 
     def test_a_saved_price_expires(self):

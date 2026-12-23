@@ -24,6 +24,14 @@ class Outages(unittest.TestCase):
         t.price("BTC")
         self.assertEqual((self.state(t)["ready"], "problem" in self.state(t)), (True, False))
 
+    def test_past_prices_and_funding_show_its_working_again_too(self):
+        for funding in (False, True):
+            t = one_market()
+            t.catalog.markets()
+            t.note("bybit", TerminalError("unreachable", "Gone"))
+            t.history("bybit:BTCUSDT", "1h", 2, funding)
+            self.assertTrue(self.state(t)["ready"], funding)
+
     def test_status_tells_the_whole_story(self):
         t = one_market()
         venue, home = t.sources["bybit"], t.status()["data_folder"]

@@ -28,13 +28,16 @@ class Refuses(unittest.TestCase):
         self.assertEqual(COMMANDS["watch"](self.t, {"action": "remove", "id": 3.0}), {"removed": 3})
 
     def test_a_watch_action_says_so_when_it_would_ignore_something(self):
-        for given, says in (({"action": "wait", "target": "BTC"}, "watch wait doesn't take target"),
+        for given, says in (({"action": "wait", "target": "BTC"},
+                             "watch wait doesn't take target. Say which watch by its id, like --id 3"),
                             ({"action": "wait", "id": 1, "above": 5}, "watch wait doesn't take above"),
                             ({"action": "list", "id": 1}, "watch list doesn't take id"),
                             ({"action": "remove", "id": 1, "target": "ETH", "below": 9}, "doesn't take target, below"),
                             ({"action": "add", "target": "BTC", "above": 110, "id": 1}, "watch add doesn't take id")):
             self.refused("watch", given, says)
         self.assertEqual(COMMANDS["watch"](self.t, {"action": "list", "target": None})["watches"], [])
+        with self.assertRaisesRegex(TerminalError, "^watch list doesn't take id$"):
+            COMMANDS["watch"](self.t, {"action": "list", "id": 1})
 
     def test_what_isnt_a_proper_value_is_refused_not_guessed(self):
         for command, given, says in (

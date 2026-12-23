@@ -67,7 +67,8 @@ def _watch(terminal: "Terminal", action: str, target: str | None, above: float |
            id: int | None, seconds: float) -> dict:
     named = {"target": target, "above": above, "below": below, "id": id}
     if ignored := [name for name, value in named.items() if value is not None and name not in WATCH_TAKES[action]]:
-        raise TerminalError("bad_request", f"watch {action} doesn't take {', '.join(ignored)}")
+        hint = ". Say which watch by its id, like --id 3" if "id" in WATCH_TAKES[action] else ""
+        raise TerminalError("bad_request", f"watch {action} doesn't take {', '.join(ignored)}{hint}")
     if action == "add":
         if not target:
             raise TerminalError("bad_request", "Say what to watch")

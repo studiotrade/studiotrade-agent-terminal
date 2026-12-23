@@ -8,7 +8,7 @@ from agent_terminal.errors import TerminalError
 from agent_terminal.model import Rate
 from agent_terminal.sources import base, load_sources
 
-from .fakes import market
+from .fakes import FOLDER, market
 
 SHIPPED = {"alpaca", "bis", "bybit", "coinbase", "deribit", "hyperliquid", "kalshi", "nyfed", "polymarket", "treasury"}
 MINE = """
@@ -21,7 +21,7 @@ class Source(base.Source):
 
 class AddOns(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp())
+        self.folder = Path(tempfile.mkdtemp(dir=FOLDER.name))
 
     def test_a_broken_add_on_doesnt_stop_the_rest(self):
         (self.folder / "mine.py").write_text("raise RuntimeError('oops')")

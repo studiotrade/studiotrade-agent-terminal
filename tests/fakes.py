@@ -1,8 +1,10 @@
 """An invented market. No test needs the internet.
 
 NIGHT is a Tuesday at 3:22 am in New York. TESLA trades on two venues, and its real share last traded at CLOSED_AT.
+What tests save goes in FOLDER, which is deleted when they finish.
 """
 
+import atexit
 import tempfile
 from pathlib import Path
 
@@ -12,6 +14,8 @@ from agent_terminal.sources.base import Source
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
 
+FOLDER = tempfile.TemporaryDirectory()
+atexit.register(FOLDER.cleanup)
 NIGHT = from_iso("2026-12-22T08:22:00Z")
 MIDDAY = from_iso("2026-12-22T17:00:00Z")
 TERMS = Terms(underlying="An invented index", contract_size=1.0, smallest_trade=0.1, quoted_in="USDT",
@@ -111,7 +115,7 @@ def terminal(now=NIGHT, shares=None, **venues):
     sources = {name: Venue(name, clock, rows) for name, rows in venues.items()}
     if shares:
         sources["alpaca"] = Shares(clock, *shares)
-    made = Terminal(sources, Store(Path(tempfile.mkdtemp()) / "t.db"), clock)
+    made = Terminal(sources, Store(Path(tempfile.mkdtemp(dir=FOLDER.name)) / "t.db"), clock)
     made.clock = clock
     return made
 

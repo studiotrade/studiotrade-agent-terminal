@@ -44,7 +44,7 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
                 missing.append({"what": f"order book on {market.id}", "why": say(answer)})
     if size or usd:
         rows.sort(key=lambda row: (not row["buy"]["filled"], row["buy"].get("average_usd", 0)))
-    warnings = strangers({row["market"]: row["ask"] for row in rows})
+    warnings = strangers({row["market"]: row["ask"] * worth.worth(row["unit"]) for row in rows})
     warnings += old(rows)
     if size or usd:
         warnings.append("Cheapest to buy comes first, by average_usd. Costs leave out trading fees, and orders can change "
