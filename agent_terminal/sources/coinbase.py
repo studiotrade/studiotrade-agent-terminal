@@ -22,10 +22,11 @@ class Source(base.Source):
         book = self.fetch(f"{API}/{market.symbol}/book?level=1")
         ticker = self.fetch(f"{API}/{market.symbol}/ticker")
         last, volume = number(ticker.get("price")), number(ticker.get("volume"))
+        traded = from_iso(ticker["time"]) if ticker.get("time") else None
         return Quote(market=market.id, time=from_iso(book["time"]), last=last,
                      bid=number(book["bids"][0][0]) if book["bids"] else None,
                      ask=number(book["asks"][0][0]) if book["asks"] else None,
-                     volume_24h_usd=last * volume if last and volume else None)
+                     volume_24h_usd=last * volume if last and volume else None).last_traded(traded)
 
     def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         if interval not in SECONDS:

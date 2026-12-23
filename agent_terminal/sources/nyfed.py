@@ -1,11 +1,12 @@
 """New York Fed: what the Fed has set, what overnight dollars cost, and the cash parked with it. No account needed."""
 
-from datetime import datetime, timedelta
+from collections.abc import Callable
+from datetime import date, datetime, time, timedelta
 from typing import NamedTuple
 from urllib.parse import urlencode
 
 from ..errors import TerminalError
-from ..hours import NEW_YORK
+from ..hours import NEW_YORK, fed_holidays, next_working_day, sofr_holidays
 from ..model import Candle, Kind, Link, Market, Quote, TimeFrom, Unit, from_iso
 from . import base
 
@@ -18,25 +19,28 @@ LONGEST_BREAK_DAYS = 10
 
 
 class Figure(NamedTuple):
-    """`known_at` is the hour and minute in New York when a day's figure is settled."""
+    """`known_at` is when a day's figure is out, in New York. If it has `holidays`, that's on the next working day."""
 
     asset: str
     name: str
     path: str
     field: str
-    known_at: tuple[int, int] = (17, 0)
+    known_at: time
+    holidays: Callable[[int], set[date]] | None = None
     unit: Unit = Unit.PERCENT
     note: str = ""
 
 
 FIGURES = {
-    "TARGET": Figure("rate:FED", "Fed target rate", FED_FUNDS, "targetRateTo",
+    "TARGET": Figure("rate:FED", "Fed target rate", FED_FUNDS, "targetRateTo", time(0),
                      note="The Fed sets a range, and this is the top of it. The bottom is {targetRateFrom:g}. "
                           "A change shows up here about two business days after it's announced."),
-    "EFFR": Figure("rate:EFFR", "Fed funds rate (overnight loans with no collateral)", FED_FUNDS, "percentRate"),
-    "SOFR": Figure("rate:SOFR", "SOFR (overnight loans against Treasuries)", SECURED, "percentRate"),
+    "EFFR": Figure("rate:EFFR", "Fed funds rate (overnight loans with no collateral)", FED_FUNDS, "percentRate",
+                   time(9), fed_holidays),
+    "SOFR": Figure("rate:SOFR", "SOFR (overnight loans against Treasuries)", SECURED, "percentRate",
+                   time(8), sofr_holidays),
     "RRP": Figure("cash:RRP", "Reverse repo (cash parked at the Fed overnight)", REVERSE_REPO, "totalAmtAccepted",
-                  (13, 15), Unit.USD, "This is an amount of money in dollars. It isn't a price or a rate."),
+                  time(13, 15), unit=Unit.USD, note="This is an amount of money in dollars. It isn't a price or a rate."),
 }
 
 
@@ -65,8 +69,9 @@ class Source(base.Source):
     def quote(self, market: Market) -> Quote:
         figure = FIGURES[market.symbol]
         row = self._days(figure, 1)[0]
-        hour, minute = figure.known_at
-        known = datetime.fromisoformat(row["day"]).replace(hour=hour, minute=minute, tzinfo=NEW_YORK)
+        day = date.fromisoformat(row["day"])
+        out = next_working_day(day, figure.holidays) if figure.holidays else day
+        known = min(datetime.combine(out, figure.known_at, NEW_YORK), self._today())
         return Quote(market=market.id, time=known.timestamp(), time_from=TimeFrom.PUBLISHED, last=float(row[figure.field]),
                      note=figure.note.format(**row))
 

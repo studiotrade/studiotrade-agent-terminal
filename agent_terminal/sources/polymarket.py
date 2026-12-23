@@ -5,7 +5,7 @@ Only its public list is read. Orders are placed at a different address, which is
 
 import re
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import unquote
 
@@ -19,7 +19,6 @@ TOUCHES, SETTLES, RATES = "hit-price", "multi-strikes", "fed-rates"
 COIN = re.compile(r"/([A-Z0-9]+?)[_/]?USD[TC]$")
 UP, DOWN = re.compile(r"↑|\breach\b|\(HIGH\)|How high"), re.compile(r"↓|\bdip\b|\(LOW\)|How low")
 FROM_CREATION = re.compile(r"creation of this market|market('s)? creation", re.I)
-DAY = 86400
 
 
 class Source(base.Source):
@@ -119,7 +118,7 @@ def _end(when: str) -> float:
     """It writes midnight in London when it only means the date, and those run to the end of the day in New York."""
     if not when.endswith("T00:00:00Z"):
         return from_iso(when)
-    return datetime.fromisoformat(when[:10]).replace(tzinfo=NEW_YORK).timestamp() + DAY
+    return (datetime.fromisoformat(when[:10]).replace(tzinfo=NEW_YORK) + timedelta(days=1)).timestamp()
 
 
 def _first_day(title: str) -> float:

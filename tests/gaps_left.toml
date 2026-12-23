@@ -93,7 +93,7 @@ breaks = [
     '''agent_terminal/feed.py book: `'no_price'` became `'no_price~'`''',
     '''agent_terminal/feed.py chain: `'not_supported'` became `'not_supported~'`''',
     '''agent_terminal/hours.py _easter: `19 * a + b - d - g + 15` became `19 * a + b - d - g - 15`''',
-    '''agent_terminal/dollars.py dollars: without `0`''',
+    '''agent_terminal/dollars.py dollars: without `0` #2''',
     '''agent_terminal/book.py book: without `0`''',
     '''agent_terminal/catalog.py Catalog._list_markets: `'.'` became `'.~'`''',
     '''agent_terminal/catalog.py _key: `':'` became `':~'`''',

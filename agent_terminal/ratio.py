@@ -78,8 +78,8 @@ def _warnings(top: dict, bottom: dict, got: int, asked: int) -> list[str]:
     warnings = old([top, bottom])
     if top["market"].split(":")[0] != bottom["market"].split(":")[0]:
         warnings.append(f"No venue has both, so this divides {top['market']} by {bottom['market']}.")
-        if top["unit"] != bottom["unit"]:
-            warnings.append(f"One is priced in {top['unit']} and the other in {bottom['unit']}. This counts them as equal.")
+    if top["unit"] != bottom["unit"]:
+        warnings.append(f"One is priced in {top['unit']} and the other in {bottom['unit']}. This counts them as equal.")
     if any(side["asset"].startswith("stock:") and side["kind"] != Kind.STOCK for side in (top, bottom)):
         warnings.append("This uses contracts that trade around the clock. They can drift from the real share.")
     if got < asked:

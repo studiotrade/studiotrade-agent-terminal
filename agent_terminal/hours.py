@@ -1,8 +1,9 @@
-"""When the regular US stock session is open, worked out from the exchange's own holiday rules.
+"""When the regular US stock session is open, and when the New York Fed is, worked out from their own holiday rules.
 
 It can't know about one-off closures, such as a national day of mourning.
 """
 
+from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -33,6 +34,10 @@ def _observed(day: date) -> date:
     return day + timedelta(days={5: -1, 6: 1}.get(day.weekday(), 0))
 
 
+def _after_sunday(day: date) -> date:
+    return day + timedelta(days=day.weekday() == 6)
+
+
 def holidays(year: int) -> set[date]:
     """The exchange doesn't move a Saturday New Year's Day into the old year, so each year only looks at its own list."""
     return {
@@ -40,6 +45,25 @@ def holidays(year: int) -> set[date]:
         _nth(year, 6, 0, 1) - timedelta(days=7), _observed(date(year, 6, 19)), _observed(date(year, 7, 4)),
         _nth(year, 9, 0, 1), _nth(year, 11, 3, 4), _observed(date(year, 12, 25)),
     }
+
+
+def sofr_holidays(year: int) -> set[date]:
+    """The stock exchange's and two more. Good Friday counts even when the bond market is open for half of it."""
+    return holidays(year) | {_nth(year, 10, 0, 2), _after_sunday(date(year, 11, 11))}
+
+
+def fed_holidays(year: int) -> set[date]:
+    """The Fed works on Good Friday, and on the Friday before a holiday that falls on a Saturday."""
+    fixed = ((1, 1), (6, 19), (7, 4), (11, 11), (12, 25))
+    return {_nth(year, 1, 0, 3), _nth(year, 2, 0, 3), _nth(year, 6, 0, 1) - timedelta(days=7), _nth(year, 9, 0, 1),
+            _nth(year, 10, 0, 2), _nth(year, 11, 3, 4), *(_after_sunday(date(year, month, day)) for month, day in fixed)}
+
+
+def next_working_day(day: date, holidays: Callable[[int], set[date]]) -> date:
+    day += timedelta(days=1)
+    while day.weekday() > 4 or day in holidays(day.year):
+        day += timedelta(days=1)
+    return day
 
 
 def _close(day: date) -> time:
