@@ -18,6 +18,9 @@ if TYPE_CHECKING:
 QUIET_AFTER_SECONDS = 300
 SHARE_QUIET_AFTER_SECONDS = 1800
 CHECK_EVERY_SECONDS = 5
+FIRST_LOOK_SECONDS = 5
+LOOK_FOR_NEWS_SECONDS = 0.5
+STOPPED_AFTER_SECONDS = 30
 FASTEST_CLOCK_SECONDS = 60
 
 
@@ -53,7 +56,7 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
         number = db.execute("insert into watches (target, market, rule, level, created, last_seen, last_price, newest) "
                             "values (?,?,?,?,?,?,?,?)", (target, market.id, rule, level, now, now, price,
                                                        max(now, _believable(quote.time or now, now)))).lastrowid
-    warnings = [] if terminal.status()["background"]["running"] else [
+    warnings = [] if background(terminal)["checking"] else [
         "Nothing is checking this in the background. Start `agent-terminal serve`, or use watch wait, which checks while "
         "it waits."]
     warnings += [f"Couldn't find out {entry['what']}. {entry['why']}" for entry in unsure]
@@ -83,15 +86,76 @@ def remove(terminal: "Terminal", number: int) -> dict:
     return {"removed": number}
 
 
-def check(terminal: "Terminal") -> None:
-    """Look at every active watch once."""
-    rows = terminal.store.db.execute("select * from watches where done is null").fetchall()
-    if not rows:
-        return
-    markets = [market for name in {row["market"] for row in rows} if (market := terminal.catalog.market(name))]
-    quotes = {market.id: (quote, _old_after(terminal, market)) for market, quote in terminal.quotes(markets)}
-    for row in rows:
-        _check_one(terminal, row, *quotes.get(row["market"], (None, 0)))
+class Looks:
+    """Asks each watched market on its own thread, so one that's slow or broken doesn't hold up the others."""
+
+    def __init__(self, terminal: "Terminal") -> None:
+        self.terminal = terminal
+        self.asking: dict[str, tuple[threading.Thread, list[Row]]] = {}
+        self.problem: Exception | None = None
+
+    def start(self) -> None:
+        """A market that hasn't answered yet isn't asked again."""
+        rows = self.terminal.store.db.execute("select * from watches where done is null").fetchall()
+        for name in {row["market"] for row in rows} - set(self.asking):
+            its_own = [row for row in rows if row["market"] == name]
+            thread = threading.Thread(target=self._look, args=(name, its_own), name=f"look at {name}", daemon=True)
+            self.asking[name] = thread, its_own
+            thread.start()
+
+    def _look(self, name: str, rows: list[Row]) -> None:
+        try:
+            market = self.terminal.catalog.market(name)
+            quote, old_after = (self.terminal.quote(market), _old_after(self.terminal, market)) if market else (None, 0)
+            for row in rows:
+                _check_one(self.terminal, row, quote, old_after)
+        except Exception as error:
+            self.problem = error
+
+    def settle(self, seconds: float) -> list[str]:
+        """Give them this long to answer. Returns the markets that haven't."""
+        end = time.monotonic() + seconds
+        for thread, _ in self.asking.values():
+            thread.join(max(end - time.monotonic(), 0))
+        self.asking = {name: look for name, look in self.asking.items() if look[0].is_alive()}
+        return sorted(self.asking)
+
+    def give_up(self) -> None:
+        """No answer in time counts as no price, though one that comes later still counts."""
+        for _, rows in self.asking.values():
+            for row in rows:
+                _check_one(self.terminal, row, None)
+
+    def raise_problem(self) -> None:
+        problem, self.problem = self.problem, None
+        if problem:
+            raise problem
+
+
+def check(terminal: "Terminal", looks: Looks | None = None) -> None:
+    """Look at every active watch once, without waiting long for a slow market. A failure is raised after the rest."""
+    looks = looks or Looks(terminal)
+    looks.start()
+    looks.settle(FIRST_LOOK_SECONDS)
+    looks.give_up()
+    looks.raise_problem()
+
+
+def checked(terminal: "Terminal", problem: Exception | None = None) -> None:
+    """Keep when the background last checked, and what went wrong if it couldn't."""
+    if problem is None:
+        terminal.store.save("beat", {"time": terminal.now()})
+    else:
+        why = f"The check at {iso(terminal.now())} failed: {type(problem).__name__}: {problem}"
+        terminal.store.save("beat", {**(terminal.store.load("beat") or {}), "problem": why})
+
+
+def background(terminal: "Terminal") -> dict:
+    """Whether something else is checking the watches. It only counts if the checks work."""
+    beat = terminal.store.load("beat") or {}
+    last = beat.get("time")
+    return {"checking": last is not None and terminal.now() - last < STOPPED_AFTER_SECONDS,
+            "active_watches": _active(terminal, None), "last_checked": iso(last), **({"problem": beat["problem"]} if "problem" in beat else {})}
 
 
 def _old_after(terminal: "Terminal", market: Market) -> float:
@@ -160,17 +224,23 @@ def _tell(terminal: "Terminal", row: Row, body: dict) -> None:
 
 
 def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
-    """Return as soon as something happens, or when time's up.
+    """Return as soon as something happens, or when time's up. However short the wait, a market gets time to answer.
 
     An event keeps coming, with the same number, until `passed_on` says an answer with it has been written.
     """
     worker.taken = []
-    end, stop = time.monotonic() + seconds, worker.stop or threading.Event()
-    db = terminal.store.db
+    began, stop, looks, db = time.monotonic(), worker.stop or threading.Event(), Looks(terminal), terminal.store.db
+    end, next_look = began + seconds, began
+    latest = max(end, began + FIRST_LOOK_SECONDS)
     while True:
-        beat = terminal.store.load("beat")
-        if not beat or terminal.now() - beat["time"] > 30:
-            check(terminal)
+        if time.monotonic() >= next_look:
+            next_look = time.monotonic() + CHECK_EVERY_SECONDS
+            if not background(terminal)["checking"]:
+                looks.start()
+        slow = looks.settle(min(LOOK_FOR_NEWS_SECONDS, max(latest - time.monotonic(), 0)))
+        over = time.monotonic() >= (latest if slow else end)
+        if over:
+            looks.give_up()
         if stop.is_set():
             return {"events": [], "message": "Cancelled"}
         active = _active(terminal, number)
@@ -180,12 +250,14 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
             worker.taken = [row["id"] for row in rows]
             return {"events": [{"event": r["id"], "time": iso(r["time"]), **json.loads(r["body"])} for r in rows],
                     "still_watching": _active(terminal, number)}
+        looks.raise_problem()
         if not active:
             raise TerminalError("nothing_to_watch", "There's no active watch to wait for")
-        left = end - time.monotonic()
-        if left <= 0:
-            return {"events": [], "still_watching": active, "message": "Nothing yet. Call wait again to keep waiting."}
-        stop.wait(min(CHECK_EVERY_SECONDS, left))
+        if over:
+            return {"events": [], "still_watching": active, **({"no_answer_yet": slow} if slow else {}),
+                    "message": "Nothing yet. Call wait again to keep waiting."}
+        if not slow:
+            stop.wait(min(next_look, end) - time.monotonic())
 
 
 def _active(terminal: "Terminal", number: int | None) -> int:

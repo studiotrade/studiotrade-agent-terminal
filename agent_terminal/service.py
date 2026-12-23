@@ -6,6 +6,7 @@ page's Origin, or name any host but this one, are refused.
 
 import contextlib
 import json
+import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedReader
@@ -88,12 +89,15 @@ class Handler(BaseHTTPRequestHandler):
 
 def _look_after(terminal: "Terminal", stop: threading.Event) -> None:
     """Keep checking watches, whatever goes wrong."""
+    looks = watch.Looks(terminal)
     while not stop.is_set():
         try:
-            terminal.store.save("beat", {"time": terminal.now()})
-            watch.check(terminal)
+            watch.check(terminal, looks)
+            watch.checked(terminal)
             terminal.store.forget_events_before(terminal.now() - KEEP_DAYS * 86400)
         except Exception as error:
+            with contextlib.suppress(sqlite3.Error):
+                watch.checked(terminal, error)
             with contextlib.suppress(OSError):
                 print(f"Problem while checking watches: {type(error).__name__}: {error}", flush=True)
         stop.wait(watch.CHECK_EVERY_SECONDS)

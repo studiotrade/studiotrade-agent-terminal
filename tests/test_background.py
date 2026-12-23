@@ -114,15 +114,16 @@ class Serve(unittest.TestCase):
 
         t, seen, looked, check = one_market(), [], threading.Event(), watch.check
 
-        def look(terminal):
-            check(terminal)
+        def look(terminal, looks):
+            check(terminal, looks)
             looked.set()
 
         watch.add(t, "BTC", above=110, below=None)
         with mock.patch.object(watch, "check", look):
             shown = self.serve(t, meanwhile)
         self.assertEqual(seen[0][0], "127.0.0.1", "nobody else on the network can reach it")
-        self.assertEqual(seen[1:], [{"running": True, "active_watches": 1, "last_seen": "2026-12-22T08:22:00Z"}, "crossed"])
+        self.assertEqual(seen[1:], [
+            {"checking": True, "active_watches": 1, "last_checked": "2026-12-22T08:22:00Z"}, "crossed"])
         self.assertIn("/v1/status", shown)
         with self.assertRaises(ConnectionRefusedError):
             http.client.HTTPConnection(*seen[0], timeout=5).connect()

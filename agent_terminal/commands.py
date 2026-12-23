@@ -124,7 +124,8 @@ COMMANDS = {command.name: command for command in [
              Arg("target", str, "For add: " + MARKET), Arg("above", float, "For add: tell me at or above this price"),
              Arg("below", float, "For add: tell me at or below this price"),
              Arg("id", int, "For wait or remove: which watch"),
-             Arg("seconds", float, "For wait: how long to wait before giving up", default=50.0)], _watch, changes=True),
+             Arg("seconds", float, "For wait: how long to wait. It always looks once, which can take 5 seconds",
+                 default=50.0)], _watch, changes=True),
     Command("status", "What's connected, what's missing or broken, and whether the US stock market is open.",
             [], lambda t: t.status()),
 ]}

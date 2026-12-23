@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
-from . import book, feed, history, odds, options, prices, ratio
+from . import book, feed, history, odds, options, prices, ratio, watch
 from .catalog import Catalog
 from .errors import SOURCE_TROUBLE, TerminalError
 from .hours import us_session
@@ -69,7 +69,6 @@ class Terminal:
 
     def status(self) -> dict:
         """What's connected, and what's old or broken."""
-        beat = self.store.load("beat")
         rows = []
         for source in self.sources.values():
             seen = self.store.load(f"health:{source.name}") or {}
@@ -79,11 +78,8 @@ class Terminal:
                 row |= {"ready": False, "problem": problem}
             row |= {key: seen[key] for key in ("last_answer", "last_error", "last_error_time") if key in seen}
             rows.append(row)
-        active = self.store.db.execute("select count(*) from watches where done is null").fetchone()[0]
         return {"time": iso(self.now()), "sources": rows, "broken_sources": self.broken,
-                "background": {"running": bool(beat and self.now() - beat["time"] < 60), "active_watches": active,
-                               "last_seen": iso(beat["time"]) if beat else None},
-                "us_stock_market": us_session(self.now()), "data_folder": str(home())}
+                "background": watch.background(self), "us_stock_market": us_session(self.now()), "data_folder": str(home())}
 
     def quote(self, market: Market) -> Quote | Exception:
         try:
