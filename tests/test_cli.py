@@ -24,7 +24,7 @@ def run(typed, terminal=None):
     shown = io.StringIO()
     fakes = [mock.patch("agent_terminal.cli.Terminal", return_value=terminal)] if terminal else []
     with contextlib.ExitStack() as stack:
-        for change in (*fakes, mock.patch("sys.argv", ["agent-terminal", *typed.split()])):
+        for change in (*fakes, mock.patch("sys.argv", ["__main__.py", *typed.split()])):
             stack.enter_context(change)
         stack.enter_context(contextlib.redirect_stdout(shown))
         code = main()
@@ -65,7 +65,9 @@ class CommandLine(unittest.TestCase):
             with wide, self.assertRaises(SystemExit) as left, contextlib.redirect_stdout(shown):
                 parser().parse_args(typed.split())
             self.assertEqual(left.exception.code, 0)
-            return re.sub(r"\s+", " ", shown.getvalue())
+            page = re.sub(r"\s+", " ", shown.getvalue())
+            self.assertNotIn("~", page)
+            return page
 
         self.assertEqual(helped("--version"), f"{__version__} ")
         everything = helped("--help")
@@ -77,6 +79,7 @@ class CommandLine(unittest.TestCase):
             for says in (command.about, *(arg.about for arg in command.args)):
                 self.assertIn(says, page)
         self.assertIn("How many rows, up to 1000 (default 30)", helped("history --help"))
+        self.assertIn("{add,list,wait,remove}", helped("watch --help"))
         self.assertNotIn("(default False)", helped("history --help"))
         self.assertNotIn("(default None)", helped("book --help"))
 
@@ -98,7 +101,7 @@ class CommandLine(unittest.TestCase):
 
     def test_an_alert_that_couldnt_be_shown_is_kept_for_next_time(self):
         class Gone(io.StringIO):
-            def write(self, text):
+            def flush(self):
                 raise BrokenPipeError
 
         t = one_market()
@@ -106,7 +109,7 @@ class CommandLine(unittest.TestCase):
         t.sources["bybit"].prices = {"bybit:BTCUSDT": 111.0}
         with mock.patch("sys.argv", ["agent-terminal", "watch", "wait", "--seconds", "0"]), \
                 mock.patch("agent_terminal.cli.Terminal", return_value=t), contextlib.redirect_stdout(Gone()):
-            self.assertNotEqual(main(), 0)
+            self.assertEqual(main(), 1)
         self.assertEqual([event["what"] for event in watch.wait(t, None, 0)["events"]], ["crossed"])
 
 

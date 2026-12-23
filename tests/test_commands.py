@@ -1,9 +1,9 @@
 """What every way in shares: what each command takes, and what it refuses instead of guessing."""
 
-import inspect
 import unittest
 from unittest import mock
 
+import agent_terminal
 from agent_terminal import Terminal, watch
 from agent_terminal.commands import COMMANDS
 from agent_terminal.errors import TerminalError
@@ -29,6 +29,7 @@ class Refuses(unittest.TestCase):
 
     def test_a_watch_action_says_so_when_it_would_ignore_something(self):
         for given, says in (({"action": "wait", "target": "BTC"}, "watch wait doesn't take target"),
+                            ({"action": "wait", "id": 1, "above": 5}, "watch wait doesn't take above"),
                             ({"action": "list", "id": 1}, "watch list doesn't take id"),
                             ({"action": "remove", "id": 1, "target": "ETH", "below": 9}, "doesn't take target, below"),
                             ({"action": "add", "target": "BTC", "above": 110, "id": 1}, "watch add doesn't take id")):
@@ -45,6 +46,7 @@ class Refuses(unittest.TestCase):
                 ("history", {"target": "BTC", "limit": "ten"}, "limit should be a int"),
                 ("history", {"target": "BTC", "interval": "2h"}, "interval should be one of: 1m, 5m, 15m, 1h, 4h, 1d"),
                 ("ratio", {"top": "BTC", "bottom": "QQQ", "interval": "2h"}, "interval should be one of"),
+                ("odds", {"target": "BTC", "pays_on": "hit"}, "pays_on should be one of: touch, settle, decision"),
                 ("book", {"target": "BTC", "usd": [5]}, "usd should be a float"),
                 *(("watch", {"action": "add", "target": "BTC", "above": odd}, "above should be a float")
                   for odd in ("50,000", "nan", float("inf"), "-inf")),
@@ -81,11 +83,16 @@ class Takes(unittest.TestCase):
             self.assertEqual(t.mock_calls, [asked], given)
 
     def test_python_uses_the_same_defaults(self):
-        for name, command in COMMANDS.items():
-            if name != "watch":
-                ours = {arg.name: arg.default for arg in command.args if not arg.required}
-                theirs = inspect.signature(getattr(Terminal, name)).parameters.values()
-                self.assertEqual(ours, {arg.name: arg.default for arg in theirs if arg.default is not arg.empty}, name)
+        self.assertEqual({getattr(agent_terminal, name) for name in agent_terminal.__all__}, {Terminal, TerminalError})
+        t = one_market()
+        for command, module, given in (("price", "prices", {"target": "BTC"}), ("history", "history", {"target": "BTC"}),
+                                       ("book", "book", {"target": "BTC"}), ("options", "options", {"target": "BTC"}),
+                                       ("odds", "odds", {"target": "BTC"}),
+                                       ("ratio", "ratio", {"top": "BTC", "bottom": "QQQ"})):
+            with mock.patch(f"agent_terminal.{module}.{command}") as asked:
+                getattr(t, command)(**given)
+                COMMANDS[command](t, given)
+            self.assertEqual(asked.mock_calls[0], asked.mock_calls[1], command)
 
     def test_dated_futures_are_shown_only_when_asked_for(self):
         t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC"), market("bybit:BTC-26MAR27", "crypto:BTC", kind="future")])

@@ -67,6 +67,7 @@ class Mcp(unittest.TestCase):
 
     def test_tools_say_what_they_take(self):
         tools = {tool["name"]: tool for tool in mcp.tools()}
+        self.assertIn("What to divide: an asset (TSLA", tools["ratio"]["inputSchema"]["properties"]["top"]["description"])
         for tool in tools.values():
             for described in (tool, *tool["inputSchema"]["properties"].values()):
                 self.assertTrue(described.pop("description"), tool)
@@ -112,6 +113,7 @@ class Mcp(unittest.TestCase):
             reply = mcp.answer(one_market(), message)
             self.assertEqual(reply, {"jsonrpc": "2.0", "id": number, "error": {"code": code, "message": mock.ANY}})
             self.assertIn(says, reply["error"]["message"])
+        self.assertIsNone(mcp.answer(one_market(), {"method": "notifications/initialized"}), "nothing was asked")
         reply = self.talk({"id": 7, "method": "ping", "params": {"_meta": {VERSION: "1999-01-01"}}})[7]
         self.assertEqual(reply["error"], {"code": -32022, "message": "Unsupported protocol version",
                                           "data": {"supported": ALL_VERSIONS, "requested": "1999-01-01"}})

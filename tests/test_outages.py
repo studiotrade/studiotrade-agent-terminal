@@ -119,6 +119,11 @@ class Outages(unittest.TestCase):
 
 
 class OtherNames(unittest.TestCase):
+    def test_a_name_comes_from_whichever_venue_has_one(self):
+        t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC")],
+                     other=[market("other:BTC", "crypto:BTC", name="Bitcoin")])
+        self.assertEqual(t.find("BTC")["found"][0]["name"], "Bitcoin")
+
     def test_one_option_points_to_the_command_that_shows_it(self):
         for name, command in (("deribit:BTC-29JAN27-43000-P", "options BTC --expiry 2027-01-29 --around 43000"),
                               ("bybit:TSLA-8JAN27-382.5-P-USDT", "options TSLA --expiry 2027-01-08 --around 382.5"),

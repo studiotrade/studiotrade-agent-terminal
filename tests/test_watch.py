@@ -131,8 +131,8 @@ class Watch(unittest.TestCase):
     def test_a_wait_looks_every_five_seconds_and_ends_on_time(self):
         watch.add(self.t, "BTC", above=110, below=None)
         with Patience(self.t.clock) as patience:
-            answer = watch.wait(self.t, None, 12)
-        self.assertEqual(patience.waited, [5, 5, 2])
+            answer = watch.wait(self.t, None, 10.5)
+        self.assertEqual(patience.waited, [5, 5, 0.5])
         self.assertEqual((answer["events"], answer["still_watching"]), ([], 1))
         self.assertIn("Call wait again", answer["message"])
         with Patience(self.t.clock, after_each=lambda: self.set(111)) as patience:
