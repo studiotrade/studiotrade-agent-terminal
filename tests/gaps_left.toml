@@ -79,7 +79,6 @@ breaks = [
     '''agent_terminal/service.py serve: without `server.server_close()`''',
     '''agent_terminal/cli.py parser: without `command.name == 'watch'`''',
     '''agent_terminal/cli.py parser: without `default=arg.default`''',
-    '''agent_terminal/terminal.py Terminal.answer: without `[]` #2''',
     '''agent_terminal/watch.py wait: answer without 'message'''',
     '''agent_terminal/watch.py wait: `'Cancelled'` became `'Cancelled~'`''',
     '''agent_terminal/service.py serve: `'Handler'` became `'Handler~'`''',
