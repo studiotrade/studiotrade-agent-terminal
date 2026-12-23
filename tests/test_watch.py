@@ -57,6 +57,13 @@ class Watch(unittest.TestCase):
         except TerminalError:
             return []
 
+    def test_a_rate_worked_out_from_another_number_still_reaches_its_level(self):
+        """What it costs to borrow is an hourly rate times the hours in a year, which leaves stray decimals."""
+        self.set(0.02)
+        watch.add(self.t, "BTC", above=0.02628, below=None)
+        self.set(0.026279999999999998)
+        self.assertEqual([event["price"] for event in self.events()], [0.02628])
+
     def test_the_middle_of_a_bid_and_an_ask_has_no_stray_decimals(self):
         """In floating point, halfway from 0.95 to 1.15 is just under 1.05, so a watch for 1.05 would miss it."""
         def between(bid, ask):

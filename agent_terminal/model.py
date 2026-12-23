@@ -124,7 +124,8 @@ class Quote:
         """The middle of a two-sided market, or failing that the last trade or mark. A central bank's rate can be zero."""
         if self.bid and self.ask:
             return tidy((self.bid + self.ask) / 2)
-        return self.last or self.mark or self.last
+        price = self.last or self.mark or self.last
+        return None if price is None else tidy(price)
 
 
 @dataclass(kw_only=True)
