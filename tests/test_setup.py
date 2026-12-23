@@ -122,6 +122,19 @@ class EveryFailureShows(unittest.TestCase):
             self.t.history("BTC")
         self.assertNotIn("last_error", self.state())
 
+    def test_needing_a_key_isnt_a_failure_it_remembers(self):
+        """Once the key is there, it's ready."""
+        self.t.note("bybit", TerminalError("needs_key", "Needs a key"))
+        self.assertEqual((self.state()["ready"], "last_error" in self.state()), (True, False))
+
+    def test_having_nothing_to_ask_about_odds_isnt_a_failure_or_an_answer(self):
+        with mock.patch.object(self.t.sources["bybit"], "questions", return_value=None):
+            self.assertIsNone(feed.questions(self.t, "bybit", "crypto:BTC"))
+            self.assertTrue(self.state()["ready"])
+            self.t.note("bybit", TerminalError("unreachable", "Gone"))
+            feed.questions(self.t, "bybit", "crypto:BTC")
+        self.assertFalse(self.state()["ready"])
+
     def test_a_failure_isnt_lost_when_another_request_works_at_the_same_moment(self):
         save, other, started = self.t.store.save, threading.Event(), threading.Event()
 
@@ -179,10 +192,12 @@ class EveryFailureShows(unittest.TestCase):
             self.t.note("bybit")
 
     def test_having_no_price_is_an_answer(self):
-        self.t.note("bybit", TerminalError("unreachable", "Gone"))
-        self.t.sources["bybit"].books = {"bybit:BTCUSDT": {"bids": [], "asks": [(101.0, 1.0)]}}
-        self.assertIn("One side is empty", self.t.book("BTC")["missing"][0]["why"])
-        self.assertTrue(self.state()["ready"])
+        for bids, why in (([], "One side is empty"), ([(0.0, 1.0)], "The best price on one side isn't above zero")):
+            with self.subTest(why):
+                self.t.note("bybit", TerminalError("unreachable", "Gone"))
+                self.t.sources["bybit"].books = {"bybit:BTCUSDT": {"bids": bids, "asks": [(101.0, 1.0)]}}
+                self.assertEqual(self.t.book("BTC")["missing"][0]["why"], why)
+                self.assertTrue(self.state()["ready"])
 
     def test_the_time_is_when_it_failed_not_when_a_ticker_wasnt_there(self):
         self.t.note("bybit", TerminalError("unreachable", "Gone"))
@@ -301,3 +316,8 @@ class OurOwnDatabase(unittest.TestCase):
             answer = t.price("TSLA")
         self.assertEqual([row["market"] for row in answer["markets"]], ["bybit:TSLAUSDT"])
         self.assertIn("It sent something unexpected (OperationalError).", [entry["why"] for entry in answer["missing"]])
+        self.assertEqual([row["ready"] for row in t.status()["sources"]], [True, False])
+        with mock.patch.object(t.sources["other"], "history", side_effect=sqlite3.OperationalError("no such table")), \
+                self.assertRaises(TerminalError) as caught:
+            t.history("other:TSLA")
+        self.assertEqual(caught.exception.code, "source_error")

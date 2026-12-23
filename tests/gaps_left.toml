@@ -84,8 +84,6 @@ breaks = [
     '''agent_terminal/service.py serve: `'Handler'` became `'Handler~'`''',
     '''agent_terminal/terminal.py Terminal.quote: without `self.now()`''',
     '''agent_terminal/terminal.py Terminal.note: without `self.now()`''',
-    '''agent_terminal/feed.py book: `'one_sided'` became `'one_sided~'`''',
-    '''agent_terminal/feed.py book: `'no_price'` became `'no_price~'`''',
     '''agent_terminal/feed.py chain: `'not_supported'` became `'not_supported~'`''',
     '''agent_terminal/hours.py _easter: `19 * a + b - d - g + 15` became `19 * a + b - d - g - 15`''',
     '''agent_terminal/dollars.py dollars: without `0` #2''',
@@ -96,6 +94,9 @@ breaks = [
     '''agent_terminal/catalog.py _key: `'-'` became `'-~'`''',
     '''agent_terminal/catalog.py Listed: `''` became `'~'`''',
     '''agent_terminal/watch.py wait: `began + CHECK_EVERY_SECONDS` became `began - CHECK_EVERY_SECONDS`''',
+    '''agent_terminal/feed.py top: `'Answer'` became `'Answer~'`''',
+    '''agent_terminal/feed.py top: `'Dated'` became `'Dated~'`''',
+    '''agent_terminal/feed.py listed: `'source_error'` became `'source_error~'`''',
 ]
 
 [[left]]

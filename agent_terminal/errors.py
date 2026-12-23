@@ -1,6 +1,6 @@
 from typing import Any
 
-NEVER_ASKED = {"needs_key", "not_available", "not_supported"}
+NEVER_ASKED = {"needs_key", "not_available"}
 ANSWERED = {"no_price", "one_sided"}
 NOT_THERE = {"no_price", "not_found"}
 

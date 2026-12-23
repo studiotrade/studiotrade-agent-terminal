@@ -71,8 +71,6 @@ def listed(terminal: "Terminal", name: str) -> list[dict]:
         try:
             rows = [_as_saved(market) for market in source.markets()]
         except TerminalError as error:
-            if error.code != "not_found":
-                raise
             raise TerminalError("source_error", str(error)) from None
     if rows and not source.knows_its_own_list:
         terminal.note(name)
