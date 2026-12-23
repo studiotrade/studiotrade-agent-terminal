@@ -1,7 +1,9 @@
 """Odds from yes or no markets, beside what option prices say about the same level."""
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime
+from itertools import takewhile
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import feed
@@ -18,12 +20,14 @@ if TYPE_CHECKING:
 WIDEST_GAP = 0.1
 FURTHEST_EXPIRY = 0.35
 STRIKE_STEP = 0.005
+OFTEN_THE_SAME = ("ends", "decided_by", "rules", "age_seconds", "options_used", "options_age_seconds")
 
 
 class Smile(NamedTuple):
     """One expiry's volatility at each strike, using the side that's out of the money."""
 
     market: str
+    time: float
     expiry: float
     forward: float
     ivs: list[tuple[float, float]]
@@ -37,23 +41,22 @@ def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None,
     named = ONLY_ODDS.get(target.strip().upper(), target)
     asset = named if named in ONLY_ODDS.values() else terminal.catalog.resolve(target)[0]
     found, missing = _everything(terminal, asset)
-    found = [question for question in found if question.ends > terminal.now() and pays_on in (None, question.pays_on)]
-    if not found:
+    days = _by_day([replace(question, lines=[line for line in question.lines if line.ends > terminal.now()])
+                    for question in found if pays_on in (None, question.pays_on)])
+    if not days:
         return terminal.answer({"asset": asset, "questions": []}, [], [*missing, {
             "what": f"odds on {asset}", "why": "No connected source has any open right now"}])
-    days: dict[str, list[Question]] = {}
-    for question in sorted(found, key=lambda question: question.ends):
-        days.setdefault(_day(question), []).append(question)
     if by is None:
         return terminal.answer({"asset": asset, "dates": [_overview(day, days[day]) for day in days]}, [], missing)
     if by not in days:
         raise TerminalError("which_date", f"Nothing ends on {by} in New York. Ask again with one of these.",
                             choices=list(days))
     smiles, unknown = _smiles(terminal, asset)
-    rows = [_row(terminal, question, smiles, lines, around) for question in days[by]]
-    if smiles and not all("options_used" in row for row in rows):
+    now = terminal.now()
+    rows = [_row(question, smiles, lines, around, now) for question in days[by]]
+    if smiles and any("options_used" not in {**row, **line} for row in rows for line in row["lines"]):
         unknown.append({"what": "options_chance on some of these", "why": "No options expire close enough to when they end"})
-    return terminal.answer({"asset": asset, "by": by, "questions": rows}, _warnings(days[by], rows),
+    return terminal.answer({"asset": asset, "by": by, "questions": rows}, _warnings(rows),
                            missing + unknown + _unsaid(days[by]))
 
 
@@ -77,9 +80,19 @@ def _everything(terminal: "Terminal", asset: str) -> tuple[list[Question], list[
     return found, missing
 
 
-def _day(question: Question) -> str:
+def _day(line: Line) -> str:
     """The day it ends in New York. Midnight belongs to the day before it."""
-    return datetime.fromtimestamp(question.ends - 1, NEW_YORK).date().isoformat()
+    return datetime.fromtimestamp(line.ends - 1, NEW_YORK).date().isoformat()
+
+
+def _by_day(questions: list[Question]) -> dict[str, list[Question]]:
+    """A venue can list lines together that end on different days, so each goes with its own day."""
+    days: dict[str, dict[int, list[Line]]] = {}
+    for place, question in enumerate(questions):
+        for line in question.lines:
+            days.setdefault(_day(line), {}).setdefault(place, []).append(line)
+    return {day: sorted((replace(questions[place], lines=lines) for place, lines in days[day].items()),
+                        key=lambda question: question.lines[0].ends) for day in sorted(days)}
 
 
 def _overview(day: str, questions: list[Question]) -> dict:
@@ -88,36 +101,58 @@ def _overview(day: str, questions: list[Question]) -> dict:
             "sources": sorted({question.source for question in questions})}
 
 
-def _row(terminal: "Terminal", question: Question, smiles: list[Smile], count: int, around: float | None) -> dict:
-    left = question.ends - terminal.now()
-    smile = min(smiles, key=lambda smile: abs(smile.expiry - question.ends), default=None)
-    if smile and abs(smile.expiry - question.ends) > left * FURTHEST_EXPIRY:
-        smile = None
+def _row(question: Question, smiles: list[Smile], count: int, around: float | None, now: float) -> dict:
     kept = sorted(question.lines, key=lambda line: _closeness(line, around))[:count]
-    shown = sorted(kept, key=lambda line: _level(line) or 0)
+    shown = [_line(line, question.pays_on, smiles, now) for line in sorted(kept, key=lambda line: _level(line) or 0)]
     left_out = len(question.lines) - len(kept)
-    return {"source": question.source, "question": question.title, "pays_on": question.pays_on, "ends": iso(question.ends),
-            "decided_by": question.decided_by, **({"rules": question.rules} if question.rules else {}),
-            **({"age_seconds": round(max(terminal.now() - question.time, 0), 1)} if question.time else {}),
-            **({"options_used": f"{smile.market} expiring {iso(smile.expiry)}"} if smile else {}),
-            "lines": [_line(line, question, smile, left) for line in shown],
-            **({"lines_left_out": left_out} if left_out else {})}
+    return {"source": question.source, "question": question.title, "pays_on": question.pays_on, **_say_once(shown),
+            "lines": shown, **({"lines_left_out": left_out} if left_out else {})}
 
 
-def _line(line: Line, question: Question, smile: Smile | None, left: float) -> dict:
+def _say_once(lines: list[dict]) -> dict:
+    """Take what's the same for every line shown out of the lines. Rules often differ at the start and share the rest."""
+    same = {name: lines[0][name] for name in OFTEN_THE_SAME
+            if name in lines[0] and all(line.get(name) == lines[0][name] for line in lines)}
+    for line in lines:
+        for name in same:
+            del line[name]
+    parts = [line.get("rules", "").split("\n\n") for line in lines]
+    backwards = zip(*(part[:0:-1] for part in parts), strict=False)
+    ending = [text for text, *_ in takewhile(lambda texts: len(set(texts)) == 1, backwards)][::-1]
+    if ending:
+        same["rest_of_rules"] = "\n\n".join(ending)
+        for line, part in zip(lines, parts, strict=True):
+            line["rules"] = "\n\n".join(part[:-len(ending)])
+    return same
+
+
+def _line(line: Line, pays_on: PaysOn, smiles: list[Smile], now: float) -> dict:
+    left = line.ends - now
+    smile = min(smiles, key=lambda smile: abs(smile.expiry - line.ends), default=None)
+    if smile and abs(smile.expiry - line.ends) > left * FURTHEST_EXPIRY:
+        smile = None
     row = {"market": line.market, "outcome": line.outcome or None, "above": line.above, "below": line.below}
-    said = _options_chance(line, question.pays_on, smile, left) if smile else None
     extras = {"bid_size": line.bid_size, "ask_size": line.ask_size, "volume_24h_usd": line.volume_24h_usd,
-              "counting_since": iso(line.counting_since)}
+              "counting_since": iso(line.counting_since), "ends": iso(line.ends),
+              "may_end_earlier": iso(line.may_end_earlier), "decided_by": line.decided_by,
+              "rules": line.rules or None, "age_seconds": None if line.time is None else _age(now, line.time)}
     return {**{name: value for name, value in row.items() if value is not None}, "chance": _chance(line),
-            "bid": line.bid, "ask": line.ask, **({"options_chance": said} if smile else {}),
-            **{name: value for name, value in extras.items() if value is not None}}
+            "bid": line.bid, "ask": line.ask,
+            **({"options_chance": _options_chance(line, pays_on, smile, left)} if smile else {}),
+            **{name: value for name, value in extras.items() if value is not None},
+            **({"options_used": f"{smile.market} expiring {iso(smile.expiry)}",
+                "options_age_seconds": _age(now, smile.time)} if smile else {})}
+
+
+def _age(now: float, time: float) -> float:
+    return round(max(now - time, 0), 1)
 
 
 def _chance(line: Line) -> float | None:
-    """The middle of the two prices, unless they're so far apart that the middle means nothing."""
-    bid = line.bid or 0.0
-    return None if line.ask is None or line.ask - bid > WIDEST_GAP else tidy((bid + line.ask) / 2)
+    """The middle of the two prices. With one side missing, or the two far apart, there isn't one that means anything."""
+    if line.bid is None or line.ask is None or line.ask - line.bid > WIDEST_GAP:
+        return None
+    return tidy((line.bid + line.ask) / 2)
 
 
 def _level(line: Line) -> float | None:
@@ -154,7 +189,8 @@ def _smiles(terminal: "Terminal", asset: str) -> tuple[list[Smile], list[dict]]:
                 unlikely_side = Side.CALL if option.strike >= option.forward else Side.PUT
                 if option.iv and option.forward > 0 and option.expiry > terminal.now() and option.side == unlikely_side:
                     expiries.setdefault(option.expiry, []).append(option)
-            smiles += [Smile(market.id, expiry, options[0].forward, sorted((o.strike, o.iv or 0) for o in options))
+            smiles += [Smile(market.id, chain.time, expiry, options[0].forward,
+                             sorted((option.strike, option.iv or 0) for option in options))
                        for expiry, options in expiries.items()]
     return smiles, missing
 
@@ -189,14 +225,15 @@ def _iv(smile: Smile, strike: float) -> float | None:
     return None
 
 
-def _warnings(questions: list[Question], rows: list[dict]) -> list[str]:
+def _warnings(rows: list[dict]) -> list[str]:
     warnings = []
-    for question, row in zip(questions, rows, strict=True):
+    for row in rows:
         empty = sum(line["chance"] is None for line in row["lines"])
         if empty:
-            warnings.append(f"{empty} of the {len(row['lines'])} lines shown for {question.title!r} on {question.source} "
-                            "have no chance given. Their buy and sell prices are too far apart to mean anything.")
-    if len({question.decided_by for question in questions}) > 1:
+            warnings.append(f"{empty} of the {len(row['lines'])} lines shown for {row['question']!r} on {row['source']} "
+                            "have no chance given. Nobody is buying or nobody is selling, or their prices are too far "
+                            "apart to mean anything.")
+    if len({{**row, **line}["decided_by"] for row in rows for line in row["lines"]}) > 1:
         warnings.append("These aren't all decided by the same price, so one can pay when another at the same level doesn't.")
     if any(line.get("options_chance") is not None for row in rows for line in row["lines"]):
         warnings.append("options_chance is our estimate from option prices. For a touch it's twice the chance of ending "
@@ -209,4 +246,5 @@ def _unsaid(questions: list[Question]) -> list[dict]:
                      and any(line.counting_since is None for line in question.lines)})
     return [{"what": f"when some touches on {source} start to count", "why": "Its list gives no date, so read its rules"}
             for source in silent] + [{"what": f"how old the prices on {source} are", "why": "It doesn't say"}
-                                     for source in sorted({q.source for q in questions if q.time is None})]
+                                     for source in sorted({question.source for question in questions
+                                                           if any(line.time is None for line in question.lines)})]
