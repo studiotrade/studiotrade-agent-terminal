@@ -24,3 +24,11 @@ class Refuses(unittest.TestCase):
             watch.add(self.t, "BTC", above=level, below=None)
         self.refused("watch", {"action": "remove", "id": 3.7}, "id should be a int")
         self.assertEqual(COMMANDS["watch"](self.t, {"action": "remove", "id": 3.0}), {"removed": 3})
+
+    def test_a_watch_action_says_so_when_it_would_ignore_something(self):
+        for given, says in (({"action": "wait", "target": "BTC"}, "watch wait doesn't take target"),
+                            ({"action": "list", "id": 1}, "watch list doesn't take id"),
+                            ({"action": "remove", "id": 1, "target": "ETH", "below": 9}, "doesn't take target, below"),
+                            ({"action": "add", "target": "BTC", "above": 110, "id": 1}, "watch add doesn't take id")):
+            self.refused("watch", given, says)
+        self.assertEqual(COMMANDS["watch"](self.t, {"action": "list", "target": None})["watches"], [])
