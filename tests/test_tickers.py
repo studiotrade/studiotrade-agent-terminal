@@ -302,7 +302,7 @@ class OneMarketOneSource(unittest.TestCase):
             source.down = True
         with self.assertRaises(TerminalError) as caught:
             self.t.price("BTC")
-        self.assertIn("these didn't answer: one, three, two", str(caught.exception))
+        self.assertIn("full list from: one, three, two", str(caught.exception))
 
 
 class SameMultiplierEitherWay(unittest.TestCase):

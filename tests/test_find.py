@@ -271,7 +271,7 @@ class WhenItHasToAsk(unittest.TestCase):
         t = terminal(bybit=[], other=[], third=[])
         t.sources["bybit"].down = t.sources["third"].down = True
         refused = self.refused(t, "NOPE")
-        self.assertRegex(str(refused), "these didn't answer: (bybit, third|third, bybit)$")
+        self.assertRegex(str(refused), "full list from: (bybit, third|third, bybit)$")
         self.assertEqual({row["source"] for row in refused.details["problems"]}, {"bybit", "third"})
 
 
