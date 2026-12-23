@@ -8,8 +8,8 @@ from .fakes import CLOSED_AT, TESLA, market, terminal
 class Dollars(unittest.TestCase):
     def setUp(self):
         self.t = terminal(shares=(396.0, CLOSED_AT), **TESLA, coins=[
-            market("coins:USDT", "crypto:USDT", "spot", "USD"), market("coins:USDT-THIN", "crypto:USDT", "spot", "USD"),
-            market("coins:USDT-USDC", "crypto:USDT", "spot", "USDC"), market("coins:BTC", "crypto:BTC", "spot", "USD"),
+            market("coins:USDT-USDC", "crypto:USDT", "spot", "USDC"), market("coins:USDT", "crypto:USDT", "spot", "USD"),
+            market("coins:USDT-THIN", "crypto:USDT", "spot", "USD"), market("coins:BTC", "crypto:BTC", "spot", "USD"),
             market("coins:BTC-T", "crypto:BTC", "spot", "USDT"), market("coins:BTC-C", "crypto:BTC", "spot", "USDC")])
         self.t.sources["bybit"].prices = {"bybit:TSLAUSDT": 400.0}
         self.t.sources["other"].prices = {"other:TSLA": 396.0}
@@ -48,3 +48,8 @@ class Dollars(unittest.TestCase):
 
     def test_it_isnt_asked_about_when_nothing_is_priced_in_it(self):
         self.assertNotIn("USDT", " ".join(self.t.book("coins:BTC", size=1)["warnings"]))
+        self.assertIsNone(self.t.store.load("usdt"))
+
+    def test_what_is_waiting_in_the_book_is_in_dollars(self):
+        rows = {row["market"]: row["buy_within_half_pct_usd"] for row in self.t.book("BTC")["books"]}
+        self.assertEqual((rows["coins:BTC-T"], rows["coins:BTC-C"]), (99990, 102000))
