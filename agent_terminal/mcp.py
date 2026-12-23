@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterable
+from contextlib import suppress
 from typing import IO, TYPE_CHECKING, Any
 
 from . import watch
@@ -115,13 +116,10 @@ def run(terminal: "Terminal", lines: Iterable[str] | None = None, out: IO[str] |
         watch.worker.stop = stop
         reply = answer(terminal, message)
         with lock:
-            if stop.is_set():
-                watch.give_back(terminal)
-            elif reply is not None:
-                try:
+            if reply is not None and not stop.is_set():
+                with suppress(OSError):
                     send(reply)
-                except OSError:
-                    watch.give_back(terminal)
+                    watch.passed_on(terminal)
             working.pop(key, None)
 
     for line in lines:

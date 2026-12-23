@@ -8,6 +8,7 @@ import atexit
 import tempfile
 from pathlib import Path
 
+from agent_terminal import watch
 from agent_terminal.errors import TerminalError
 from agent_terminal.model import Book, Candle, Chain, Kind, Link, Market, Quote, Rate, Terms, TimeFrom, Unit, from_iso
 from agent_terminal.sources.base import Source
@@ -123,6 +124,13 @@ def terminal(now=NIGHT, shares=None, **venues):
 TESLA = {"bybit": [market("bybit:TSLAUSDT", "stock:TSLA", name="Tesla Inc", region="US")],
          "other": [market("other:TSLA", "stock:TSLA", unit="USD")]}
 CLOSED_AT = from_iso("2026-12-21T21:00:00Z")
+
+
+def hear(t, number=None):
+    """Wait without waiting, and pass on what comes, as every program that asks does."""
+    answer = watch.wait(t, number, 0)
+    watch.passed_on(t)
+    return answer
 
 
 def one_market():

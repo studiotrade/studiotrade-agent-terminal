@@ -8,7 +8,7 @@ from agent_terminal import watch
 from agent_terminal.errors import TerminalError
 from agent_terminal.model import Quote, from_iso
 
-from .fakes import CLOSED_AT, TESLA, market, terminal
+from .fakes import CLOSED_AT, TESLA, hear, market, terminal
 
 BTC = "bybit:BTCUSDT"
 
@@ -53,7 +53,7 @@ class Watch(unittest.TestCase):
 
     def events(self):
         try:
-            return watch.wait(self.t, None, 0)["events"]
+            return hear(self.t)["events"]
         except TerminalError:
             return []
 
@@ -134,8 +134,8 @@ class Watch(unittest.TestCase):
         self.pass_time(60)
         self.set(112)
         self.venue.ages = {BTC: 2}
-        self.assertEqual(watch.wait(self.t, None, 0), {"still_watching": 1, "events": [{
-            "time": "2026-12-22T08:24:00Z", "watch": 1, "market": BTC, "rule": "above 110.0", "what": "crossed",
+        self.assertEqual(hear(self.t), {"still_watching": 1, "events": [{
+            "event": 1, "time": "2026-12-22T08:24:00Z", "watch": 1, "market": BTC, "rule": "above 110.0", "what": "crossed",
             "price": 112.0, "price_time": "2026-12-22T08:23:58Z", "price_before": 105.0}]})
 
     def test_removing_one_ends_it_and_only_once(self):
@@ -195,12 +195,12 @@ class Watch(unittest.TestCase):
         self.assertEqual(self.events(), [], "a short gap is normal")
         self.pass_time(120)
         self.assertEqual(self.events(), [{
-            **about, "time": "2026-12-22T08:28:00Z", "what": "no_data",
+            **about, "event": 1, "time": "2026-12-22T08:28:00Z", "what": "no_data",
             "message": "No fresh price since 2026-12-22T08:22:00Z. This watch can't see the market."}])
         self.venue.down = False
         self.pass_time(240)
-        self.assertEqual(self.events(), [{**about, "time": "2026-12-22T08:32:00Z", "what": "data_back", "price": 100.0,
-                                          "price_time": "2026-12-22T08:32:00Z",
+        self.assertEqual(self.events(), [{**about, "event": 2, "time": "2026-12-22T08:32:00Z",
+                                          "what": "data_back", "price": 100.0, "price_time": "2026-12-22T08:32:00Z",
                                           "message": "Prices are back after 10 minutes."}])
 
     def test_a_market_thats_gone_or_wont_say_how_old_its_price_is_counts_as_blind(self):
@@ -258,28 +258,29 @@ class SeveralWatches(unittest.TestCase):
         self.bybit.prices, self.other.prices = {BTC: bitcoin}, {"other:ETH": ether}
 
     def happened(self, number=None):
-        return [(event["watch"], event["what"]) for event in watch.wait(self.t, number, 0)["events"]]
+        return [(event["watch"], event["what"]) for event in hear(self.t, number)["events"]]
 
     def test_waiting_for_one_leaves_the_others_alert_for_whoever_waits_for_it(self):
         self.set(100, 61)
-        self.assertEqual(watch.wait(self.t, 1, 0)["still_watching"], 1)
+        self.assertEqual(hear(self.t, 1)["still_watching"], 1)
         self.assertEqual(self.happened(1), [])
         self.assertEqual(self.happened(2), [(2, "crossed")])
 
     def test_waiting_for_one_thats_over_is_refused_while_another_is_active(self):
         watch.remove(self.t, 2)
         with self.assertRaises(TerminalError) as caught:
-            watch.wait(self.t, 2, 0)
+            hear(self.t, 2)
         self.assertEqual(caught.exception.code, "nothing_to_watch")
         self.assertEqual(self.t.status()["background"]["active_watches"], 1)
 
-    def test_giving_back_an_alert_doesnt_repeat_the_ones_already_handed_over(self):
+    def test_an_alert_thats_still_waiting_doesnt_repeat_the_ones_already_passed_on(self):
         self.set(100, 61)
         self.assertEqual(self.happened(), [(2, "crossed")])
         self.set(111, 61)
+        for _ in range(2):
+            self.assertEqual([event["event"] for event in watch.wait(self.t, None, 0)["events"]], [2])
         self.assertEqual(self.happened(), [(1, "crossed")])
-        watch.give_back(self.t)
-        self.assertEqual(self.happened(), [(1, "crossed")])
+        self.assertEqual(watch.worker.taken, [])
 
     def test_only_the_one_that_cant_see_its_market_says_so(self):
         self.other.down = True
@@ -332,7 +333,7 @@ class SharesWatched(unittest.TestCase):
         self.share.price = price or self.share.price
         watch.check(self.t)
         try:
-            return [event["what"] for event in watch.wait(self.t, None, 0)["events"]]
+            return [event["what"] for event in hear(self.t)["events"]]
         except TerminalError:
             return []
 

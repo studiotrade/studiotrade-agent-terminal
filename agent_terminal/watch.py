@@ -3,7 +3,8 @@
 import json
 import threading
 import time
-from sqlite3 import Row
+from contextlib import suppress
+from sqlite3 import Error, Row
 from typing import TYPE_CHECKING
 
 from .errors import TerminalError
@@ -21,7 +22,7 @@ FASTEST_CLOCK_SECONDS = 60
 
 
 class Worker(threading.local):
-    """What one waiting thread shares with its caller: how to stop it, and the alerts it took."""
+    """What one waiting thread shares with its caller: how to stop it, and the alerts in its answer."""
 
     def __init__(self) -> None:
         self.stop: threading.Event | None = None
@@ -158,10 +159,11 @@ def _tell(terminal: "Terminal", row: Row, body: dict) -> None:
 
 
 def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
-    """Return as soon as something happens, or when time's up. Each event is handed over once.
+    """Return as soon as something happens, or when time's up.
 
-    A cancelled wait leaves them for whoever asks next.
+    An event keeps coming, with the same number, until `passed_on` says an answer with it has been written.
     """
+    worker.taken = []
     end, stop = time.monotonic() + seconds, worker.stop or threading.Event()
     db = terminal.store.db
     while True:
@@ -170,14 +172,14 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
             check(terminal)
         if stop.is_set():
             return {"events": [], "message": "Cancelled"}
-        with db:
-            rows = db.execute("update events set delivered=? where delivered is null and (? is null or watch=?) "
-                              "returning id, time, body", (terminal.now(), number, number)).fetchall()
         active = db.execute("select count(*) from watches where done is null and (? is null or id=?)",
                             (number, number)).fetchone()[0]
+        rows = db.execute("select id, time, body from events where delivered is null and (? is null or watch=?) "
+                          "order by id", (number, number)).fetchall()
         if rows:
             worker.taken = [row["id"] for row in rows]
-            return {"events": [{"time": iso(r["time"]), **json.loads(r["body"])} for r in rows], "still_watching": active}
+            return {"events": [{"event": r["id"], "time": iso(r["time"]), **json.loads(r["body"])} for r in rows],
+                    "still_watching": active}
         if not active:
             raise TerminalError("nothing_to_watch", "There's no active watch to wait for")
         left = end - time.monotonic()
@@ -186,8 +188,8 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
         stop.wait(min(CHECK_EVERY_SECONDS, left))
 
 
-def give_back(terminal: "Terminal") -> None:
-    """Keep alerts this thread took but couldn't pass on, for whoever waits next."""
-    with terminal.store.db as db:
-        db.executemany("update events set delivered=null where id=?", [(number,) for number in worker.taken])
+def passed_on(terminal: "Terminal") -> None:
+    """Call this once an answer has been written. If it can't be saved, the same alerts come again."""
+    with suppress(Error), terminal.store.db as db:
+        db.executemany("update events set delivered=? where id=?", [(terminal.now(), number) for number in worker.taken])
     worker.taken = []

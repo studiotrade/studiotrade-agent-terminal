@@ -12,7 +12,7 @@ from agent_terminal import watch
 from agent_terminal.errors import TerminalError
 from agent_terminal.store import Store
 
-from .fakes import FOLDER, NIGHT, one_market
+from .fakes import FOLDER, NIGHT, hear, one_market
 
 BTC = "bybit:BTCUSDT"
 BEFORE_WE_KEPT_TIMES = """
@@ -40,7 +40,7 @@ class OnlyForwards(unittest.TestCase):
 
     def events(self):
         try:
-            return watch.wait(self.t, None, 0)["events"]
+            return hear(self.t)["events"]
         except TerminalError:
             return []
 
