@@ -16,6 +16,8 @@ breaks = [
     '''agent_terminal/ratio.py _pair: without `if market.kind not in REAL`''',
     '''agent_terminal/dollars.py dollars: `0` became `1`''',
     '''agent_terminal/dollars.py dollars: `0` became `1` #2''',
+    '''agent_terminal/dollars.py dollars: without `0` #3''',
+    '''agent_terminal/dollars.py dollars: `0` became `1` #3''',
     '''agent_terminal/book.py book: `0` became `1` #3''',
     '''agent_terminal/book.py book: `row['kind'] in (Kind.PERP, Kind.FUTURE)` became `row['kind'] not in (Kind.PERP, Kind.FUTURE)`''',
     '''agent_terminal/book.py _fill: `0` became `1` #2''',
