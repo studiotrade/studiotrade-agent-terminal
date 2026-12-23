@@ -167,7 +167,10 @@ def odds(terminal: Terminal, market: Market) -> Iterator[str]:
     every_date = terminal.odds(market.asset)
     yield from (f"{gap['what']}: {gap['why']}" for gap in every_date["missing"])
     dates = {source: [date["by"] for date in every_date["dates"] if source in date["sources"]][-3:] for source in ODDS}
-    answers = {date: terminal.odds(market.asset, by=date)["questions"] for date in sorted(set().union(*dates.values()))}
+    each_date = {date: terminal.odds(market.asset, by=date) for date in sorted(set().union(*dates.values()))}
+    yield from (f"{gap['what']} by {date}: {gap['why']}" for date, answer in each_date.items() for gap in answer["missing"]
+                if gap["what"].startswith("odds from"))
+    answers = {date: answer["questions"] for date, answer in each_date.items()}
     for source, days in dates.items():
         lines = [(date, line) for date in days for question in answers[date] if question["source"] == source
                  for line in question["lines"]]

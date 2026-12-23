@@ -51,6 +51,10 @@ class Busy(unittest.TestCase):
             self.ask(500, None)
         self.slept.assert_not_called()
 
+    def test_a_wrong_key_says_where_to_look(self):
+        with self.assertRaisesRegex(TerminalError, "config.json is wrong"):
+            self.ask(401)
+
 
 class Keep(unittest.TestCase):
     def test_asks_once_every_two_seconds(self):
