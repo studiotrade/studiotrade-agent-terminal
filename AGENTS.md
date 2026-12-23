@@ -37,7 +37,7 @@ These need a free Alpaca paper trading key. Ask the person you work for to:
 
 ## Add a source
 
-Copy `agent_terminal/sources/coinbase.py`, change it, and save it in `~/.agent-terminal/sources/`. It loads on the next command. Only do this when asked, because it runs with full access to the computer.
+Copy `agent_terminal/sources/coinbase.py`, change it, give it its own `name`, and save it in `~/.agent-terminal/sources/`. It loads on the next command. Only do this when asked, because it runs with full access to the computer.
 
 ## Change this code
 

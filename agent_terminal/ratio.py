@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from . import feed
 from .errors import TerminalError
-from .history import INTERVALS, finished
+from .history import INTERVALS, finished, todays_shares_per_token
 from .model import REAL, Kind, Market, Quote, iso
 from .prices import busiest, old
 from .text import say, tidy
@@ -39,7 +39,8 @@ def ratio(terminal: "Terminal", top: str, bottom: str, interval: str, limit: int
     return terminal.answer({"ratio": tidy(current), "top": top_now, "bottom": bottom_now, "interval": interval,
                             **_range(current, [value for time, value in past.items() if time in done]),
                             "rows": rows}, _warnings(top_now, bottom_now, len(shared), limit)
-                           + ([f"Past rows left out because {two.id} was at zero: {zeros}."] if zeros else []),
+                           + ([f"Past rows left out because {two.id} was at zero: {zeros}."] if zeros else [])
+                           + todays_shares_per_token(one) + todays_shares_per_token(two),
                            unsure + unsure_too)
 
 

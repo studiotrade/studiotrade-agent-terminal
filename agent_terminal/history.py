@@ -50,10 +50,19 @@ def history(terminal: "Terminal", target: str, interval: str, limit: int, fundin
     span = candles[-1].time - candles[0].time if candles else 0
     if span > LONG_ENOUGH_FOR_DIVIDENDS and (note := feed.about_history(terminal, market)):
         warnings.append(note)
+    warnings += todays_shares_per_token(market)
     if rows and not rows[-1]["complete"]:
         warnings.append("The last row is still in progress.")
     return terminal.answer({"asset": asset, "market": market.id, "unit": market.unit, "interval": interval, "rows": rows},
                            warnings, missing)
+
+
+def todays_shares_per_token(market: Market) -> list[str]:
+    """Venues don't publish what it used to be. A bundle, such as 1000PEPE, always holds the same number."""
+    if market.kind != Kind.TOKEN or market.units == 1:
+        return []
+    return [f"Past prices on {market.id} are for one share, worked out from today's {market.units:g} shares per token. "
+            "Dividends raise that number and splits change it, so older prices here can be off, usually a little too low."]
 
 
 def finished(candle: Candle, every: float, now: float) -> bool:
