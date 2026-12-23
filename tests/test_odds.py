@@ -298,3 +298,8 @@ class Odds(unittest.TestCase):
         self.t.sources["bybit"].contracts = {}
         self.t.odds("BTC")
         self.assertEqual([row["last_answer"][-9:] for row in self.t.status()["sources"]], ["08:23:40Z", "08:22:00Z"])
+
+    def test_a_decision_shows_its_outcomes_in_the_venues_order(self):
+        outcomes = ["No change", "25 bps cut", "50 bps cut"]
+        lines = [Line(market="other:1", outcome=name, bid=0.3, ask=0.32) for name in outcomes]
+        self.assertEqual([row["outcome"] for row in self.lines(*lines, pays_on=PaysOn.DECISION)], outcomes)

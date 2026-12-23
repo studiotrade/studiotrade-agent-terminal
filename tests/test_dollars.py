@@ -113,3 +113,8 @@ class Dollars(unittest.TestCase):
         self.coins.rows = [row for row in self.coins.rows if row.id != "coins:BTC-C"]
         self.assertEqual([row.get("price_usd") for row in self.t.price("BTC")["markets"]], [None, 99.0])
         self.assertNotIn("price_usd", self.t.price("coins:BTC-T")["markets"][0])
+
+    def test_markets_that_dont_say_how_much_they_trade_still_count(self):
+        usual = self.coins.quote
+        self.coins.quote = lambda asked: replace(usual(asked), volume_24h_usd=None)
+        self.assertIn(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], (99.99, 50.5))

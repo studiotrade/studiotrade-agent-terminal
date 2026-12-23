@@ -69,6 +69,9 @@ class ManyBooks(unittest.TestCase):
                 self.assertEqual([row["market"] for row in answer["books"]], order, given)
                 self.assertIn("Cheapest to buy comes first", " ".join(answer["warnings"]))
 
+    def test_when_none_can_fill_it_they_all_say_so(self):
+        self.assertEqual({row["buy"]["filled"] for row in self.t.book("BTC", size=1e9)["books"]}, {False})
+
     def test_without_a_size_nothing_is_called_the_cheapest(self):
         self.assertEqual(self.t.book("BTC")["warnings"], [])
 
