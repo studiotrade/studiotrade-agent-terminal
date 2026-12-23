@@ -114,6 +114,10 @@ class CoinOrShare(unittest.TestCase):
                          ("not_found", "No market found for 'stock:F'. alpaca might have it. Needs a key"))
         answer = t.find("stock:F")
         self.assertEqual((answer["found"], answer["missing"]), ([], [{"what": "stock:F on alpaca", "why": "Needs a key"}]))
+        self.assertEqual(str(self.refused(t, "NOPE THING")), "No market found for 'NOPE THING'")
+        self.assertEqual([entry["what"] for entry in t.find("ZORA")["missing"]], ["whether ZORA is also a US share"])
+        t.sources["bybit"].problem = lambda: "Needs a login"
+        self.assertNotIn("login", str(self.refused(t, "stock:F")), "it doesn't know any shares")
 
     def test_a_name_too_long_for_a_share_needs_no_note(self):
         self.assertEqual(coins().price("NOTAUS")["missing"], [])
@@ -150,8 +154,15 @@ class CoinOrShare(unittest.TestCase):
             choices = [row["asset"] for row in self.refused(t, ticker).details["choices"]]
             self.assertEqual((sorted(choices[:-1]), choices[-1]), (others, f"stock:{ticker}"))
 
+        t.sources["alpaca"].key = False
+        self.assertEqual(self.refused(t, "NIU").details["missing"], [{
+            "what": "whether NIU is also a US share",
+            "why": "This is crypto:NIULAI or crypto:NIUX. If you meant a share, ask for stock:NIU."}])
+
     def test_the_name_of_a_market_isnt_taken_for_a_share(self):
         self.assertEqual(coins(shares=(76.1, NIGHT)).price("FUSDT")["asset"], "crypto:F")
+        same = terminal(hyperliquid=[market("hyperliquid:F", "crypto:F")])
+        self.assertEqual(self.refused(same, "F").code, "which_one", "unless the market is only called by the ticker")
 
     def test_find_shows_the_share_as_well(self):
         self.assertEqual([(row["asset"], row.get("name")) for row in coins().find("F")["found"]],
@@ -182,6 +193,9 @@ class OnlyWhatWasChecked(unittest.TestCase):
     def test_shares_with_unusual_tickers_are_found(self):
         t = terminal(shares=(76.1, NIGHT))
         self.assertEqual((self.link(t, "alpaca:BAC.PRL"), self.link(t, "alpaca:BRK-B")), (["confirmed"], ["confirmed"]))
+
+    def test_a_listed_market_isnt_confirmed_by_having_a_price(self):
+        self.assertEqual(coins().find("bybit:ZORAUSDT")["found"][0]["markets"][0]["link"], "ticker_only")
 
     def test_an_outage_leaves_an_exact_share_unchecked(self):
         t = terminal(shares=(76.1, NIGHT))
@@ -239,8 +253,9 @@ class OneMarketOneSource(unittest.TestCase):
     def test_an_outage_isnt_mentioned_once_its_over(self):
         self.t.sources["two"].down = True
         self.assertEqual([entry["what"] for entry in self.t.price("BTC")["missing"]], ["markets on two"])
-        self.t.clock.now += 5 * 3600
-        self.assertEqual(self.t.price("one:BTC")["missing"], [])
+        for later in (59, 1, 5 * 3600):
+            self.t.clock.now += later
+            self.assertEqual(len(self.t.price("one:BTC")["missing"]), 1 if later == 59 else 0, later)
 
     def test_a_market_whose_id_doesnt_start_with_its_sources_name_is_found(self):
         for others in ("theirs", "bybit"):

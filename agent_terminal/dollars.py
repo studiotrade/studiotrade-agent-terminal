@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .model import OLD_AFTER_SECONDS, Kind, Market, Quote, Unit
+from .model import OLD_AFTER_SECONDS, Kind, Quote, Unit
 from .text import tidy
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ def dollars(terminal: "Terminal", units: set[str]) -> Dollars:
     saved = terminal.store.load("usdt", OLD_AFTER_SECONDS, terminal.now())
     if saved:
         return Dollars(saved)
-    quotes = _recent(terminal, terminal.catalog.markets_for_usdt()) or _recent(terminal, terminal.catalog.markets())
+    quotes = _recent(terminal, usual=True) or _recent(terminal, usual=False)
     if not quotes:
         return Dollars(None)
     busiest = max(quotes, key=lambda quote: quote.volume_24h_usd or 0)
@@ -45,8 +45,8 @@ def dollars(terminal: "Terminal", units: set[str]) -> Dollars:
     return Dollars(price)
 
 
-def _recent(terminal: "Terminal", markets: list[Market]) -> list[Quote]:
-    places = [market for market in markets
+def _recent(terminal: "Terminal", usual: bool) -> list[Quote]:
+    places = [market for market in terminal.catalog.markets_for_usdt(usual)
               if market.asset == "crypto:USDT" and market.unit == Unit.USD and market.kind == Kind.SPOT]
     return [quote for _, quote in terminal.quotes(places) if isinstance(quote, Quote) and quote.bid and quote.ask
             and quote.time is not None and terminal.now() - quote.time <= OLD_AFTER_SECONDS]

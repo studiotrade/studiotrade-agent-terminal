@@ -2,8 +2,10 @@
 
 import unittest
 from dataclasses import replace
+from unittest import mock
 
 from agent_terminal.model import Quote
+from agent_terminal.sources import load_sources
 
 from .fakes import CLOSED_AT, NIGHT, TESLA, market, terminal
 
@@ -52,6 +54,20 @@ class Dollars(unittest.TestCase):
     def test_any_source_can_say_what_its_worth_when_the_usual_ones_cant(self):
         self.t.sources["bybit"].trades_usdt_for_dollars = True
         self.assertIn("USDT is worth $0.9900 right now, and comparisons use that.", self.t.price("TSLA")["warnings"])
+
+    def test_only_usdt_says_what_usdt_is_worth(self):
+        self.coins.rows.reverse()
+        self.coins.prices = {"coins:USDT": 0.99, "coins:BTC": 100.5}
+        self.assertIn("USDT is worth $0.9900 right now, and comparisons use that.", self.t.price("TSLA")["warnings"])
+
+    def test_coinbase_and_bybit_are_asked_first_and_only_once(self):
+        built_in, _ = load_sources({})
+        usual = [name for name, source in built_in.items() if source.trades_usdt_for_dollars]
+        self.assertEqual(sorted(usual), ["bybit", "coinbase"])
+        self.coins.trades_usdt_for_dollars = True
+        asked, self.coins.quote = [], mock.Mock(side_effect=lambda market: asked.append(market.id))
+        self.t.price("TSLA")
+        self.assertEqual(sorted(asked), ["coins:USDT", "coins:USDT-THIN"])
 
     def test_it_isnt_asked_about_when_nothing_is_priced_in_it(self):
         self.assertNotIn("USDT", " ".join(self.t.book("coins:BTC", size=1)["warnings"]))

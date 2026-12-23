@@ -49,9 +49,10 @@ class Catalog:
         """Every market from every source."""
         return self._markets_from(list(self.terminal.sources.values()))
 
-    def markets_for_usdt(self) -> list[Market]:
-        """Every market from the sources that say they trade USDT for dollars."""
-        return self._markets_from([source for source in self.terminal.sources.values() if source.trades_usdt_for_dollars])
+    def markets_for_usdt(self, usual: bool) -> list[Market]:
+        """Every market from the sources that say they trade USDT for dollars, or from the rest."""
+        return self._markets_from([source for source in self.terminal.sources.values()
+                                   if source.trades_usdt_for_dollars == usual])
 
     def _markets_from(self, sources: list[Source]) -> list[Market]:
         usable = [source for source in sources if not source.problem()]
@@ -143,7 +144,8 @@ class Catalog:
         if not found:
             silent = ", ".join(problem["source"] for problem in self.problems)
             maybe = f". It may still exist, because these didn't answer: {silent}" if silent else ""
-            maybe += "".join(f". {name} might have it. {why}" for name, why in self._needs_a_key(target).items())
+            for name, why in self._needs_a_key(target).items():
+                maybe += f". {name} might have it. {why}"
             raise TerminalError("not_found", f"No market found for {target!r}{maybe}", problems=self.terminal.problems())
         namesake, unsure = self._namesake(target, called)
         if len(called) == 1 and not namesake:
@@ -151,7 +153,8 @@ class Catalog:
         why = "could be more than one thing" if called else "isn't the name of anything here, but these mention it"
         raise TerminalError("which_one", f"{target!r} {why}. If you meant one of them, ask again with its asset.",
                             choices=[self._describe(name, self.assets()[name]) for name in (called or found)[:12]]
-                            + [self._describe(*share) for share in namesake.items()])
+                            + [self._describe(*share) for share in namesake.items()],
+                            **({"missing": unsure} if unsure else {}))
 
     def _namesake(self, target: str, called: list[str]) -> tuple[dict[str, list[Market]], list[dict]]:
         """A US share with the ticker that was typed, when a coin was found and no share, or a note that we can't tell.
@@ -166,7 +169,7 @@ class Catalog:
                 ticker in symbols and ticker not in coins):
             return {}, []
         shares = [share for source in self.terminal.sources.values()
-                  if not source.problem() and (share := source.market_for(asset, "US", ""))]
+                  if not source.problem() and (share := _share(source, ticker))]
         checked = self._exists(asset) if shares else None
         shares = [replace(share, link=Link.CONFIRMED) if share.source == checked else share for share in shares]
         exists = ticker in KNOWN_SHARES or checked
@@ -192,8 +195,7 @@ class Catalog:
         """Sources that might know this share if they had a key, and what each one needs."""
         ticker = target.strip().upper().removeprefix("STOCK:")
         return {source.name: problem for source in self.terminal.sources.values()
-                if TICKER.fullmatch(ticker) and (problem := source.problem())
-                and source.market_for(f"stock:{ticker}", "US", "")}
+                if TICKER.fullmatch(ticker) and (problem := source.problem()) and _share(source, ticker)}
 
     def market(self, target: str) -> Market | None:
         """The one market with this id, such as bybit:TSLAUSDT, or alpaca:HYG from a source that has no list."""
@@ -201,9 +203,9 @@ class Catalog:
         source = next((source for source in self.terminal.sources.values() if source.name.lower() == name.lower()), None)
         if not symbol:
             return None
-        found = _named(target, self._markets_from([source])) if source else None
-        share = source.market_for(f"stock:{symbol.upper()}", "US", "") if source and not found else None
-        return found or share or _named(target, self.markets())
+        listed = self._markets_on(source) if source and not source.problem() else []
+        own = _named(target, listed) or (_share(source, symbol.upper()) if source else None)
+        return own or _named(target, self.markets())
 
     def _unlisted(self, target: str) -> Market | None:
         """A share nobody lists here but a source knows. It has to have a price, so a typo doesn't pass for a share.
@@ -215,23 +217,24 @@ class Catalog:
             return None
         problems = []
         for source in self.terminal.sources.values():
-            share = None if source.problem() else source.market_for(f"stock:{ticker}", "US", "")
+            share = None if source.problem() else _share(source, ticker)
             try:
-                if share and self._has_a_price(share):
-                    return replace(share, link=Link.CONFIRMED)
+                if share and (confirmed := self._with_a_price(share)):
+                    return confirmed
             except TerminalError as error:
                 problems.append(error)
         if problems:
             raise problems[0]
         return None
 
-    def _has_a_price(self, share: Market) -> bool:
+    def _with_a_price(self, share: Market) -> Market | None:
         try:
-            return bool(feed.quote(self.terminal, share).price)
+            if feed.quote(self.terminal, share).price:
+                return replace(share, link=Link.CONFIRMED)
         except TerminalError as error:
-            if error.code in NOT_THERE:
-                return False
-            raise
+            if error.code not in NOT_THERE:
+                raise
+        return None
 
     def _is_called(self, asset: str, text: str) -> bool:
         """Some tokens have a name that means something else in markets, such as CORN. Ask for those in full.
@@ -290,19 +293,19 @@ class Catalog:
         only, untold = self.market(text), []
         if only and only.link == Link.UNCHECKED and not self.terminal.sources[only.source].problem():
             try:
-                only = replace(only, link=Link.CONFIRMED) if self._has_a_price(only) else None
+                only = self._with_a_price(only)
             except Exception as error:
                 untold = [{"what": f"whether {text} exists", "why": say(error)}]
         found = [] if only else self.search(text)
         called = [asset for asset in found if self._is_called(asset, text)]
         only = only or (None if called else self._unlisted(text))
         namesake, unsure = self._namesake(text, called)
-        unsure += untold
-        if not found and not only:
-            unsure += [{"what": f"{text} on {name}", "why": why} for name, why in self._needs_a_key(text).items()]
         groups = [(only.asset, [only])] if only else [
             (asset, self._linked(asset) if len(found) <= 3 else self.assets()[asset]) for asset in found[:8]]
         groups += namesake.items()
+        unsure += untold
+        if not groups:
+            unsure += [{"what": f"{text} on {name}", "why": why} for name, why in self._needs_a_key(text).items()]
         results = []
         for asset, markets in groups:
             results.append({**self._describe(asset, markets), "markets": [
@@ -311,6 +314,11 @@ class Catalog:
         more = {"more": len(found) - 8} if len(found) > 8 and not only else {}
         warnings = [f"Nothing here is called {text!r}. These only mention it."] if found and not called and not only else []
         return self.terminal.answer({"query": query, "found": results, **more}, warnings, unsure)
+
+
+def _share(source: Source, ticker: str) -> Market | None:
+    """The US share with this ticker, from a source that has no list. It may not exist."""
+    return source.market_for(f"stock:{ticker}", "US", "")
 
 
 def _named(target: str, markets: list[Market]) -> Market | None:
