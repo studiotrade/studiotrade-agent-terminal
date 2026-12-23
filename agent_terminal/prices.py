@@ -4,6 +4,7 @@ import statistics
 from typing import TYPE_CHECKING
 
 from . import events
+from .dollars import dollars
 from .errors import TerminalError
 from .hours import us_session
 from .model import REAL, Kind, Link, Market, Quote, Unit, from_iso, iso, name_of
@@ -64,7 +65,12 @@ def _row(terminal: "Terminal", market: Market, quote: Quote) -> dict:
 
 def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], real: dict | None,
              missing: list[dict]) -> list[str]:
-    warnings, prices = old(rows), [row["price"] for row in rows]
+    warnings, units = old(rows), {row["unit"] for row in rows}
+    worth = dollars(terminal, units if len(rows) > 1 or real else set())
+    for row in rows:
+        if row["unit"] == Unit.USDT and worth.usdt:
+            row["price_usd"] = tidy(row["price"] * worth.usdt)
+    prices = [row.get("price_usd", row["price"]) for row in rows]
     for row in rows:
         gap = (row["ask"] / row["bid"] - 1) * 100 if row.get("bid") and row.get("ask") else 0
         if gap > WIDE_PCT:
@@ -77,7 +83,7 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
             row["vs_official_points" if real else "vs_median_points"] = round(row["price"] - base, 4)
     elif base:
         for row in rows:
-            row[compared] = round((row["price"] / base - 1) * 100, 3)
+            row[compared] = round((row.get("price_usd", row["price"]) / base - 1) * 100, 3)
     if not official:
         warnings += strangers({row["market"]: row["price"] for row in rows}, real["price"] if real else None)
     elif rows:
@@ -93,9 +99,7 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
             row["link"] = Link.TICKER_AND_PRICE
     if asset.startswith("stock:"):
         warnings += _real_share(terminal, real, missing, region)
-    if real and not official and {row["unit"] for row in rows} & {Unit.USDT, Unit.USDC}:
-        warnings.append("USDT and USDC are counted as one dollar each.")
-    return warnings
+    return warnings + (worth.note(units) if base and not official else [])
 
 
 def _real_share(terminal: "Terminal", real: dict | None, missing: list[dict], region: str) -> list[str]:

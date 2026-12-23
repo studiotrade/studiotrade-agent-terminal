@@ -31,7 +31,8 @@ class Price(unittest.TestCase):
     def test_no_closed_warning_when_the_market_is_open(self):
         t = terminal(MIDDAY, shares=(400.0, MIDDAY - 3), **TESLA)
         t.sources["bybit"].prices, t.sources["other"].prices = {"bybit:TSLAUSDT": 396.0}, {"other:TSLA": 398.0}
-        self.assertEqual(t.price("TSLA")["warnings"], ["USDT and USDC are counted as one dollar each."])
+        self.assertEqual(t.price("TSLA")["warnings"],
+                         ["USDT is counted as one dollar, because no source has a price for it right now."])
 
     def test_says_when_the_real_share_is_missing(self):
         t = terminal(shares=(400.0, CLOSED_AT, False), **TESLA)

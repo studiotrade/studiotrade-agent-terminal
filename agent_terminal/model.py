@@ -29,7 +29,7 @@ NOT_TRADED = {Kind.OFFICIAL, Kind.INDEX, Kind.LOAN}
 
 
 class Unit(StrEnum):
-    """What prices are quoted in. The first three are counted as a dollar."""
+    """What prices are quoted in. Volume and open interest count the first three as a dollar."""
 
     USD = "USD"
     USDT = "USDT"

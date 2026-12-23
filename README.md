@@ -117,7 +117,7 @@ Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and K
 - Exchanges don't always say which company or coin a market follows. When only the ticker matches, the answer says `ticker_only`. If the price is far from the others, you'll get a warning.
 - Options on crypto exchanges aren't the same contracts as the ones on CME or US stock exchanges. On Bybit, one contract covers one coin or one share and pays out in USDT. Its Tesla options are options on Bybit's Tesla perpetual, and the perpetual can drift from the real share. Deribit has two kinds of Bitcoin option, and one is priced and paid in bitcoin. Every answer states these terms.
 - A free Alpaca key gets live trades from one small exchange, IEX, and the whole US market 15 minutes late. A share's price is whichever traded last, and the answer says which. Its history is the whole market, so it stops 15 minutes ago.
-- USDT and USDC are counted as one dollar each.
+- Venues price things in dollars, USDT or USDC. USDT is usually worth slightly less than a dollar, so comparisons use its price right now. USDC is counted as one dollar.
 - Bybit blocks people in the US and mainland China. Hyperliquid's and Deribit's terms restrict people in the US. Polymarket restricts people in a number of countries. Coinbase works in the US.
 - It's new. If a number looks wrong, please [open an issue](https://github.com/studiotrade/studiotrade-agent-terminal/issues).
 
