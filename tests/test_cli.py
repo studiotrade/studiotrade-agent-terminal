@@ -4,7 +4,10 @@ import json
 import unittest
 from unittest import mock
 
+from agent_terminal import watch
 from agent_terminal.cli import main, parser
+
+from .fakes import one_market
 
 
 class CommandLine(unittest.TestCase):
@@ -21,3 +24,16 @@ class CommandLine(unittest.TestCase):
             answer = json.loads(shown.getvalue())
             self.assertEqual(answer["error"], "bad_request")
             self.assertIn(says, answer["message"])
+
+    def test_an_alert_that_couldnt_be_shown_is_kept_for_next_time(self):
+        class Gone(io.StringIO):
+            def write(self, text):
+                raise BrokenPipeError
+
+        t = one_market()
+        watch.add(t, "BTC", above=110, below=None)
+        t.sources["bybit"].prices = {"bybit:BTCUSDT": 111.0}
+        with mock.patch("sys.argv", ["agent-terminal", "watch", "wait", "--seconds", "0"]), \
+                mock.patch("agent_terminal.cli.Terminal", return_value=t), contextlib.redirect_stdout(Gone()):
+            self.assertNotEqual(main(), 0)
+        self.assertEqual([event["what"] for event in watch.wait(t, None, 0)["events"]], ["crossed"])

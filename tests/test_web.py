@@ -4,7 +4,7 @@ import threading
 import unittest
 from http.server import ThreadingHTTPServer
 
-from agent_terminal import service
+from agent_terminal import service, watch
 
 from .fakes import one_market
 
@@ -43,3 +43,26 @@ class Web(unittest.TestCase):
     def test_bad_requests_say_why(self):
         self.assertIn("target is missing", self.ask("GET", "/v1/price")[1]["message"])
         self.assertIn("doesn't take", self.ask("GET", "/v1/price?target=BTC&colour=red")[1]["message"])
+
+
+class HungUp(unittest.TestCase):
+    def test_an_alert_is_kept_when_whoever_was_waiting_has_gone(self):
+        t, gone = one_market(), threading.Event()
+        watch.add(t, "BTC", above=110, below=None)
+        venue = t.sources["bybit"]
+        venue.prices, quote = {"bybit:BTCUSDT": 111.0}, venue.quote
+
+        def once_they_have_gone(market):
+            gone.wait(5)
+            return quote(market)
+
+        venue.quote = once_they_have_gone
+        server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (service.Handler,), {"terminal": t}))
+        server.daemon_threads = False
+        link = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+        link.request("POST", "/v1/watch", '{"action": "wait", "seconds": 0}', {"Content-Type": "application/json"})
+        server.handle_request()
+        link.close()
+        gone.set()
+        server.server_close()
+        self.assertEqual([event["what"] for event in watch.wait(t, None, 0)["events"]], ["crossed"])

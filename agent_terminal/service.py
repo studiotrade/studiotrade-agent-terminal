@@ -8,6 +8,7 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BufferedReader
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl, urlsplit
 
@@ -25,6 +26,7 @@ KEEP_DAYS = 90
 class Handler(BaseHTTPRequestHandler):
     terminal: "Terminal"
     server: ThreadingHTTPServer
+    rfile: BufferedReader
     timeout = 15
 
     def do_GET(self) -> None:
@@ -60,12 +62,26 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"error": "bug", "message": f"Something broke: {type(error).__name__}: {error}"})
 
     def _send(self, code: int, body: dict) -> None:
+        """An alert that can't be handed over, because whoever asked has gone, is kept for whoever waits next."""
         raw = json.dumps(body).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            if self._hung_up():
+                raise ConnectionAbortedError
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        except OSError:
+            watch.give_back(self.terminal)
+
+    def _hung_up(self) -> bool:
+        """Sending to a program that has closed its end looks like it worked, so this has to be asked first."""
+        self.connection.settimeout(0)
+        try:
+            return self.rfile.raw.read(1) == b""
+        finally:
+            self.connection.settimeout(self.timeout)
 
     def log_message(self, *args: Any) -> None:
         pass
