@@ -92,12 +92,11 @@ def _look_after(terminal: "Terminal", stop: threading.Event) -> None:
     looks = watch.Looks(terminal)
     while not stop.is_set():
         try:
-            watch.check(terminal, looks)
-            watch.checked(terminal)
+            watch.checked(terminal, watch.check(terminal, looks))
             terminal.store.forget_events_before(terminal.now() - KEEP_DAYS * 86400)
         except Exception as error:
             with contextlib.suppress(sqlite3.Error):
-                watch.checked(terminal, error)
+                watch.couldnt_check(terminal, error)
             with contextlib.suppress(OSError):
                 print(f"Problem while checking watches: {type(error).__name__}: {error}", flush=True)
         stop.wait(watch.CHECK_EVERY_SECONDS)

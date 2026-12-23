@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from agent_terminal import service, watch
+from agent_terminal.model import Quote
 
 from .fakes import hear, market, terminal
 from .test_background import Rounds
@@ -117,6 +118,59 @@ class SlowSource(unittest.TestCase):
         self.t.clock.now += 400
         self.assertEqual([event["what"] for event in hear(self.t)["events"]], ["no_data"])
 
+    def test_a_source_whose_list_is_slow_doesnt_hold_up_the_others_either(self):
+        watch.add(self.t, QUICK, above=60, below=None)
+        self.t.clock.now += 7 * 3600
+        self.quick.prices = {QUICK: 61.0}
+        self.slow.markets = lambda: self.answers.wait(3) and self.slow.rows
+        answer, took = self.timed(None, 0)
+        self.assertEqual([event["market"] for event in answer["events"] if event["what"] == "crossed"], [QUICK])
+        self.assertLess(took, 2)
+
+    def test_a_wait_asks_for_itself_when_the_background_has_no_answer(self):
+        service._look_after(self.t, Rounds(1))
+        self.assertEqual(self.t.status()["background"]["no_answer_yet"], [SLOW])
+        self.assertEqual(watch.wait(self.t, None, 0)["no_answer_yet"], [SLOW])
+        self.t.clock.now += 5
+        self.slow.quote = lambda market: Quote(market=SLOW, time=self.t.clock.now, last=111.0)
+        self.assertEqual([event["what"] for event in watch.wait(self.t, None, 0)["events"]], ["crossed"])
+
+    def test_one_that_never_answers_is_asked_again_after_five_minutes(self):
+        looks = watch.Looks(self.t)
+        for later, times in ((0, 1), (299, 1), (301, 2)):
+            with mock.patch.object(watch, "time", mock.Mock(monotonic=lambda later=later: time.monotonic() + later)):
+                looks.start()
+            self.assertEqual(len(self.asked), times, later)
+
+    def test_a_watch_added_while_its_being_asked_isnt_forgotten(self):
+        looks = watch.Looks(self.t)
+        watch.check(self.t, looks)
+        with self.t.store.db as db:
+            db.execute("insert into watches (target, market, rule, level, created, last_seen, last_price) "
+                       "select target, market, rule, 120, created, last_seen, last_price from watches")
+        self.t.clock.now += 400
+        watch.check(self.t, looks)
+        events = self.t.store.db.execute("select watch, body from events order by watch").fetchall()
+        self.assertEqual([(event["watch"], "no_data" in event["body"]) for event in events], [(1, True), (2, True)])
+
+    def test_waiting_for_one_watch_doesnt_wait_for_or_name_anothers_market(self):
+        watch.add(self.t, QUICK, above=60, below=None)
+        with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 2.5):
+            answer, took = self.timed(2, 0)
+        self.assertNotIn("no_answer_yet", answer)
+        self.assertLess(took, 2)
+        self.assertEqual(self.asked, [SLOW], "the other one is still looked at")
+
+    def test_only_eight_are_asked_at_once_on_one_source(self):
+        names = [f"slow:{n}" for n in range(10)]
+        self.t = terminal(slow=[market(name, f"crypto:C{name[5:]}") for name in names])
+        self.t.sources["slow"].prices = dict.fromkeys(names, 100.0)
+        for name in names:
+            watch.add(self.t, name, above=110, below=None)
+        self.t.sources["slow"].quote = self.slow.quote
+        watch.wait(self.t, None, 0)
+        self.assertEqual(len(self.asked), 8)
+
     def test_the_background_calls_it_blind_too(self):
         self.t.clock.now += 400
         service._look_after(self.t, Rounds(1))
@@ -140,6 +194,27 @@ class SlowSource(unittest.TestCase):
         self.assertLess(time.monotonic() - began, 2)
         self.assertEqual((self.asked, self.t.status()["background"]["checking"]), ([SLOW], True))
         self.assertEqual([event["market"] for event in hear(self.t)["events"]], [QUICK])
+
+
+class HealthySource(unittest.TestCase):
+    def test_its_never_said_not_to_answer_and_isnt_asked_when_time_is_up(self):
+        t = terminal(quick=[market(QUICK, "crypto:ETH")])
+        venue = t.sources["quick"]
+        venue.prices = {QUICK: 50.0}
+        watch.add(t, QUICK, above=60, below=None)
+        quote, looks = venue.quote, []
+
+        def takes_a_moment(market):
+            looks.append(market.id)
+            time.sleep(0.05)
+            return quote(market)
+
+        venue.quote = takes_a_moment
+        for seconds, times in ((0.4, 2), (0.45, 3)):
+            looks.clear()
+            with self.subTest(seconds), mock.patch.object(watch, "CHECK_EVERY_SECONDS", 0.2):
+                self.assertNotIn("no_answer_yet", watch.wait(t, None, seconds))
+                self.assertEqual(len(looks), times)
 
 
 class BrokenChecks(unittest.TestCase):
@@ -191,9 +266,26 @@ class BrokenChecks(unittest.TestCase):
         self.t.sources["one"].prices = {"one:BTC": 111.0}
         self.assertEqual([event["watch"] for event in hear(self.t)["events"]], [1])
 
+    def test_one_watch_that_breaks_doesnt_stop_the_next_on_the_same_market(self):
+        watch.add(self.t, "one:BTC", above=105, below=None)
+        self.t.clock.now += 5
+        self.t.sources["one"].prices = {"one:BTC": 106.0}
+        with self.break_the_first():
+            self.assertEqual([event["watch"] for event in hear(self.t)["events"]], [3])
+
+    def test_a_look_that_cant_start_is_tried_again(self):
+        looks = watch.Looks(self.t)
+        with mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")), \
+                self.assertRaises(RuntimeError):
+            watch.check(self.t, looks)
+        self.t.sources["one"].prices = {"one:BTC": 111.0}
+        watch.check(self.t, looks)
+        self.assertEqual([event["watch"] for event in hear(self.t)["events"]], [1])
+
     def test_one_watch_that_breaks_doesnt_hide_anothers_alert_or_go_unsaid(self):
         self.t.sources["two"].prices = {"two:ETH": 61.0}
         with self.break_the_first():
-            self.assertEqual([event["watch"] for event in hear(self.t)["events"]], [2])
+            answer = hear(self.t)
+            self.assertEqual(([event["watch"] for event in answer["events"]], answer["problem"]), ([2], "KeyError: 'price'"))
             with self.assertRaises(KeyError):
                 watch.wait(self.t, None, 0)

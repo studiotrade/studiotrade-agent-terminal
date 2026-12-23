@@ -4,6 +4,7 @@ import json
 import threading
 import time
 from contextlib import suppress
+from dataclasses import dataclass
 from sqlite3 import Error, Row
 from typing import TYPE_CHECKING
 
@@ -21,6 +22,7 @@ CHECK_EVERY_SECONDS = 5
 FIRST_LOOK_SECONDS = CHECK_EVERY_SECONDS
 LOOK_FOR_NEWS_SECONDS = 0.5
 STOPPED_AFTER_SECONDS = 30
+AT_ONCE_ON_ONE_SOURCE = 8
 FASTEST_CLOCK_SECONDS = 60
 
 
@@ -86,69 +88,89 @@ def remove(terminal: "Terminal", number: int) -> dict:
     return {"removed": number}
 
 
+@dataclass
+class Look:
+    thread: threading.Thread
+    began: float
+
+
 class Looks:
     """Asks each watched market on its own thread, so one that's slow or broken doesn't hold up the others."""
 
     def __init__(self, terminal: "Terminal") -> None:
         self.terminal = terminal
-        self.asking: dict[str, tuple[threading.Thread, list[Row]]] = {}
-        self.problem: Exception | None = None
+        self.asking: dict[str, Look] = {}
+        self.problems: list[Exception] = []
+        self.room: dict[str, threading.BoundedSemaphore] = {}
 
-    def start(self) -> None:
-        """A market that hasn't answered yet isn't asked again."""
-        rows = self.terminal.store.db.execute("select * from watches where done is null").fetchall()
-        for name in {row["market"] for row in rows} - set(self.asking):
-            its_own = [row for row in rows if row["market"] == name]
-            thread = threading.Thread(target=self._look, args=(name, its_own), daemon=True)
-            self.asking[name] = thread, its_own
+    def start(self, only: list[str] | None = None) -> list[str]:
+        """Returns the markets it asked. One that hasn't answered yet isn't asked again for five minutes."""
+        waiting = {name for name, look in self.asking.items()
+                   if look.thread.is_alive() and time.monotonic() - look.began < QUIET_AFTER_SECONDS}
+        asked = [name for name in _watched(self.terminal) if name not in waiting and (only is None or name in only)]
+        for name in asked:
+            room = self.room.setdefault(name.split(":")[0], threading.BoundedSemaphore(AT_ONCE_ON_ONE_SOURCE))
+            thread = threading.Thread(target=self._look, args=(name, room), daemon=True)
             thread.start()
+            self.asking[name] = Look(thread, time.monotonic())
+        return asked
 
-    def _look(self, name: str, rows: list[Row]) -> None:
+    def _look(self, name: str, room: threading.BoundedSemaphore) -> None:
         try:
-            market = self.terminal.catalog.market(name)
-            quote = self.terminal.quote(market) if market else None
-            old_after = _old_after(self.terminal, market) if market else QUIET_AFTER_SECONDS
-            for row in rows:
-                _check_one(self.terminal, row, quote, old_after)
+            with room:
+                market = self.terminal.catalog.market(name)
+                quote = self.terminal.quote(market) if market else None
+            self._check(name, quote, _old_after(self.terminal, market) if market else QUIET_AFTER_SECONDS)
         except Exception as error:
-            self.problem = error
+            self.problems.append(error)
 
-    def settle(self, seconds: float) -> list[str]:
-        """Give them this long to answer. Returns the markets that haven't."""
+    def _check(self, name: str, quote: Quote | Exception | None, old_after: float = QUIET_AFTER_SECONDS) -> None:
+        """Every watch on this market, including any added since it was asked. One that breaks doesn't stop the next."""
+        for row in self.terminal.store.db.execute("select * from watches where market=?", (name,)).fetchall():
+            try:
+                _check_one(self.terminal, row, quote, old_after)
+            except Exception as error:
+                self.problems.append(error)
+
+    def settle(self, seconds: float, names: list[str]) -> list[str]:
+        """Give these this long to answer. Returns the ones that haven't."""
         end = time.monotonic() + seconds
-        for thread, _ in self.asking.values():
-            thread.join(max(end - time.monotonic(), 0))
-        self.asking = {name: look for name, look in self.asking.items() if look[0].is_alive()}
-        return sorted(self.asking)
+        looks = {name: self.asking[name] for name in names if name in self.asking}
+        for look in looks.values():
+            look.thread.join(max(end - time.monotonic(), 0))
+        return sorted(name for name, look in looks.items() if look.thread.is_alive())
 
-    def give_up(self) -> None:
-        """No answer in time counts as no price, though one that comes later still counts."""
-        for _, rows in self.asking.values():
-            for row in rows:
-                _check_one(self.terminal, row, None)
+    def give_up(self) -> list[str]:
+        """No answer in five seconds counts as no price, though one that comes later still counts."""
+        silent = sorted(name for name, look in self.asking.items()
+                        if look.thread.is_alive() and time.monotonic() - look.began >= FIRST_LOOK_SECONDS)
+        for name in silent:
+            self._check(name, None)
+        return silent
 
     def raise_problem(self) -> None:
-        problem, self.problem = self.problem, None
-        if problem:
-            raise problem
+        problems, self.problems = self.problems, []
+        if problems:
+            raise problems[0]
 
 
-def check(terminal: "Terminal", looks: Looks | None = None) -> None:
-    """Look at every active watch once, without waiting long for a slow market. A failure is raised after the rest."""
+def check(terminal: "Terminal", looks: Looks | None = None) -> list[str]:
+    """Look at every active watch once. Returns the markets that didn't answer. A failure is raised after the rest."""
     looks = looks or Looks(terminal)
-    looks.start()
-    looks.settle(FIRST_LOOK_SECONDS)
-    looks.give_up()
+    looks.settle(FIRST_LOOK_SECONDS, looks.start())
+    silent = looks.give_up()
     looks.raise_problem()
+    return silent
 
 
-def checked(terminal: "Terminal", problem: Exception | None = None) -> None:
-    """Keep when the background last checked, and what went wrong if it couldn't."""
-    if problem is None:
-        terminal.store.save("beat", {"time": terminal.now()})
-    else:
-        why = f"The check at {iso(terminal.now())} failed: {type(problem).__name__}: {problem}"
-        terminal.store.save("beat", {**(terminal.store.load("beat") or {}), "problem": why})
+def checked(terminal: "Terminal", silent: list[str]) -> None:
+    """The background keeps when it last checked, and who didn't answer."""
+    terminal.store.save("beat", {"time": terminal.now(), "no_answer_yet": silent})
+
+
+def couldnt_check(terminal: "Terminal", problem: Exception) -> None:
+    beat = terminal.store.load("beat") or {}
+    terminal.store.save("beat", {**beat, "problem": f"The check at {iso(terminal.now())} failed: {_in_words(problem)}"})
 
 
 def background(terminal: "Terminal") -> dict:
@@ -157,7 +179,11 @@ def background(terminal: "Terminal") -> dict:
     last = beat.get("time")
     return {"checking": last is not None and terminal.now() - last < STOPPED_AFTER_SECONDS,
             "active_watches": _active(terminal, None), "last_checked": iso(last),
-            **({"problem": beat["problem"]} if "problem" in beat else {})}
+            **{name: beat[name] for name in ("no_answer_yet", "problem") if beat.get(name)}}
+
+
+def _in_words(problem: Exception) -> str:
+    return f"{type(problem).__name__}: {problem}"
 
 
 def _old_after(terminal: "Terminal", market: Market) -> float:
@@ -231,18 +257,22 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
     An event keeps coming, with the same number, until `passed_on` says an answer with it has been written.
     """
     worker.taken = []
-    began, stop, looks, db = time.monotonic(), worker.stop or threading.Event(), Looks(terminal), terminal.store.db
-    end, next_look = began + seconds, began
-    latest = max(end, began + FIRST_LOOK_SECONDS)
+    end, stop, looks, db = time.monotonic() + seconds, worker.stop or threading.Event(), Looks(terminal), terminal.store.db
+
+    def look() -> float:
+        others = background(terminal)
+        looks.start(others.get("no_answer_yet", []) if others["checking"] else None)
+        return time.monotonic()
+
+    began = look()
+    next_look, latest = began + CHECK_EVERY_SECONDS, max(end, began + FIRST_LOOK_SECONDS)
     while True:
-        if time.monotonic() >= next_look:
-            next_look = time.monotonic() + CHECK_EVERY_SECONDS
-            if not background(terminal)["checking"]:
-                looks.start()
-        slow = looks.settle(min(LOOK_FOR_NEWS_SECONDS, latest - time.monotonic()))
+        if next_look <= time.monotonic() < end:
+            next_look = look() + CHECK_EVERY_SECONDS
+        ours = _watched(terminal, number)
+        slow = looks.settle(min(LOOK_FOR_NEWS_SECONDS, latest - time.monotonic()), ours)
         over = time.monotonic() >= (latest if slow else end)
-        if over:
-            looks.give_up()
+        silent = [name for name in looks.give_up() if name in ours] if over else []
         if stop.is_set():
             return {"events": [], "message": "Cancelled"}
         active = _active(terminal, number)
@@ -251,15 +281,23 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
         if rows:
             worker.taken = [row["id"] for row in rows]
             return {"events": [{"event": r["id"], "time": iso(r["time"]), **json.loads(r["body"])} for r in rows],
-                    "still_watching": _active(terminal, number)}
+                    "still_watching": _active(terminal, number),
+                    **({"problem": _in_words(looks.problems[0])} if looks.problems else {})}
         looks.raise_problem()
         if not active:
             raise TerminalError("nothing_to_watch", "There's no active watch to wait for")
         if over:
-            return {"events": [], "still_watching": active, **({"no_answer_yet": slow} if slow else {}),
+            return {"events": [], "still_watching": active, **({"no_answer_yet": silent} if silent else {}),
                     "message": "Nothing yet. Call wait again to keep waiting."}
         if not slow:
             stop.wait(min(next_look, end) - time.monotonic())
+
+
+def _watched(terminal: "Terminal", number: int | None = None) -> list[str]:
+    """The markets with an active watch."""
+    rows = terminal.store.db.execute("select distinct market from watches where done is null and (? is null or id=?) "
+                                     "order by market", (number, number)).fetchall()
+    return [row["market"] for row in rows]
 
 
 def _active(terminal: "Terminal", number: int | None) -> int:
