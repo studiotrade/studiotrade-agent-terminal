@@ -14,7 +14,7 @@ import unittest
 from agent_terminal import watch
 from agent_terminal.errors import TerminalError
 
-from .fakes import one_market
+from .fakes import hear, one_market
 
 BTC = "bybit:BTCUSDT"
 RUNS = int(os.environ.get("AGENT_TERMINAL_RUNS", "150"))
@@ -115,7 +115,7 @@ class Story:
         for row in self.rows():
             self.saw(row["id"], self.t.quote(self.t.catalog.markets()[0]))
         try:
-            self.received += watch.wait(self.t, None, 0)["events"]
+            self.received += hear(self.t)["events"]
         except TerminalError:
             pass
 
@@ -124,7 +124,7 @@ class Story:
             self.saw(row["id"], self.t.quote(self.t.catalog.markets()[0]))
         watch.worker.stop = threading.Event()
         watch.worker.stop.set()
-        self.received += watch.wait(self.t, None, 0)["events"]
+        self.received += hear(self.t)["events"]
         watch.worker.stop = None
 
     def sent(self) -> list[dict]:
@@ -140,7 +140,8 @@ class RandomWatches(unittest.TestCase):
             story = Story(seed)
             try:
                 story.play()
-                received = [{key: value for key, value in event.items() if key != "time"} for event in story.received]
+                received = [{key: value for key, value in event.items() if key not in ("event", "time")}
+                            for event in story.received]
                 self.assertEqual(received, story.sent(), "every alert arrives once, in order")
                 for number in story.rules:
                     self.assertRegex(story.story_of(number), r"^(nb)*n?$|^(nb)*c$")

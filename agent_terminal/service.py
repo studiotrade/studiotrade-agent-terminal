@@ -64,16 +64,15 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, body: dict) -> None:
         """An alert that can't be handed over, because whoever asked has gone, is kept for whoever waits next."""
         raw = json.dumps(body).encode()
-        try:
+        with contextlib.suppress(OSError):
             if watch.worker.taken and self._hung_up():
-                raise ConnectionAbortedError
+                return
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
-        except OSError:
-            watch.give_back(self.terminal)
+            watch.passed_on(self.terminal)
 
     def _hung_up(self) -> bool:
         """Sending to a program that has closed its end looks like it worked, so this has to be asked first."""

@@ -54,8 +54,9 @@ def main() -> int:
             try:
                 print(answer, flush=True)
             except OSError:
-                watch.give_back(terminal)
                 return 1
+            if sys.stdout:
+                watch.passed_on(terminal)
         return 0
     except TerminalError as error:
         print(json.dumps(error.as_dict(), indent=2))
