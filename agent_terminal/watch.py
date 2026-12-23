@@ -325,7 +325,7 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
             return {"events": [{"event": r["id"], "time": iso(r["time"]), **json.loads(r["body"])} for r in rows],
                     "still_watching": _active(terminal, number),
                     **({"problem": _all_in_words(looks.problems)} if looks.problems else {})}
-        if over or settled:
+        if settled or time.monotonic() >= began + FIRST_LOOK_SECONDS:
             looks.raise_problem()
         if not active:
             raise TerminalError("nothing_to_watch", "There's no active watch to wait for")

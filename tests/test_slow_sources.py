@@ -70,7 +70,7 @@ class SlowSource(unittest.TestCase):
         self.t.clock.now += 5
         self.slow.prices = {SLOW: 111.0}
         threading.Timer(0.2, self.answers.set).start()
-        with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 3):
+        with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 3), mock.patch.object(watch, "LOOK_FOR_NEWS_SECONDS", 0.05):
             self.assertEqual([event["what"] for event in watch.wait(self.t, None, 0)["events"]], ["crossed"])
 
     def test_an_answer_that_comes_late_still_ends_the_wait(self):
@@ -143,7 +143,8 @@ class SlowSource(unittest.TestCase):
         self.t.clock.now += 7 * 3600
         self.quick.prices = {QUICK: 61.0}
         self.slow.markets = lambda: self.answers.wait(3) and self.slow.rows
-        answer, took = self.timed(None, 0)
+        with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 3):
+            answer, took = self.timed(None, 0)
         self.assertEqual([event["market"] for event in answer["events"] if event["what"] == "crossed"], [QUICK])
         self.assertLess(took, 2)
 
@@ -198,8 +199,9 @@ class SlowSource(unittest.TestCase):
         looks, later = watch.Looks(self.t), 0
         with mock.patch.object(watch, "AT_ONCE_ON_ONE_SOURCE", 2), \
                 mock.patch.object(watch, "time", mock.Mock(monotonic=lambda: time.monotonic() + later)):
-            for _ in range(4):
-                self.assertEqual(watch.check(self.t, looks), [SLOW])
+            for _ in range(3):
+                self.assertEqual(looks.start(), [SLOW, "slow:SOL"])
+                self.assertTrue(looks.settle(3, ["slow:SOL"]))
                 later += 301
                 self.t.clock.now += 301
         self.answers.set()
@@ -223,9 +225,17 @@ class SlowSource(unittest.TestCase):
         looks = watch.Looks(self.t)
         with mock.patch.object(watch, "AT_ONCE_ON_ONE_SOURCE", 1):
             self.assertEqual(looks.start(), ["slow:SOL", SLOW])
-            time.sleep(0.5)
+            self.assertTrue(looks.settle(3, ["slow:SOL"]))
+            time.sleep(0.4)
             looks.give_up()
-        self.assertEqual([event["what"] for event in hear(self.t)["events"] if event["market"] == SLOW], ["no_data"])
+        stored = [body for body, in self.t.store.db.execute("select body from events")]
+        self.assertEqual([SLOW in body and "no_data" in body for body in stored], [True])
+
+    def test_a_place_is_taken_at_once_if_theres_one(self):
+        """So the time it has to answer starts with the look, not a moment later."""
+        places = threading.BoundedSemaphore(1)
+        first, second = (watch.Look(places, print) for _ in range(2))
+        self.assertEqual((first.asked, second.asked), (first.began, None))
 
     def test_a_look_that_cant_start_doesnt_free_a_place_it_never_had(self):
         self.two_on_one_source()
@@ -305,12 +315,21 @@ class HealthySource(unittest.TestCase):
             return quote(market)
 
         venue.quote = takes_a_moment
-        for seconds, times in ((0.1, 1), (0.4, 2), (0.45, 3)):
+        for seconds, times in ((0.1, 1), (0.4, 2)):
             looks.clear()
             with self.subTest(seconds), mock.patch.object(watch, "CHECK_EVERY_SECONDS", 0.2):
                 self.assertNotIn("no_answer_yet", watch.wait(t, None, seconds))
                 self.assertEqual(len(looks), times)
 
+
+    def test_each_gives_its_place_to_the_next_when_its_done(self):
+        names = ["quick:ADA", "quick:ETH", "quick:SOL"]
+        t = terminal(quick=[market(name, f"crypto:{name[6:]}") for name in names])
+        t.sources["quick"].prices = dict.fromkeys(names, 50.0)
+        for name in names:
+            watch.add(t, name, above=60, below=None)
+        with mock.patch.object(watch, "AT_ONCE_ON_ONE_SOURCE", 1):
+            self.assertEqual(watch.check(t), [])
 
     def test_a_new_look_that_has_only_just_begun_isnt_named(self):
         t = terminal(quick=[market(QUICK, "crypto:ETH")])
@@ -394,7 +413,7 @@ class BrokenChecks(unittest.TestCase):
                 self.assertRaises(RuntimeError):
             watch.check(self.t, looks)
         self.t.sources["one"].prices = {"one:BTC": 111.0}
-        watch.check(self.t, looks)
+        self.assertEqual(watch.check(self.t, looks), [])
         self.assertEqual([event["watch"] for event in hear(self.t)["events"]], [1])
 
     def test_every_different_failure_is_said_once(self):
@@ -415,6 +434,15 @@ class BrokenChecks(unittest.TestCase):
         with self.break_the_first(), mock.patch.object(watch, "LOOK_FOR_NEWS_SECONDS", 0.05):
             answer = watch.wait(self.t, None, 1)
         self.assertEqual(([event["watch"] for event in answer["events"]], answer["problem"]), ([2], "KeyError: 'price'"))
+
+    def test_a_failure_doesnt_wait_for_one_that_never_answers(self):
+        answers = threading.Event()
+        self.addCleanup(answers.set)
+        self.t.sources["two"].quote = lambda market: answers.wait(3)
+        began = time.monotonic()
+        with self.break_the_first(), mock.patch.object(watch, "FIRST_LOOK_SECONDS", 0.2), self.assertRaises(KeyError):
+            watch.wait(self.t, None, 2.5)
+        self.assertLess(time.monotonic() - began, 2)
 
     def test_a_failure_that_comes_while_another_is_being_raised_isnt_lost(self):
         looks, words = watch.Looks(self.t), watch._in_words

@@ -1,5 +1,8 @@
 """One ticker can be a coin and a US share. A name nobody checked isn't confirmed. One market needs one source."""
 
+import contextlib
+import io
+import sqlite3
 import unittest
 from dataclasses import replace
 from unittest import mock
@@ -250,6 +253,13 @@ class OneMarketOneSource(unittest.TestCase):
         self.assertEqual(self.asked, ["one"])
         self.t.book("one:BTC", usd=10)
         self.assertEqual(sorted(self.asked), ["one", "two"], "it needs to know what USDT is worth")
+
+    def test_a_list_that_cant_be_saved_is_tried_once_and_says_so_once(self):
+        shown, locked = io.StringIO(), mock.Mock(side_effect=sqlite3.OperationalError("database is locked"))
+        with mock.patch.object(self.t.catalog, "_list_markets", locked), contextlib.redirect_stderr(shown), \
+                self.assertRaises(sqlite3.OperationalError):
+            self.t.price("BTC")
+        self.assertEqual((locked.call_count, shown.getvalue()), (3, ""))
 
     def test_an_outage_isnt_mentioned_once_its_over(self):
         self.t.sources["two"].down = True
