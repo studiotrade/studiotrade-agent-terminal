@@ -172,20 +172,24 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
             check(terminal)
         if stop.is_set():
             return {"events": [], "message": "Cancelled"}
-        active = db.execute("select count(*) from watches where done is null and (? is null or id=?)",
-                            (number, number)).fetchone()[0]
+        active = _active(terminal, number)
         rows = db.execute("select id, time, body from events where delivered is null and (? is null or watch=?) "
                           "order by id", (number, number)).fetchall()
         if rows:
             worker.taken = [row["id"] for row in rows]
             return {"events": [{"event": r["id"], "time": iso(r["time"]), **json.loads(r["body"])} for r in rows],
-                    "still_watching": active}
+                    "still_watching": _active(terminal, number)}
         if not active:
             raise TerminalError("nothing_to_watch", "There's no active watch to wait for")
         left = end - time.monotonic()
         if left <= 0:
             return {"events": [], "still_watching": active, "message": "Nothing yet. Call wait again to keep waiting."}
         stop.wait(min(CHECK_EVERY_SECONDS, left))
+
+
+def _active(terminal: "Terminal", number: int | None) -> int:
+    return terminal.store.db.execute("select count(*) from watches where done is null and (? is null or id=?)",
+                                     (number, number)).fetchone()[0]
 
 
 def passed_on(terminal: "Terminal") -> None:

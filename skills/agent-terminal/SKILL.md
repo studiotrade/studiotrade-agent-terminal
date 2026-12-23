@@ -79,4 +79,4 @@ An asset is watched on its busiest market, often a perp, unless you name one.
 
 It looks every five seconds, but only during `wait` or while `agent-terminal serve` is running. It can miss a move that reverses between looks.
 
-An alert counts as sent once its answer is written. If anything stops before then, it comes again with the same `event` number, so one can arrive twice. Once you've had the answer, it won't come again.
+An alert keeps coming until its answer is written and that's saved, so the same one can arrive twice. Check its `event` number, which is never used for another.

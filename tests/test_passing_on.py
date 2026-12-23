@@ -41,7 +41,7 @@ class PassingOn(unittest.TestCase):
         with mock.patch("sys.argv", ["agent-terminal", "watch", "wait", "--seconds", "0"]), \
                 mock.patch("agent_terminal.cli.Terminal", return_value=self.t), contextlib.redirect_stdout(screen):
             code = main()
-        return code, screen.getvalue()
+        return code, screen.getvalue() if screen else ""
 
     def waiting(self):
         """What the next one to wait would get, with nothing marked as passed on."""
@@ -66,6 +66,10 @@ class PassingOn(unittest.TestCase):
             raise KeyboardInterrupt
 
         self.assertEqual(self.type(Screen(stopped))[0], 130)
+        self.assertEqual(self.waiting(), [(1, "crossed")])
+
+    def test_an_answer_with_nowhere_to_go_doesnt_lose_it(self):
+        self.assertEqual(self.type(None)[0], 1)
         self.assertEqual(self.waiting(), [(1, "crossed")])
 
     def test_once_its_written_it_doesnt_come_again_whichever_way_you_ask(self):
@@ -102,7 +106,7 @@ class PassingOn(unittest.TestCase):
     def test_an_alert_another_program_makes_mid_look_isnt_answered_with_nothing_to_watch(self):
         """That answer would tell an agent to stop waiting, with its alert still sitting there."""
         def someone_else_checks(statement):
-            if "count(*) from watches" in statement and not looked:
+            if "from events" in statement and not looked:
                 looked.append(True)
                 other = threading.Thread(target=watch.check, args=(self.t,))
                 other.start()
@@ -112,5 +116,6 @@ class PassingOn(unittest.TestCase):
         self.t.store.save("beat", {"time": self.t.now()})
         self.t.store.db.set_trace_callback(someone_else_checks)
         self.addCleanup(self.t.store.db.set_trace_callback, None)
-        self.assertEqual([event["what"] for event in watch.wait(self.t, None, 0)["events"]], ["crossed"])
+        answer = watch.wait(self.t, None, 0)
+        self.assertEqual(([event["what"] for event in answer["events"]], answer["still_watching"]), (["crossed"], 0))
         self.assertEqual(looked, [True])

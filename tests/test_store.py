@@ -62,6 +62,15 @@ class Memory(unittest.TestCase):
         kept = Store(self.path).db.execute("select body from events order by id").fetchall()
         self.assertEqual([row["body"] for row in kept], ["recent", "still waiting"])
 
+    def test_an_alerts_number_is_never_used_again(self):
+        """Someone who has dealt with alert 1 would skip a new one with the same number."""
+        add = "insert into events (watch, time, body, delivered) values (1, 10, 'x', 50)"
+        with self.store.db as db:
+            db.execute(add)
+        self.store.forget_events_before(100)
+        with self.store.db as db:
+            self.assertEqual(db.execute(add).lastrowid, 2)
+
     def test_someone_else_can_read_while_one_is_writing(self):
         """The background process and a command use it at the same time."""
         self.store.save("price", 100)

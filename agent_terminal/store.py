@@ -59,5 +59,6 @@ class Store:
         return row["saved"] if row else None
 
     def forget_events_before(self, when: float) -> None:
+        """Keeps the newest, because SQLite gives the next alert a number one higher than the newest it can see."""
         with self.db as db:
-            db.execute("delete from events where delivered<?", (when,))
+            db.execute("delete from events where delivered<? and id<(select max(id) from events)", (when,))

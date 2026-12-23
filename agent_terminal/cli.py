@@ -51,6 +51,8 @@ def main() -> int:
             mcp.run(terminal)
         else:
             answer = json.dumps(COMMANDS[name](terminal, given), indent=2)
+            if not sys.stdout:
+                return 1
             try:
                 print(answer, flush=True)
             except OSError:
