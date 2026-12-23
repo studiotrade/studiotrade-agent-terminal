@@ -1,5 +1,6 @@
 import unittest
 
+from agent_terminal import watch
 from agent_terminal.errors import TerminalError
 from agent_terminal.model import Candle, Rate
 from agent_terminal.sources.base import Source
@@ -109,6 +110,13 @@ class Funding(unittest.TestCase):
         t.sources["bybit"].prices = {"bybit:SPOT": 100.0, "bybit:PERP": 100.0, "bybit:SMALL": 100.0}
         self.assertEqual(t.history("BTC", funding=True)["market"], "bybit:PERP")
 
+    def test_looking_up_funding_doesnt_change_where_prices_come_from(self):
+        t = terminal(bybit=[market("bybit:SPOT", "crypto:BTC", "spot"), market("bybit:PERP", "crypto:BTC"),
+                            market("bybit:SMALL", "crypto:BTC")])
+        t.sources["bybit"].prices = {"bybit:SPOT": 100.0, "bybit:PERP": 100.0, "bybit:SMALL": 100.0}
+        for funding, name in ((True, "bybit:PERP"), (False, "bybit:SPOT"), (True, "bybit:PERP"), (False, "bybit:SPOT")):
+            self.assertEqual(t.history("BTC", funding=funding)["market"], name)
+        self.assertEqual(watch.add(t, "BTC", 200, None)["market"], "bybit:SPOT")
 
     def test_rates_an_hour_and_a_half_apart(self):
         t = one_market()

@@ -8,8 +8,7 @@ from typing import TYPE_CHECKING
 from . import events, feed
 from .errors import TerminalError
 from .hours import in_words, us_session
-from .model import Chain, Market, Option, Side, iso
-from .prices import OLD_AFTER_SECONDS
+from .model import OLD_AFTER_SECONDS, Chain, Market, Option, Side, iso
 from .text import say, span, tidy
 
 if TYPE_CHECKING:

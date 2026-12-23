@@ -7,13 +7,12 @@ from . import events
 from .dollars import dollars
 from .errors import TerminalError
 from .hours import in_words, us_session
-from .model import NOT_TRADED, REAL, Kind, Link, Market, Quote, Unit, from_iso, iso, name_of
+from .model import NOT_TRADED, OLD_AFTER_SECONDS, REAL, Kind, Link, Market, Quote, Unit, from_iso, iso, name_of
 from .text import say, span, tidy, yearly_pct
 
 if TYPE_CHECKING:
     from .terminal import Terminal
 
-OLD_AFTER_SECONDS = 60
 OLD_FIGURE_SECONDS = 5 * 86400
 FAR_APART_PCT = 10
 WIDE_PCT = 1
@@ -151,16 +150,19 @@ def old(rows: list[dict]) -> list[str]:
 
 
 def busiest(terminal: "Terminal", asset: str, markets: list[Market]) -> Market:
-    """The market to use when only an asset is named: the one with the most trading."""
+    """The market to use when only an asset is named: the one with the most trading.
+
+    The choice is kept for an hour, for the same list of markets. The busiest perp isn't always the busiest market.
+    """
     if len(markets) == 1:
         return markets[0]
-    key = f"busiest:{asset}"
+    choices = [market for market in markets if market.kind not in {Kind.FUTURE, *REAL}]
+    key = f"busiest:{[market.id for market in choices]}"
     saved = terminal.store.load(key, 3600, terminal.now())
     match = next((m for m in markets if m.id == saved), None)
     if match:
         return match
-    live = [(m, q) for m, q in terminal.quotes([m for m in markets if m.kind not in {Kind.FUTURE, *REAL}])
-            if isinstance(q, Quote)]
+    live = [(m, q) for m, q in terminal.quotes(choices) if isinstance(q, Quote)]
     if not live:
         raise TerminalError("no_price", f"No market for {asset} has a price right now", problems=terminal.problems())
     best = max(live, key=lambda pair: pair[1].volume_24h_usd or 0)[0]

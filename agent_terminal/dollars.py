@@ -3,13 +3,11 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .model import Kind, Quote, Unit
+from .model import OLD_AFTER_SECONDS, Kind, Quote, Unit
 from .text import tidy
 
 if TYPE_CHECKING:
     from .terminal import Terminal
-
-KEEP_SECONDS = 60
 
 
 @dataclass(frozen=True)
@@ -32,17 +30,19 @@ class Dollars:
 
 
 def dollars(terminal: "Terminal", units: set[str]) -> Dollars:
-    """Uses the busiest place that trades USDT for real dollars. Only asks when something is priced in USDT."""
+    """Uses the busiest place that trades USDT for real dollars and has a recent price. Only asks when it's needed."""
     if Unit.USDT not in units:
         return Dollars(None)
-    saved = terminal.store.load("usdt", KEEP_SECONDS, terminal.now())
+    saved = terminal.store.load("usdt", OLD_AFTER_SECONDS, terminal.now())
     if saved:
         return Dollars(saved)
     markets = [market for market in terminal.catalog.assets().get("crypto:USDT", [])
                if market.unit == Unit.USD and market.kind == Kind.SPOT]
-    quotes = [quote for _, quote in terminal.quotes(markets) if isinstance(quote, Quote) and quote.bid and quote.ask]
+    quotes = [quote for _, quote in terminal.quotes(markets) if isinstance(quote, Quote) and quote.bid and quote.ask
+              and quote.time is not None and terminal.now() - quote.time <= OLD_AFTER_SECONDS]
     if not quotes:
         return Dollars(None)
-    price = tidy(max(quotes, key=lambda quote: quote.volume_24h_usd or 0).price or 0)
-    terminal.store.save("usdt", price, terminal.now())
+    busiest = max(quotes, key=lambda quote: quote.volume_24h_usd or 0)
+    price = tidy(busiest.price or 0)
+    terminal.store.save("usdt", price, min(busiest.time or 0, terminal.now()))
     return Dollars(price)

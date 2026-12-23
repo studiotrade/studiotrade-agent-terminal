@@ -96,7 +96,7 @@ class Source(base.Source):
                      ask=number(row["ask_price"]), last=number(row["last"]), mark=mark,
                      funding_rate=number(row.get("funding_8h")) if perp else None, funding_hours=8.0 if perp else None,
                      volume_24h_usd=number(row.get("volume_usd")),
-                     open_interest_usd=None if contracts is None or worth is None else contracts * worth)
+                     open_interest_usd=None if contracts is None or worth is None else contracts * worth).last_traded(None)
 
     def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         """Its days start at 08:00 UTC, except for the volatility index, where they start at midnight."""

@@ -6,7 +6,7 @@ such as STX, are both a share and a token.
 """
 
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
@@ -26,6 +26,7 @@ class Kind(StrEnum):
     LOAN = "loan"
 
 
+OLD_AFTER_SECONDS = 60
 REAL = {Kind.STOCK, Kind.OFFICIAL}
 NOT_TRADED = {Kind.OFFICIAL, Kind.INDEX, Kind.LOAN}
 
@@ -126,6 +127,12 @@ class Quote:
             return tidy((self.bid + self.ask) / 2)
         price = self.last or self.mark or self.last
         return None if price is None else tidy(price)
+
+    def last_traded(self, when: float | None) -> "Quote":
+        """Without both sides, the price is the last trade, so it needs that trade's time. None if the venue doesn't say."""
+        if self.last and not (self.bid and self.ask):
+            return replace(self, time=when, time_from=TimeFrom.LAST_TRADE)
+        return self
 
 
 @dataclass(kw_only=True)

@@ -7,7 +7,7 @@ from agent_terminal.errors import TerminalError
 from agent_terminal.model import Candle, iso
 from agent_terminal.sources import coinbase
 
-from .fakes import market
+from .fakes import market, terminal
 
 BTC = market("coinbase:BTC-USD", "crypto:BTC", "spot", "USD")
 
@@ -27,9 +27,9 @@ class Coinbase(unittest.TestCase):
             return pages[url.split("?")[0].split("/")[-1]]
         return coinbase.Source({}, fetch)
 
-    def quote(self, bids=(["99.5", "2", 1],), asks=(["100.5", "3", 1],), price="100", volume="20"):
+    def quote(self, bids=(["99.5", "2", 1],), asks=(["100.5", "3", 1],), price="100", volume="20", **ticker):
         return self.source(book={"bids": bids, "asks": asks, "time": "2026-12-22T08:22:00.5Z"},
-                           ticker={"price": price, "volume": volume}).quote(BTC)
+                           ticker={"price": price, "volume": volume, "time": "2026-12-21T09:00:00.25Z", **ticker}).quote(BTC)
 
     def test_history_is_put_in_order(self):
         newest_first = [[120, 1, 4, 2, 3, 9], [60, 1, 5, 2, 3, 9]]
@@ -65,6 +65,20 @@ class Coinbase(unittest.TestCase):
         self.assertEqual((quote.bid, quote.ask, quote.last, quote.volume_24h_usd), (None, None, 100, None))
         quote = self.quote(price=None)
         self.assertEqual((quote.bid, quote.last, quote.volume_24h_usd), (99.5, None, None))
+
+    def test_without_both_sides_its_the_last_trade_and_has_that_trades_time(self):
+        for missing in ({"bids": []}, {"asks": []}, {"bids": [], "asks": []}):
+            quote = self.quote(**missing)
+            self.assertEqual((quote.price, iso(quote.time), quote.time_from), (100, "2026-12-21T09:00:00Z", "last_trade"))
+        self.assertIsNone(self.quote(bids=[], time=None).time)
+        self.assertEqual(self.quote().time_from, "exchange")
+
+    def test_a_day_old_trade_beside_a_live_book_is_called_old(self):
+        t = terminal()
+        t.sources["coinbase"] = self.source(
+            products=[listing("BTC")], book={"bids": [], "asks": [["100.5", "3", 1]], "time": "2026-12-22T08:22:00Z"},
+            ticker={"price": "100", "volume": "20", "time": "2026-12-21T08:22:00Z"})
+        self.assertEqual(t.price("coinbase:BTC-USD")["warnings"], ["coinbase:BTC-USD is old: 24 hours"])
 
     def test_the_order_book(self):
         book = self.source(book={"bids": [["99", "2", 1], ["98", "4", 7]], "asks": [["101", "3", 1]],

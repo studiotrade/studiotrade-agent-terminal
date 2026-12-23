@@ -204,7 +204,15 @@ class WhatItSends(unittest.TestCase):
     def test_what_it_leaves_out_stays_missing(self):
         row = {"bid1Price": "", "ask1Price": "", "lastPrice": "100"}
         quote = self.source(tickers={"list": [row]}).quote(self.PERP)
-        self.assertEqual(quote, Quote(market="bybit:BTCUSDT", time=5, last=100))
+        self.assertEqual(quote, Quote(market="bybit:BTCUSDT", time=None, time_from="last_trade", last=100))
+
+    def test_it_doesnt_say_when_the_last_trade_was_so_a_price_from_one_has_no_time(self):
+        row = {"bid1Price": "99", "ask1Price": "101", "lastPrice": "100", "markPrice": "100.5"}
+        for change, price, time, time_from in (
+                ({"bid1Price": ""}, 100, None, "last_trade"), ({"ask1Price": "0"}, 100, None, "last_trade"),
+                ({"bid1Price": "", "lastPrice": ""}, 100.5, 5, "exchange")):
+            quote = self.source(tickers={"list": [{**row, **change}]}).quote(self.PERP)
+            self.assertEqual((quote.price, quote.time, quote.time_from), (price, time, time_from), change)
 
     def test_past_prices_oldest_first(self):
         rows = [["120000", "5", "8", "4", "6", "70", "0"], ["60000", "1", "4", "0.5", "3", "10", "0"]]
