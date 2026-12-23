@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from .errors import TerminalError
 from .hours import us_session
 from .model import Kind, Market, Quote, iso
-from .prices import busiest
+from .prices import busiest, old
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 QUIET_AFTER_SECONDS = 300
 SHARE_QUIET_AFTER_SECONDS = 1800
 CHECK_EVERY_SECONDS = 5
+FASTEST_CLOCK_SECONDS = 60
 
 
 class Worker(threading.local):
@@ -49,15 +50,20 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
         raise TerminalError("already_there", f"{market.id} is already {rule} {level}: it's {price:.10g}", price=price)
     with terminal.store.db as db:
         number = db.execute("insert into watches (target, market, rule, level, created, last_seen, last_price, newest) "
-                            "values (?,?,?,?,?,?,?,?)", (target, market.id, rule, level, now, now, price, now)).lastrowid
+                            "values (?,?,?,?,?,?,?,?)", (target, market.id, rule, level, now, now, price,
+                                                       max(now, _believable(quote.time or now, now)))).lastrowid
     warnings = [] if terminal.status()["background"]["running"] else [
         "Nothing is checking this in the background. Start `agent-terminal serve`, or use watch wait, which checks while "
         "it waits."]
+    if market.kind != Kind.STOCK:
+        row = {"market": market.id, "age_seconds": None if quote.time is None else now - quote.time}
+        warnings += [f"{problem}. The price now may be different." for problem in old([row])]
     real = next((other for other in markets if other.kind == Kind.STOCK), None)
     if real and market != real:
         warnings.append(f"This watches {market.id}, which trades around the clock. For the share itself, add {real.id}.")
     if market.kind == Kind.STOCK:
-        warnings.append("Real share prices can reach us 15 minutes late, and so can this alert.")
+        warnings.append("Real share prices can reach us 15 minutes late, and so can this alert. A trade from "
+                        "before now won't set it off.")
     return {"watch": number, "market": market.id, "kind": market.kind, "rule": f"{rule} {level}", "price_now": price,
             "warnings": warnings}
 
@@ -109,7 +115,10 @@ def _check_one(terminal: "Terminal", row: Row, quote: Quote | Exception | None,
 
 
 def _decide(terminal: "Terminal", row: Row, quote: Quote | Exception | None, old_after: float) -> None:
-    """Only a price at least as new as the newest so far can set a watch off. That starts at the moment it was added."""
+    """Only a price at least as new as the newest so far can set a watch off. That starts at the moment it was added.
+
+    A watch with no newest time came from an older version, so only the moment it was added is known.
+    """
     now = terminal.now()
     gap = now - row["last_seen"]
     if not isinstance(quote, Quote) or quote.price is None or quote.time is None or now - quote.time > old_after:
@@ -122,14 +131,19 @@ def _decide(terminal: "Terminal", row: Row, quote: Quote | Exception | None, old
     if row["silent"]:
         _tell(terminal, row, {"what": "data_back", **about, "message": f"Prices are back after {gap / 60:.0f} minutes."})
     _change(terminal, row, silent=0, last_seen=now)
-    if quote.time < row["newest"]:
+    if quote.time < (row["newest"] or row["created"]):
         return
-    _change(terminal, row, last_price=price, newest=min(quote.time, now))
+    _change(terminal, row, last_price=price, newest=_believable(quote.time, now))
     if price >= row["level"] if row["rule"] == "above" else price <= row["level"]:
         _change(terminal, row, done=now)
         late = f"Not checked for {gap / 60:.0f} minutes before this, so it may have crossed earlier."
         _tell(terminal, row, {"what": "crossed", **about, "price_before": row["last_price"],
                               **({"message": late} if gap > QUIET_AFTER_SECONDS else {})})
+
+
+def _believable(when: float, now: float) -> float:
+    """A venue's clock can run fast. Keep its times in order, but don't let one far in the future block what follows."""
+    return min(when, now + FASTEST_CLOCK_SECONDS)
 
 
 def _change(terminal: "Terminal", row: Row, **values: float) -> None:

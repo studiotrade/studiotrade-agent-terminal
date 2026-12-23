@@ -35,7 +35,6 @@ class Store:
             db.execute("begin immediate")
             if "newest" not in {column["name"] for column in db.execute("pragma table_info(watches)")}:
                 db.execute("alter table watches add column newest real")
-                db.execute("update watches set newest=last_seen")
 
     @property
     def db(self) -> sqlite3.Connection:
