@@ -24,7 +24,7 @@ NOTHING_REAL = {
     "fx": "These are contracts on crypto exchanges that follow the exchange rate around the clock."}
 
 
-def price(terminal: "Terminal", target: str, futures: bool = False) -> dict:
+def price(terminal: "Terminal", target: str, futures: bool) -> dict:
     """What it costs everywhere it trades, next to the real thing."""
     asset, markets = terminal.catalog.resolve(target)
     skipped = [m for m in markets if m.kind == Kind.FUTURE] if len(markets) > 1 and not futures else []

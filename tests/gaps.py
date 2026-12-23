@@ -55,13 +55,11 @@ class Outcome(StrEnum):
 
 @dataclass(frozen=True)
 class Break:
-    """`function` is the outermost one it's in, or None for code that runs when the file loads."""
-
     file: str
     line: int
     name: str
     code: str
-    function: ast.stmt | None
+    outermost_function: ast.stmt | None
 
 
 def enum_members() -> dict[str, list[str]]:
@@ -145,7 +143,10 @@ def _can_go(step: ast.stmt) -> bool:
 
 
 def harmless(node: ast.AST) -> list[ast.AST]:
-    """Parts that can't mislead anyone: words in a sentence, how many decimals to show, and how much to do at once."""
+    """Parts not worth changing: words in a sentence, how many decimals to show and how much to do at once.
+
+    Names in an answer are here too, because `edits` drops each of those instead.
+    """
     match node:
         case ast.JoinedStr(values=values):
             return [part for part in values if isinstance(part, ast.Constant)
@@ -255,9 +256,9 @@ def tests_for(one: Break, tracer: Tracer) -> list[str]:
     """
     used = {line: tests for (file, line), tests in tracer.entered.items() if file == str(ROOT / one.file)}
     in_file = set().union(*used.values())
-    if one.function:
-        first = min([one.function.lineno, *(part.lineno for part in getattr(one.function, "decorator_list", []))])
-        last = one.function.end_lineno or first
+    if function := one.outermost_function:
+        first = min([function.lineno, *(part.lineno for part in getattr(function, "decorator_list", []))])
+        last = function.end_lineno or first
         entered = set().union(*(tests for line, tests in used.items() if first <= line <= last))
         if "" not in entered:
             return sorted(entered, key=lambda test: tracer.took[test])
@@ -320,7 +321,8 @@ def main(files: list[str]) -> int:
         began = time.monotonic()
         rewritten = {file: ast.unparse(ast.parse((ROOT / file).read_text())) for file in shipped}
         if {*pool.map(lambda _: copies.run(rewritten, list(tracer.took)), range(AT_ONCE))} != {Outcome.MISSED}:
-            sys.exit("The tests fail in a copy with nothing broken, so this can't tell you anything. Try them on their own.")
+            sys.exit("The tests pass here but fail in a copy with nothing broken, so this can't tell you anything. "
+                     "Copies have an empty home folder and no internet, and run side by side.")
         copies.longest_wait = (time.monotonic() - began) * STUCK_AFTER_TIMES_AS_LONG
         print(f"Trying {len(everything)} breaks, {AT_ONCE} at a time.", flush=True)
 
@@ -345,7 +347,7 @@ def report(chosen: list[str], missed: list[Break], stuck: list[Break], tried: in
     print(f"{tried} breaks: {tried - len(missed) - len(stuck)} noticed, {len(stuck)} stuck, "
           f"{len(missed) - len(new)} left on purpose, {len(new)} missed.")
     if stuck:
-        print("The ones marked STUCK never finished, so a test would hang. If that surprises you, try them again.")
+        print("The ones marked STUCK ran out of time. A test would hang, or this computer was busy, so try them again.")
     if new:
         print("For each one missed, add a test of what a user would see, or list it in gaps_left.toml with the reason.")
     if gone:

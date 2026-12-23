@@ -83,7 +83,8 @@ class TheExchangesOwnCalendar(unittest.TestCase):
 
 class GoodFriday(unittest.TestCase):
     def test_years_the_exchange_hasnt_listed_yet(self):
-        for day in ("2029-03-30", "2030-04-19", "2031-04-11", "2035-03-23", "2038-04-23", "2049-04-16", "2076-04-17"):
+        for day in ("2029-03-30", "2030-04-19", "2031-04-11", "2035-03-23", "2038-04-23", "2045-04-07",
+                    "2049-04-16", "2076-04-17"):
             for before, is_open in ((1, True), (0, False)):
                 noon = datetime.fromisoformat(f"{day}T12:00").replace(tzinfo=NEW_YORK) - timedelta(days=before)
                 self.assertEqual(us_session(noon.timestamp())["open"], is_open, noon)

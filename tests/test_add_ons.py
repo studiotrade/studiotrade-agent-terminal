@@ -47,8 +47,6 @@ class AddOns(unittest.TestCase):
 
 
 class Unanswered(unittest.TestCase):
-    """What an add-on says about anything it doesn't cover."""
-
     def setUp(self):
         self.source = type("Mine", (base.Source,), {"name": "mine"})({})
         self.market = market("mine:BTC", "crypto:BTC")

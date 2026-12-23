@@ -9,7 +9,7 @@ DAY = 86400
 
 
 class Ratio(unittest.TestCase):
-    """Bitcoin and QQQ both trade on `both`, and less on `thin`. The futures on `both` trade the most of all."""
+    """Bitcoin and QQQ both trade on `both`, where futures trade the most, and less on `thin`. `coins` has no QQQ."""
 
     def setUp(self):
         self.t = terminal(

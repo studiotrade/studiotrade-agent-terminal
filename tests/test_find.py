@@ -308,7 +308,6 @@ class HowFreshTheListsAre(unittest.TestCase):
         self.assertEqual(self.later(60), (["bybit:BTCUSDT"], []))
 
     def test_other_terminals_changes_are_seen_after_ten_minutes(self):
-        """Another copy of the terminal can save a newer list."""
         self.later(0)
         self.t.store.db.execute("delete from notes where key like 'markets:%'")
         self.t.store.db.commit()

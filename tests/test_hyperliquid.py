@@ -162,8 +162,6 @@ class Questions(unittest.TestCase):
 
 
 class WhatItSends(unittest.TestCase):
-    """Every number lands in the right place, and we ask for the right thing."""
-
     def setUp(self):
         self.asked = []
         self.bitcoin, self.tesla = market("hyperliquid:BTC", "crypto:BTC"), market("hyperliquid:xyz:TSLA", "stock:TSLA")
@@ -195,7 +193,7 @@ class WhatItSends(unittest.TestCase):
         self.assertEqual(source.quote(self.bitcoin), Quote(market="hyperliquid:BTC", time=5, funding_hours=1))
 
     def test_a_question_about_a_share_someone_else_lists(self):
-        """The share's own name has a colon in it, and so does every part of the terms."""
+        """The share's own name has a colon in it, and colons also split names from values in the terms."""
         ends, day = from_iso("2026-12-25T08:00:00Z"), "time:20261225-0800"
         touch, settle = f"perp:xyz:TSLA|target:300|{day}|Reviewed", f"perp:xyz:TSLA|threshold:310|{day}"
         books = {"#70": (5000, "0.3", "0.4"), "#80": (4000, "0.5", "0.6"), "#90": (3000, "0.7", "0.8")}

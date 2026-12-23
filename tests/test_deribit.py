@@ -155,8 +155,6 @@ class Deribit(unittest.TestCase):
 
 
 class WhatItSends(unittest.TestCase):
-    """Every number lands in the right place, and we ask for the right thing."""
-
     def setUp(self):
         self.asked = []
         self.perp = market("deribit:BTC-PERPETUAL", "crypto:BTC", unit="USD")

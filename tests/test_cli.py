@@ -114,8 +114,6 @@ class CommandLine(unittest.TestCase):
 
 
 class Settings(unittest.TestCase):
-    """An invented folder stands in for ~/.agent-terminal."""
-
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(mock.patch.dict(os.environ, {

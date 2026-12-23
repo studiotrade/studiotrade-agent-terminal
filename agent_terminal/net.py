@@ -65,8 +65,10 @@ def _fetch_once(url: str, *, body: dict | None = None, headers: dict | None = No
         raise TerminalError("unreachable", f"Couldn't reach {host}: {getattr(error, 'reason', error)}") from None
     except zlib.error:
         raise TerminalError("source_error", f"{host} sent something that can't be unpacked") from None
-    except Exception:
-        raise TerminalError("source_error", f"{host} stopped partway through its answer, or sent something broken") from None
+    except EOFError:
+        raise TerminalError("source_error", f"{host} stopped partway through its answer") from None
+    except Exception as error:
+        raise TerminalError("source_error", f"Couldn't read an answer from {host}: {type(error).__name__}") from None
     if len(raw) > MAX_BYTES:
         raise TerminalError("source_error", f"{host} sent too much data")
     return raw.decode("utf-8", "replace")

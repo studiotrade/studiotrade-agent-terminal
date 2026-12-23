@@ -29,8 +29,8 @@ class Smile(NamedTuple):
     ivs: list[tuple[float, float]]
 
 
-def odds(terminal: "Terminal", target: str, by: str | None = None, pays_on: str | None = None, lines: int = 10,
-         around: float | None = None) -> dict:
+def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None, lines: int,
+         around: float | None) -> dict:
     """Without a date, how many lines end on each one. With a date, the lines."""
     if not 1 <= lines <= 500:
         raise TerminalError("bad_lines", "Ask for between 1 and 500 lines")

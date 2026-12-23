@@ -7,7 +7,6 @@ page's Origin, or name any host but this one, are refused.
 import contextlib
 import json
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedReader
 from typing import TYPE_CHECKING, Any
@@ -90,14 +89,11 @@ class Handler(BaseHTTPRequestHandler):
 
 def _look_after(terminal: "Terminal", stop: threading.Event) -> None:
     """Keep checking watches, whatever goes wrong."""
-    tidied = 0.0
     while not stop.is_set():
         try:
             terminal.store.save("beat", {"time": terminal.now()})
             watch.check(terminal)
-            if time.monotonic() - tidied > 3600 or not tidied:
-                terminal.store.forget_events_before(terminal.now() - KEEP_DAYS * 86400)
-                tidied = time.monotonic()
+            terminal.store.forget_events_before(terminal.now() - KEEP_DAYS * 86400)
         except Exception as error:
             with contextlib.suppress(OSError):
                 print(f"Problem while checking watches: {type(error).__name__}: {error}", flush=True)
@@ -110,7 +106,6 @@ def serve(terminal: "Terminal", port: int = PORT) -> None:
         server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     except OSError:
         raise TerminalError("port_in_use", f"Something is already using port {port}. It may already be running.") from None
-    server.daemon_threads = True
     stop = threading.Event()
     threading.Thread(target=_look_after, args=(terminal, stop), daemon=True).start()
     print(f"Running at http://127.0.0.1:{port}/v1/status. Press Ctrl-C to stop.", flush=True)

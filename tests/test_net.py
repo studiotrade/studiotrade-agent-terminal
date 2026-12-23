@@ -65,7 +65,7 @@ class Answers(Web):
             with self.subTest(name):
                 code, words = self.refused(cut)
                 self.assertEqual(code, "source_error")
-                self.assertIn("partway", words)
+                self.assertRegex(words, "stopped partway|Couldn't read an answer")
 
     def test_something_that_isnt_a_web_answer_is_an_error(self):
         self.assertEqual(self.refused(http.client.BadStatusLine("nonsense"))[0], "source_error")

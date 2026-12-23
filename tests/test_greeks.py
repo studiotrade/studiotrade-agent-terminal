@@ -39,7 +39,7 @@ class Greeks(unittest.TestCase):
         self.assertIsNone(volatility(Side.PUT, 100, 50, YEAR, 0.0))
 
     def test_theta_before_the_last_day_is_for_a_whole_day(self):
-        """With a day and a half left it's still a day's worth: price * volatility / (2 * sqrt(time)) / 365 at the money."""
+        """At the money that's about 0.3989 * price * volatility / (2 * sqrt(years)) / 365."""
         self.assertAlmostEqual(greeks(Side.CALL, 100, 100, 129600, 0.6)["theta_per_day"], -0.5114, 4)
 
     def test_very_calm_and_very_wild_options_have_a_volatility(self):

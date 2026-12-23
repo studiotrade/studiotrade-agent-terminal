@@ -176,8 +176,6 @@ class Bybit(unittest.TestCase):
 
 
 class WhatItSends(unittest.TestCase):
-    """Every number lands in the right place, and we ask for the right thing."""
-
     PERP = market("bybit:BTCUSDT", "crypto:BTC")
     SPOT = replace(PERP, id="bybit:spot/BTCUSDT", kind=Kind.SPOT)
     ON_PERPS = MappingProxyType({"category": "linear", "symbol": "BTCUSDT"})

@@ -80,7 +80,6 @@ breaks = [
     '''agent_terminal/mcp.py run.handle: without `None`''',
     '''agent_terminal/mcp.py run: without `continue` #2''',
     '''agent_terminal/service.py Handler._hung_up: `1` became `2`''',
-    '''agent_terminal/service.py serve: without `server.daemon_threads = True`''',
     '''agent_terminal/service.py serve: without `server.server_close()`''',
     '''agent_terminal/cli.py parser: without `command.name == 'watch'`''',
     '''agent_terminal/cli.py parser: without `default=arg.default`''',
@@ -93,6 +92,7 @@ breaks = [
     '''agent_terminal/terminal.py Terminal.note: without `self.now()`''',
     '''agent_terminal/feed.py book: `'one_sided'` became `'one_sided~'`''',
     '''agent_terminal/feed.py chain: `'not_supported'` became `'not_supported~'`''',
+    '''agent_terminal/hours.py _easter: `19 * a + b - d - g + 15` became `19 * a + b - d - g - 15`''',
 ]
 
 [[left]]
@@ -141,19 +141,6 @@ breaks = [
 ]
 
 [[left]]
-why = "Every command passes these itself, so the values written here are never used."
-breaks = [
-    '''agent_terminal/prices.py price: `False` became `True`''',
-    '''agent_terminal/history.py history: `'1d'` became `'1d~'`''',
-    '''agent_terminal/history.py history: `30` became `60`''',
-    '''agent_terminal/history.py history: `False` became `True`''',
-    '''agent_terminal/ratio.py ratio: `'1d'` became `'1d~'`''',
-    '''agent_terminal/ratio.py ratio: `30` became `60`''',
-    '''agent_terminal/odds.py odds: `10` became `20`''',
-    '''agent_terminal/options.py options: `10` became `20`''',
-]
-
-[[left]]
 why = "This is a rough choice of how much to accept, how long to wait or how close is close enough, and twice as much would do."
 breaks = [
     '''agent_terminal/greeks.py top: `20.0` became `40.0`''',
@@ -166,15 +153,6 @@ breaks = [
     '''agent_terminal/mcp.py run: without `time.sleep(0.02)`''',
     '''agent_terminal/mcp.py run: `0.02` became `0.04`''',
     '''agent_terminal/service.py Handler: `15` became `30`''',
-    '''agent_terminal/service.py _look_after: `0.0` became `1.0`''',
-    '''agent_terminal/service.py _look_after: `if time.monotonic() - tidied > 3600 or not tidied` is always True''',
-    '''agent_terminal/service.py _look_after: without `time.monotonic() - tidied > 3600`''',
-    '''agent_terminal/service.py _look_after: without `not tidied`''',
-    '''agent_terminal/service.py _look_after: `time.monotonic() - tidied > 3600` became `time.monotonic() - tidied >= 3600`''',
-    '''agent_terminal/service.py _look_after: `time.monotonic() - tidied > 3600` became `time.monotonic() - tidied <= 3600`''',
-    '''agent_terminal/service.py _look_after: `time.monotonic() - tidied` became `time.monotonic() + tidied`''',
-    '''agent_terminal/service.py _look_after: `3600` became `7200`''',
-    '''agent_terminal/service.py _look_after: `not tidied` became `not not tidied`''',
     '''agent_terminal/model.py top: `5000` became `10000`''',
 ]
 
@@ -187,9 +165,6 @@ breaks = [
     '''agent_terminal/catalog.py Catalog._is_called: `1` became `2`''',
     '''agent_terminal/names.py one_option: `re.fullmatch('\\w+:(\\w+?)(?:_\\w+)?-(\\d{1,2}[A-Z]{3}\\d{2})-([\\d.D]+)-[CP](?:-\\w+)?', target.strip().upper())` became `re.match('\\w+:(\\w+?)(?:_\\w+)?-(\\d{1,2}[A-Z]{3}\\d{2})-([\\d.D]+)-[CP](?:-\\w+)?', target.strip().upper())`''',
     '''agent_terminal/hours.py _easter: `100` became `200` #2''',
-    '''agent_terminal/hours.py _easter: `8` became `9`''',
-    '''agent_terminal/hours.py _easter: `13` became `26`''',
-    '''agent_terminal/hours.py _easter: `19 * a + b - d - g + 15` became `19 * a + b - d - g - 15`''',
     '''agent_terminal/hours.py _easter: `32 + 2 * e` became `32 - 2 * e`''',
     '''agent_terminal/hours.py _easter: `2` became `3`''',
 ]
@@ -223,7 +198,6 @@ breaks = [
     '''agent_terminal/sources/coinbase.py Source.book: `[:1000]` without its upper end #2''',
     '''agent_terminal/sources/coinbase.py Source.book: `1000` became `2000` #2''',
     '''agent_terminal/sources/__init__.py load_sources: `sorted(extra.glob('*.py'))` became `list(extra.glob('*.py'))`''',
-    '''agent_terminal/watch.py add: `'.'` became `'.~'`''',
     '''agent_terminal/cli.py parser: without `metavar='command'`''',
     '''agent_terminal/cli.py main: without `indent=2`''',
     '''agent_terminal/cli.py main: `2` became `3`''',
