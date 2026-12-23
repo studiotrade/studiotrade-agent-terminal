@@ -79,6 +79,26 @@ class Dollars(unittest.TestCase):
         self.t.clock.now += 1
         self.assertEqual(rate(), 98.98)
 
+    def test_an_old_price_or_one_with_no_time_doesnt_say_what_its_worth(self):
+        nobody = "USDT is counted as one dollar, because no source has a price for it right now."
+        usual = self.coins.quote
+        for age, note in ((60, "USDT is worth $0.9900 right now, and comparisons use that."), (61, nobody), (None, nobody)):
+            self.t.store.save("usdt", 0, 0)
+            self.coins.quote = lambda asked, age=age: replace(usual(asked), time=None if age is None else NIGHT - age)
+            self.assertIn(note, " ".join(self.t.book("BTC", size=1)["warnings"]), age)
+
+    def test_a_quieter_market_with_a_recent_price_beats_a_busier_one_with_an_old_price(self):
+        self.coins.ages = {"coins:USDT": 86400}
+        self.assertEqual(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], 50.5)
+
+    def test_a_saved_price_goes_when_the_price_itself_is_a_minute_old(self):
+        self.coins.ages = {"coins:USDT": 40, "coins:USDT-THIN": 40}
+        self.t.book("BTC", size=1)
+        self.coins.ages, self.coins.prices["coins:USDT"] = {}, 0.98
+        for later, worth in ((20, 99.99), (1, 98.98)):
+            self.t.clock.now += later
+            self.assertEqual(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], worth)
+
     def test_only_a_two_sided_spot_market_says_what_its_worth(self):
         usual, odd = self.coins.quote, {"coins:PERP": {"bid": 0.4, "ask": 0.4}, "coins:BUYERS": {"bid": 0.4},
                                         "coins:SELLERS": {"ask": 0.4}}

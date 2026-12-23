@@ -133,6 +133,12 @@ class Ratio(unittest.TestCase):
                 "No venue has both, so this divides one:BTC by two:ETH.",
                 *["One is priced in USDT and the other in USDC. This counts them as equal."] * warned])
 
+    def test_one_venue_can_price_the_two_in_different_coins(self):
+        t = terminal(one=[market("one:BTC", "crypto:BTC"), market("one:ETH", "crypto:ETH", unit="USDC")])
+        t.sources["one"].prices = {"one:BTC": 100.0, "one:ETH": 50.0}
+        self.assertEqual(t.ratio("BTC", "ETH")["warnings"],
+                         ["One is priced in USDT and the other in USDC. This counts them as equal."])
+
     def test_only_a_share_standing_in_for_the_real_one_can_drift(self):
         """Two coins have no real share to drift from, and the real share can't drift from itself."""
         self.t.sources["both"].prices["both:X"] = 25.0

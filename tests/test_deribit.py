@@ -194,6 +194,15 @@ class WhatItSends(unittest.TestCase):
             quote = self.source([{**row, **more}]).quote(perp)
             self.assertEqual(quote, Quote(market=perp.id, time=5, mark=more["mark_price"], funding_hours=8))
 
+    def test_it_doesnt_say_when_the_last_trade_was_so_a_price_from_one_has_no_time(self):
+        row = {"instrument_name": "BTC-PERPETUAL", "creation_timestamp": 5000, "bid_price": 99.0, "ask_price": 101.0,
+               "last": 100.0, "mark_price": 100.5}
+        for change, shown, time, time_from in (
+                ({"bid_price": None}, 100, None, "last_trade"), ({"ask_price": None}, 100, None, "last_trade"),
+                ({"bid_price": None, "last": None}, 100.5, 5, "exchange")):
+            quote = self.source([{**row, **change}]).quote(market("deribit:BTC-PERPETUAL", "crypto:BTC", unit="USD"))
+            self.assertEqual((quote.price, quote.time, quote.time_from), (shown, time, time_from), change)
+
     def test_past_prices(self):
         rows = {"ticks": [1000, 2000, 3000], "open": [1, 1, 5], "high": [4, 4, 8], "low": [0.5, 0.5, 4], "close": [3, 3, 6],
                 "volume": [10, 10, 70]}
