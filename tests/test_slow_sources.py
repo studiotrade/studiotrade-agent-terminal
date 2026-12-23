@@ -67,7 +67,8 @@ class SlowSource(unittest.TestCase):
         self.t.clock.now += 5
         self.slow.prices = {SLOW: 111.0}
         threading.Timer(0.3, self.answers.set).start()
-        answer, took = self.timed(None, 4)
+        with mock.patch.object(watch, "LOOK_FOR_NEWS_SECONDS", 0.05):
+            answer, took = self.timed(None, 4)
         self.assertEqual([event["what"] for event in answer["events"]], ["crossed"])
         self.assertLess(took, 2)
 

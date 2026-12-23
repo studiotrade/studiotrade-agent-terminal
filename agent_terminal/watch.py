@@ -239,7 +239,7 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
             next_look = time.monotonic() + CHECK_EVERY_SECONDS
             if not background(terminal)["checking"]:
                 looks.start()
-        slow = looks.settle(min(LOOK_FOR_NEWS_SECONDS, max(latest - time.monotonic(), 0)))
+        slow = looks.settle(min(LOOK_FOR_NEWS_SECONDS, latest - time.monotonic()))
         over = time.monotonic() >= (latest if slow else end)
         if over:
             looks.give_up()
