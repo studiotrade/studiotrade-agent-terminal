@@ -55,7 +55,7 @@ class Catalog:
                 saved = self.terminal.store.load(key) or []
                 when = iso(self.terminal.store.saved_at(key))
                 age = f"using its list from {when}" if saved else "none of its markets are included"
-                self.problems.append({"source": source.name, "problem": f"{say(error)} So {age}."})
+                self.problems.append({"source": source.name, "problem": f"{say(error).rstrip('.')}. So {age}."})
         return [Market(**row) for row in saved]
 
     def assets(self) -> dict[str, list[Market]]:

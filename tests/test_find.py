@@ -1,8 +1,22 @@
 import unittest
+from dataclasses import replace
 
 from agent_terminal.errors import TerminalError
+from agent_terminal.model import Link
+from agent_terminal.names import split_bundle
 
-from .fakes import NIGHT, market, terminal
+from .fakes import NIGHT, TESLA, market, terminal
+
+OTHER_NAMES = {
+    "commodity:GOLD": "XAU GOLD", "commodity:SILVER": "XAG SILVER", "commodity:PLATINUM": "XPT PLATINUM",
+    "commodity:PALLADIUM": "XPD PALLADIUM", "commodity:COPPER": "XCU COPPER", "commodity:WTI": "CL OIL WTIOIL WTI",
+    "commodity:BRENT": "BZ BRENTOIL BRENT", "commodity:NATGAS": "GAS NG NATGAS", "index:SP500": "USA500 SPX S&P500 SP500",
+    "index:JP225": "NIKKEI JP225", "fx:EURUSD": "EUR EURO EURUSD", "fx:GBPUSD": "GBP POUND GBPUSD",
+    "fx:USDJPY": "JPY YEN USDJPY", "fx:USDKRW": "KRW USDKRW", "rate:FED": "FED FOMC", "cash:USDC": "USDC",
+    **{f"yield:US{years}Y": f"{years}Y {years}-YEAR US{years}Y" for years in (1, 2, 3, 5, 7, 10, 20, 30)},
+    **{f"yield:US{months}M": f"{months}-MONTH US{months}M" for months in (1, 2, 3, 4, 6)},
+}
+MEANS_SOMETHING_ELSE = ("BONDS COCOA COFFEE CORN COTTON DJI DOW DXY MOVE NDX RUT SOYBEANS SUGAR VIX WHEAT").split()
 
 
 class Finding(unittest.TestCase):
@@ -108,3 +122,208 @@ class SharesNobodyLists(unittest.TestCase):
     def test_without_a_key_it_isnt_asked(self):
         self.t.sources["alpaca"].key = False
         self.assertEqual(self.refused("HYG"), "not_found")
+
+    def test_a_source_that_knows_it_but_has_no_price_isnt_an_answer(self):
+        self.t.sources["alpaca"].price = None
+        self.t.sources["alpaca"].quote = lambda market: (_ for _ in ()).throw(TerminalError("no_price", "Nothing yet"))
+        self.assertEqual(self.refused("HYG"), "not_found")
+
+    def test_the_name_of_a_source_isnt_a_share(self):
+        self.assertEqual(self.refused("alpaca"), "not_found")
+
+
+class WhatPeopleType(unittest.TestCase):
+    def test_every_other_name_leads_to_the_same_thing(self):
+        t = terminal(other=[market(f"other:m{place}", asset, "index") for place, asset in enumerate(OTHER_NAMES)])
+        for asset, names in OTHER_NAMES.items():
+            for name in names.split():
+                self.assertEqual(t.catalog.resolve(name.lower())[0], asset, name)
+        for name, asset in (("10 year", "yield:US10Y"), ("3 month", "yield:US3M"), ("S&P 500", "index:SP500")):
+            self.assertEqual(t.catalog.resolve(name)[0], asset, name)
+
+    def test_a_token_named_after_something_else_is_never_the_answer(self):
+        t = terminal(other=[market(f"other:{word}USDT", f"crypto:{word}") for word in MEANS_SOMETHING_ELSE])
+        for word in MEANS_SOMETHING_ELSE:
+            with self.subTest(word), self.assertRaises(TerminalError) as caught:
+                t.catalog.resolve(word)
+            self.assertEqual(caught.exception.code, "which_one")
+
+    def test_the_real_thing_wins_over_a_token_named_after_it(self):
+        t = terminal(other=[market("other:VIXUSDT", "crypto:VIX"), market("other:VOL", "index:VIX", "index")])
+        self.assertEqual(t.catalog.resolve("VIX")[0], "index:VIX")
+
+    def test_one_of_its_markets_is_enough_to_name_it(self):
+        t = terminal(**TESLA)
+        for asked in ("TSLAUSDT", "Tesla"):
+            self.assertEqual(t.catalog.resolve(asked)[0], "stock:TSLA", asked)
+
+    def test_bundles_are_only_what_looks_like_one(self):
+        for ticker, one, units in (("1000PEPE", "PEPE", 1000), ("1000000MOG", "MOG", 1000000), ("kPEPE", "PEPE", 1000),
+                                   ("BTC", "BTC", 1), ("1INCH", "1INCH", 1), ("KAVA", "KAVA", 1), ("kPEPE2", "kPEPE2", 1),
+                                   ("1000PEPE-X", "1000PEPE-X", 1)):
+            self.assertEqual(split_bundle(ticker), (one, units), ticker)
+
+
+class WhatFindingShows(unittest.TestCase):
+    def listed(self, count, **more):
+        return [market(f"bybit:T{n}USDT", f"stock:T{n}", name=f"Widget {n}", region="US", **more) for n in range(count)]
+
+    def test_the_whole_answer(self):
+        t = terminal(bybit=[market("bybit:1000PEPEUSDT", "crypto:PEPE", name="Pepe", units=1000.0)],
+                     other=[market("other:PEPE", "crypto:PEPE", "spot", "USD", link=Link.CONFIRMED)])
+        self.assertEqual(t.find("pepe"), {
+            "asked": "2026-12-22T08:22:00Z", "query": "pepe", "found": [
+                {"asset": "crypto:PEPE", "name": "Pepe", "example": "bybit:1000PEPEUSDT", "markets": [
+                    {"market": "bybit:1000PEPEUSDT", "kind": "perp", "unit": "USDT", "link": "ticker_only", "units": 1000.0},
+                    {"market": "other:PEPE", "kind": "spot", "unit": "USD", "link": "confirmed"}]}],
+            "warnings": [], "missing": []})
+
+    def test_a_thing_nobody_names_has_no_name(self):
+        found = terminal(bybit=[market("bybit:ABCUSDT", "crypto:ABC")]).find("ABC")["found"]
+        self.assertNotIn("name", found[0])
+
+    def test_shows_eight_and_counts_the_rest(self):
+        for count, shown, more in ((8, 8, None), (9, 8, 1), (11, 8, 3)):
+            answer = terminal(bybit=self.listed(count)).find("widget")
+            self.assertEqual((len(answer["found"]), answer.get("more")), (shown, more), count)
+
+    def test_a_few_things_come_with_their_real_shares(self):
+        for count, real in ((3, 1), (4, 0)):
+            found = terminal(shares=(76.1, NIGHT), bybit=self.listed(count)).find("widget")["found"]
+            self.assertEqual([len(row["markets"]) - 1 for row in found], [real] * count)
+
+    def test_one_market_by_its_id(self):
+        t = terminal(shares=(76.1, NIGHT), bybit=self.listed(1))
+        for asked in ("bybit:T0USDT", "alpaca:HYG"):
+            answer = t.find(asked)
+            self.assertEqual(([m["market"] for m in answer["found"][0]["markets"]], answer["warnings"]), ([asked], []))
+
+    def test_what_trades_in_most_places_comes_first(self):
+        t = terminal(bybit=[market("bybit:AUSDT", "crypto:A", name="Dog one"),
+                            market("bybit:BUSDT", "crypto:B", name="Dog two")],
+                     other=[market("other:B", "crypto:B")])
+        self.assertEqual([row["asset"] for row in t.find("dog")["found"]], ["crypto:B", "crypto:A"])
+
+    def test_two_letters_are_too_few_to_search_for(self):
+        t = terminal(bybit=[market("bybit:AUSDT", "crypto:A", name="Dog one")])
+        self.assertEqual([len(t.find(asked)["found"]) for asked in ("do", "dog")], [0, 1])
+
+
+class WhenItHasToAsk(unittest.TestCase):
+    def refused(self, t, asked, **more):
+        with self.assertRaises(TerminalError) as caught:
+            t.catalog.resolve(asked, **more)
+        return caught.exception
+
+    def test_the_choices_say_enough_to_choose(self):
+        t = terminal(bybit=[market("bybit:STXUSDT", "crypto:STX"), market("bybit:STXXUSDT", "stock:STX", name="Seagate")],
+                     other=[market("other:STX", "stock:STX")])
+        self.assertEqual(self.refused(t, "STX").details["choices"], [
+            {"asset": "stock:STX", "name": "Seagate", "markets": 2, "example": "bybit:STXXUSDT"},
+            {"asset": "crypto:STX", "markets": 1, "example": "bybit:STXUSDT"}])
+
+    def test_it_offers_twelve_at_most(self):
+        t = terminal(bybit=[market(f"bybit:T{n}USDT", f"stock:T{n}", name=f"Big widget {n}") for n in range(15)])
+        self.assertEqual(len(self.refused(t, "widget").details["choices"]), 12)
+
+    def test_what_has_options_is_in_order(self):
+        t = terminal(bybit=[market("bybit:XAUUSDT", "commodity:GOLD")] + [
+            market(f"bybit:options/{coin}", f"crypto:{coin}", "options") for coin in ("SOL", "ETH", "BTC", "XRP", "ADA")])
+        self.assertEqual(self.refused(t, "gold", options=True).details["choices"],
+                         ["crypto:ADA", "crypto:BTC", "crypto:ETH", "crypto:SOL", "crypto:XRP"])
+
+    def test_one_option_leads_to_the_options_command(self):
+        for asked, says in (("deribit:BTC-29JAN27-43000-P", "options BTC --expiry 2027-01-29 --around 43000"),
+                            ("bybit:TSLA-5MAR27-420.5-C-USDT", "options TSLA --expiry 2027-03-05 --around 420.5"),
+                            ("deribit:XRP_USDC-29JAN27-2D5-C", "options XRP --expiry 2027-01-29 --around 2.5")):
+            refused = self.refused(terminal(), asked)
+            self.assertEqual(refused.code, "use_options")
+            self.assertIn(says, str(refused))
+
+    def test_not_found_names_everyone_who_didnt_answer(self):
+        t = terminal(bybit=[], other=[], third=[])
+        t.sources["bybit"].down = t.sources["third"].down = True
+        refused = self.refused(t, "NOPE")
+        self.assertIn("these didn't answer: bybit, third", str(refused))
+        self.assertEqual([row["source"] for row in refused.details["problems"]], ["bybit", "third"])
+
+
+class HowFreshTheListsAre(unittest.TestCase):
+    def setUp(self):
+        self.t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC")])
+        self.start, self.venue = self.t.clock.now, self.t.sources["bybit"]
+
+    def later(self, seconds):
+        self.t.clock.now = self.start + seconds
+        return [m.id for m in self.t.catalog.markets()], self.t.find("BTC")["missing"]
+
+    def test_a_new_market_shows_up_after_six_hours(self):
+        self.assertEqual(self.later(0), (["bybit:BTCUSDT"], []))
+        self.assertIsNotNone(self.t.status()["sources"][0]["last_answer"])
+        self.venue.rows = [*self.venue.rows, market("bybit:NEWUSDT", "crypto:NEW")]
+        self.assertEqual(len(self.later(6 * 3600)[0]), 1)
+        self.assertEqual(len(self.later(6 * 3600 + 601)[0]), 2)
+
+    def test_an_old_list_is_better_than_none_and_says_how_old(self):
+        self.later(0)
+        self.venue.down = True
+        self.assertEqual(self.later(7 * 3600), (["bybit:BTCUSDT"], [
+            {"what": "markets on bybit",
+             "why": "Couldn't reach bybit. So using its list from 2026-12-22T08:22:00Z."}]))
+        self.assertFalse(self.t.status()["sources"][0]["ready"])
+
+    def test_a_source_that_was_down_is_asked_again_after_a_minute(self):
+        self.venue.down = True
+        self.assertEqual(self.later(0), ([], [
+            {"what": "markets on bybit", "why": "Couldn't reach bybit. So none of its markets are included."}]))
+        self.venue.down = False
+        self.assertEqual(len(self.later(59)[0]), 0)
+        self.assertEqual(self.later(60), (["bybit:BTCUSDT"], []))
+
+    def test_other_terminals_changes_are_seen_after_ten_minutes(self):
+        """Another copy of the terminal can save a newer list."""
+        self.later(0)
+        self.t.store.db.execute("delete from notes where key like 'markets:%'")
+        self.t.store.db.commit()
+        self.venue.rows = []
+        self.assertEqual(len(self.later(599)[0]), 1)
+        self.assertEqual(len(self.later(600)[0]), 0)
+
+    def test_a_source_that_needs_a_key_isnt_asked(self):
+        self.venue.problem = lambda: "Needs a key"
+        self.assertEqual(self.later(0)[0], [])
+
+
+class CheckingWithTheVenue(unittest.TestCase):
+    """Some venues can say what a market really is, one market at a time."""
+
+    def setUp(self):
+        self.t = terminal(bybit=[market("bybit:TSLAUSDT", "stock:TSLA", region="US")])
+        self.venue, self.start, self.times = self.t.sources["bybit"], self.t.clock.now, 0
+        self.venue.confirm = self.confirm
+
+    def confirm(self, market):
+        self.times += 1
+        return replace(market, link=Link.CONFIRMED, name="Tesla Inc")
+
+    def link(self, days=0):
+        self.t.clock.now = self.start + days * 86400
+        return self.t.find("TSLA")["found"][0]["markets"][0]["link"], self.times
+
+    def test_it_asks_once_a_week(self):
+        self.assertEqual([self.link(days) for days in (0, 1, 7, 7.01)],
+                         [("confirmed", 1), ("confirmed", 1), ("confirmed", 1), ("confirmed", 2)])
+
+    def test_a_link_that_couldnt_be_checked_stays_unchecked(self):
+        self.venue.confirm = lambda market: (_ for _ in ()).throw(TerminalError("unreachable", "Couldn't reach bybit"))
+        self.assertEqual(self.link()[0], "ticker_only")
+        self.assertIn("Couldn't reach bybit", self.t.status()["sources"][0]["problem"])
+
+    def test_what_is_already_known_isnt_asked(self):
+        self.venue.rows = [replace(self.venue.rows[0], link=Link.CONFIRMED)]
+        self.assertEqual(self.link(), ("confirmed", 0))
+
+    def test_any_market_can_say_where_a_share_is_listed(self):
+        t = terminal(shares=(76.1, NIGHT), other=TESLA["other"], bybit=TESLA["bybit"])
+        self.assertEqual([m["market"] for m in t.find("TSLA")["found"][0]["markets"]],
+                         ["other:TSLA", "bybit:TSLAUSDT", "alpaca:TSLA"])
