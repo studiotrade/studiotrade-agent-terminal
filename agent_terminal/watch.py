@@ -4,7 +4,6 @@ import json
 import threading
 import time
 from contextlib import suppress
-from dataclasses import dataclass
 from sqlite3 import Error, Row
 from typing import TYPE_CHECKING
 
@@ -88,10 +87,29 @@ def remove(terminal: "Terminal", number: int) -> dict:
     return {"removed": number}
 
 
-@dataclass
 class Look:
-    thread: threading.Thread
-    began: float
+    """One market being asked. It has a place among the few its source is asked at once, or waits for one."""
+
+    def __init__(self, places: threading.BoundedSemaphore) -> None:
+        self.places, self.began, self.left = places, time.monotonic(), threading.Lock()
+        self.asked = self.began if places.acquire(blocking=False) else None
+        self.thread: threading.Thread | None = None
+
+    def wait_for_a_place(self) -> None:
+        if self.asked is None:
+            self.places.acquire()
+            self.asked = time.monotonic()
+
+    def leave(self) -> None:
+        """Once only, so one that was given up on and answers later doesn't free someone else's place."""
+        if self.left.acquire(blocking=False):
+            self.places.release()
+
+    def still_going(self) -> bool:
+        return self.thread is not None and self.thread.is_alive()
+
+    def asked_for(self, seconds: float) -> bool:
+        return self.asked is not None and time.monotonic() - self.asked >= seconds
 
 
 class Looks:
@@ -101,34 +119,50 @@ class Looks:
         self.terminal = terminal
         self.asking: dict[str, Look] = {}
         self.problems: list[Exception] = []
-        self.room: dict[str, threading.BoundedSemaphore] = {}
+        self.places: dict[str, threading.BoundedSemaphore] = {}
 
     def start(self, only: list[str] | None = None) -> list[str]:
         """Returns the markets it asked. One that hasn't answered yet isn't asked again for five minutes."""
-        waiting = {name for name, look in self.asking.items()
-                   if look.thread.is_alive() and time.monotonic() - look.began < QUIET_AFTER_SECONDS}
-        asked = [name for name in _watched(self.terminal) if name not in waiting and (only is None or name in only)]
+        for name, look in list(self.asking.items()):
+            if look.still_going() and look.asked_for(QUIET_AFTER_SECONDS):
+                look.leave()
+                del self.asking[name]
+        asked = [name for name in _watched(self.terminal) if (only is None or name in only)
+                 and not (name in self.asking and self.asking[name].still_going())]
         for name in asked:
-            room = self.room.setdefault(name.split(":")[0], threading.BoundedSemaphore(AT_ONCE_ON_ONE_SOURCE))
-            thread = threading.Thread(target=self._look, args=(name, room), daemon=True)
-            thread.start()
-            self.asking[name] = Look(thread, time.monotonic())
+            places = self.places.setdefault(name.split(":")[0], threading.BoundedSemaphore(AT_ONCE_ON_ONE_SOURCE))
+            look = self.asking[name] = Look(places)
+            look.thread = threading.Thread(target=self._look, args=(name, look), daemon=True)
+            try:
+                look.thread.start()
+            except RuntimeError:
+                look.leave()
+                del self.asking[name]
+                raise
         return asked
 
-    def _look(self, name: str, room: threading.BoundedSemaphore) -> None:
+    def _look(self, name: str, look: Look) -> None:
         try:
-            with room:
+            look.wait_for_a_place()
+            try:
                 market = self.terminal.catalog.market(name)
                 quote = self.terminal.quote(market) if market else None
+            finally:
+                look.leave()
             self._check(name, quote, _old_after(self.terminal, market) if market else QUIET_AFTER_SECONDS)
         except Exception as error:
             self.problems.append(error)
 
     def _check(self, name: str, quote: Quote | Exception | None, old_after: float = QUIET_AFTER_SECONDS) -> None:
-        """Every watch on this market, including any added since it was asked. One that breaks doesn't stop the next."""
+        """Every watch on this market, including any added since it was asked. One that breaks doesn't stop the next.
+
+        A database that can't be used stops them all, because each would wait ten seconds to find that out.
+        """
         for row in self.terminal.store.db.execute("select * from watches where market=?", (name,)).fetchall():
             try:
                 _check_one(self.terminal, row, quote, old_after)
+            except Error:
+                raise
             except Exception as error:
                 self.problems.append(error)
 
@@ -137,21 +171,30 @@ class Looks:
         end = time.monotonic() + seconds
         looks = {name: self.asking[name] for name in names if name in self.asking}
         for look in looks.values():
-            look.thread.join(max(end - time.monotonic(), 0))
-        return sorted(name for name, look in looks.items() if look.thread.is_alive())
+            if look.thread:
+                look.thread.join(max(end - time.monotonic(), 0))
+        return sorted(name for name, look in looks.items() if look.still_going())
 
     def give_up(self) -> list[str]:
-        """No answer in five seconds counts as no price, though one that comes later still counts."""
-        silent = sorted(name for name, look in self.asking.items()
-                        if look.thread.is_alive() and time.monotonic() - look.began >= FIRST_LOOK_SECONDS)
-        for name in silent:
-            self._check(name, None)
-        return silent
+        """No answer in five seconds counts as no price, though one that comes later still counts.
+
+        One still waiting for its turn is returned too, but we know nothing about it yet.
+        """
+        late = {name: look for name, look in self.asking.items()
+                if look.still_going() and time.monotonic() - look.began >= FIRST_LOOK_SECONDS}
+        for name, look in late.items():
+            if look.asked_for(FIRST_LOOK_SECONDS):
+                self._check(name, None)
+        return sorted(late)
+
+    def said(self) -> str:
+        """Every different failure once."""
+        return ". ".join(dict.fromkeys(_in_words(problem) for problem in self.problems))
 
     def raise_problem(self) -> None:
-        problems, self.problems = self.problems, []
+        said, problems, self.problems = self.said(), self.problems, []
         if problems:
-            raise problems[0]
+            raise problems[0] if said == _in_words(problems[0]) else RuntimeError(said) from problems[0]
 
 
 def check(terminal: "Terminal", looks: Looks | None = None) -> list[str]:
@@ -268,6 +311,7 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
     next_look, latest = began + CHECK_EVERY_SECONDS, max(end, began + FIRST_LOOK_SECONDS)
     while True:
         if next_look <= time.monotonic() < end:
+            looks.give_up()
             next_look = look() + CHECK_EVERY_SECONDS
         ours = _watched(terminal, number)
         slow = looks.settle(min(LOOK_FOR_NEWS_SECONDS, latest - time.monotonic()), ours)
@@ -282,7 +326,7 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
             worker.taken = [row["id"] for row in rows]
             return {"events": [{"event": r["id"], "time": iso(r["time"]), **json.loads(r["body"])} for r in rows],
                     "still_watching": _active(terminal, number),
-                    **({"problem": _in_words(looks.problems[0])} if looks.problems else {})}
+                    **({"problem": looks.said()} if looks.problems else {})}
         looks.raise_problem()
         if not active:
             raise TerminalError("nothing_to_watch", "There's no active watch to wait for")
@@ -294,9 +338,9 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
 
 
 def _watched(terminal: "Terminal", number: int | None = None) -> list[str]:
-    """The markets with an active watch."""
-    rows = terminal.store.db.execute("select distinct market from watches where done is null and (? is null or id=?) "
-                                     "order by market", (number, number)).fetchall()
+    """The markets with an active watch. The one we've gone longest without a price for comes first."""
+    rows = terminal.store.db.execute("select market from watches where done is null and (? is null or id=?) "
+                                     "group by market order by min(last_seen), market", (number, number)).fetchall()
     return [row["market"] for row in rows]
 
 

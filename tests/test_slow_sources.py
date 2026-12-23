@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import sqlite3
 import threading
 import time
 import unittest
@@ -54,7 +55,8 @@ class SlowSource(unittest.TestCase):
             self.assertLess(took, 2)
             self.assertEqual((answer["events"], answer["no_answer_yet"]), ([], [SLOW]))
         self.answers.set()
-        self.assertNotIn("no_answer_yet", watch.wait(self.t, None, 0))
+        with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 3):
+            self.assertNotIn("no_answer_yet", watch.wait(self.t, None, 0))
 
     def test_another_markets_alert_doesnt_wait_for_it(self):
         watch.add(self.t, QUICK, above=60, below=None)
@@ -74,9 +76,16 @@ class SlowSource(unittest.TestCase):
         self.assertLess(took, 2)
 
     def test_one_thats_still_being_asked_doesnt_stop_the_program_from_ending(self):
-        watch.wait(self.t, None, 0)
-        self.assertTrue([thread for thread in self.looking() if thread.is_alive()])
-        self.assertTrue(all(thread.daemon for thread in self.looking()))
+        for later, what in ((0, "its price"), (7 * 3600, "its list of markets")):
+            with self.subTest(what):
+                self.t.clock.now += later
+                self.slow.markets = lambda: self.answers.wait(3) and self.slow.rows
+                watch.wait(self.t, None, 0)
+                self.assertTrue(self.looking())
+                waited_for = [thread.name for thread in self.looking() if not thread.daemon or "Pool" in thread.name]
+                self.assertEqual(waited_for, [], "Python waits for a pool before it ends, even one a daemon started")
+                self.finish()
+                self.answers.clear()
 
     def test_everyone_who_hasnt_answered_is_named_in_order(self):
         names = [f"slow:{coin}" for coin in ("ADA", "BTC", "DOT", "ETH", "SOL", "XRP")]
@@ -171,6 +180,48 @@ class SlowSource(unittest.TestCase):
         with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 1):
             watch.wait(self.t, None, 0)
         self.assertEqual(len(self.asked), 8)
+
+    def test_one_that_never_answers_gives_its_place_to_the_others(self):
+        self.two_on_one_source()
+        looks, later = watch.Looks(self.t), 0
+        with mock.patch.object(watch, "AT_ONCE_ON_ONE_SOURCE", 2), \
+                mock.patch.object(watch, "time", mock.Mock(monotonic=lambda: time.monotonic() + later)):
+            for _ in range(4):
+                self.assertEqual(watch.check(self.t, looks), [SLOW])
+                later += 301
+                self.t.clock.now += 301
+
+    def test_one_that_hasnt_had_its_turn_is_named_but_isnt_called_blind(self):
+        self.two_on_one_source()
+        self.t.clock.now += 400
+        with mock.patch.object(watch, "AT_ONCE_ON_ONE_SOURCE", 1):
+            self.assertEqual([event["market"] for event in watch.wait(self.t, None, 0)["events"]], [SLOW])
+            watch.passed_on(self.t)
+            self.assertEqual(watch.wait(self.t, None, 0)["no_answer_yet"], [SLOW, "slow:SOL"])
+
+    def test_the_one_seen_longest_ago_goes_first(self):
+        self.two_on_one_source()
+        with self.t.store.db as db:
+            db.execute("update watches set last_seen=last_seen+1 where market=?", (SLOW,))
+        self.assertEqual(watch.Looks(self.t).start(), ["slow:SOL", SLOW])
+
+    def two_on_one_source(self):
+        self.slow.rows.append(market("slow:SOL", "crypto:SOL"))
+        self.slow.prices["slow:SOL"] = 20.0
+        self.t.clock.now += 7 * 3600
+        slowly, self.slow.quote = self.slow.quote, lambda asked: Quote(market=asked.id, time=self.t.clock.now, last=20.0)
+        watch.add(self.t, "slow:SOL", above=30, below=None)
+        with self.t.store.db as db:
+            db.execute("update watches set last_seen=?", (self.t.clock.now,))
+        quickly = self.slow.quote
+        self.slow.quote = lambda asked: slowly(asked) if asked.id == SLOW else quickly(asked)
+
+    def test_a_long_wait_says_its_blind_without_waiting_for_the_end(self):
+        self.t.clock.now += 400
+        with mock.patch.object(watch, "CHECK_EVERY_SECONDS", 0.3), mock.patch.object(watch, "LOOK_FOR_NEWS_SECONDS", 0.05):
+            answer, took = self.timed(None, 2.5)
+        self.assertEqual([event["what"] for event in answer["events"]], ["no_data"])
+        self.assertLess(took, 2)
 
     def test_the_background_calls_it_blind_too(self):
         self.t.clock.now += 400
@@ -282,6 +333,26 @@ class BrokenChecks(unittest.TestCase):
         self.t.sources["one"].prices = {"one:BTC": 111.0}
         watch.check(self.t, looks)
         self.assertEqual([event["watch"] for event in hear(self.t)["events"]], [1])
+
+    def test_every_different_failure_is_said_once(self):
+        watch.add(self.t, "one:BTC", above=120, below=None)
+        watch.add(self.t, "one:BTC", above=130, below=None)
+
+        def breaks(terminal, row, *more):
+            raise KeyError("price" if row["id"] < 4 else "time")
+
+        with mock.patch.object(watch, "_decide", breaks), self.assertRaises(Exception) as caught:
+            watch.wait(self.t, 1, 0)
+        self.assertEqual(str(caught.exception), "KeyError: 'price'. KeyError: 'time'")
+
+    def test_a_locked_database_is_only_waited_for_once(self):
+        watch.add(self.t, "one:BTC", above=120, below=None)
+        locked = mock.Mock(side_effect=sqlite3.OperationalError("database is locked"))
+        looks = watch.Looks(self.t)
+        with mock.patch.object(watch, "_check_one", locked), self.assertRaises(sqlite3.OperationalError):
+            looks.settle(1, looks.start(["one:BTC"]))
+            looks.raise_problem()
+        locked.assert_called_once()
 
     def test_one_watch_that_breaks_doesnt_hide_anothers_alert_or_go_unsaid(self):
         self.t.sources["two"].prices = {"two:ETH": 61.0}
