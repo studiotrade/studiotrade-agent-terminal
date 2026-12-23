@@ -55,9 +55,28 @@ class Catalog:
                                    if source.trades_usdt_for_dollars == usual])
 
     def _markets_from(self, sources: list[Source]) -> list[Market]:
+        """Asked all at once, and not in a pool, because Python waits for a pool before a program can end."""
         usable = [source for source in sources if not source.problem()]
-        with ThreadPoolExecutor(8) as pool:
-            return [market for markets in pool.map(self._markets_on, usable) for market in markets]
+        lists: dict[str, list[Market] | BaseException] = {}
+
+        def one(source: Source) -> None:
+            try:
+                lists[source.name] = self._markets_on(source)
+            except BaseException as error:
+                lists[source.name] = error
+
+        threads = [threading.Thread(target=one, args=(source,), daemon=True) for source in usable]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        markets = []
+        for source in usable:
+            listed = lists[source.name]
+            if isinstance(listed, BaseException):
+                raise listed
+            markets += listed
+        return markets
 
     def _markets_on(self, source: Source) -> list[Market]:
         """Each source's list is saved, so looking again is cheap."""

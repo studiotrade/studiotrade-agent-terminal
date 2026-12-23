@@ -284,6 +284,7 @@ class SeveralWatches(unittest.TestCase):
 
     def test_passing_on_one_alert_leaves_another_thats_waiting(self):
         self.set(111, 61)
+        watch.check(self.t)
         self.assertEqual(self.happened(1), [(1, "crossed")])
         self.assertEqual(self.happened(), [(2, "crossed")])
 

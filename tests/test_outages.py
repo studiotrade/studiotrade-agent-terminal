@@ -43,21 +43,21 @@ class Outages(unittest.TestCase):
         venue.down = True
         t.price("BTC")
         t.store.save("beat", {"time": t.now()})
-        t.clock.now += 45
+        t.clock.now += 20
         failed = {"last_answer": "2026-12-22T08:22:00Z", "last_error": "Couldn't reach bybit",
                   "last_error_time": "2026-12-22T08:23:00Z"}
         why = "The last time it was asked, at 2026-12-22T08:23:00Z: Couldn't reach bybit"
         self.assertEqual(t.status(), {
-            "time": "2026-12-22T08:23:45Z", "sources": [{**fresh, "ready": False, "problem": why, **failed}],
+            "time": "2026-12-22T08:23:20Z", "sources": [{**fresh, "ready": False, "problem": why, **failed}],
             "broken_sources": [], "data_folder": home,
-            "background": {"running": True, "active_watches": 0, "last_seen": "2026-12-22T08:23:00Z"},
+            "background": {"checking": True, "active_watches": 0, "last_checked": "2026-12-22T08:23:00Z"},
             "us_stock_market": {"open": False, "trading": "closed", "closed": "2026-12-21T21:00:00Z",
                                 "opens": "2026-12-22T14:30:00Z"}})
-        t.clock.now += 30
-        self.assertEqual(t.status()["background"]["running"], False, "it checks every few seconds, so by now it has stopped")
+        t.clock.now += 10
+        self.assertFalse(t.status()["background"]["checking"], "it checks every few seconds, so by now it has stopped")
 
     def test_nothing_is_running_until_something_has_checked(self):
-        self.assertEqual(one_market().status()["background"], {"running": False, "active_watches": 0, "last_seen": None})
+        self.assertEqual(one_market().status()["background"], {"checking": False, "active_watches": 0, "last_checked": None})
 
     def test_only_trouble_with_the_source_makes_it_look_broken(self):
         for code in ("bad_key", "refused", "source_error", "too_many_requests", "unreachable"):
