@@ -6,7 +6,7 @@ from unittest import mock
 
 from agent_terminal import watch
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import from_iso
+from agent_terminal.model import Quote, from_iso
 
 from .fakes import CLOSED_AT, TESLA, market, terminal
 
@@ -56,6 +56,26 @@ class Watch(unittest.TestCase):
             return watch.wait(self.t, None, 0)["events"]
         except TerminalError:
             return []
+
+    def test_a_rate_worked_out_from_another_number_still_reaches_its_level(self):
+        """What it costs to borrow is an hourly rate times the hours in a year, which leaves stray decimals."""
+        self.set(0.02)
+        watch.add(self.t, "BTC", above=0.02628, below=None)
+        self.set(0.026279999999999998)
+        self.assertEqual([event["price"] for event in self.events()], [0.02628])
+
+    def test_the_middle_of_a_bid_and_an_ask_has_no_stray_decimals(self):
+        """In floating point, halfway from 0.95 to 1.15 is just under 1.05, so a watch for 1.05 would miss it."""
+        def between(bid, ask):
+            self.venue.quote = lambda asked: Quote(market=asked.id, time=self.t.clock(), bid=bid, ask=ask)
+        between(385.1, 385.3)
+        self.assertEqual(watch.add(self.t, "BTC", above=400, below=None)["price_now"], 385.2)
+        self.assertEqual(watch.show(self.t)["watches"][0]["last_price"], 385.2)
+        watch.remove(self.t, 1)
+        between(0.9, 1.0)
+        watch.add(self.t, "BTC", above=1.05, below=None)
+        between(0.95, 1.15)
+        self.assertEqual([(event["what"], event["price"]) for event in self.events()], [("crossed", 1.05)])
 
     def test_fires_once(self):
         watch.add(self.t, "BTC", above=110, below=None)
