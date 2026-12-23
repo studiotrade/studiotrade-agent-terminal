@@ -60,20 +60,18 @@ class Source(base.Source):
 
 
 def _question(event: dict, markets: list[dict], pays_on: PaysOn) -> Question:
-    first = markets[0]
+    decided_by = as_written(" and ".join(source["name"] for source in event.get("settlement_sources") or []))
     return Question(source="kalshi", title=as_written(event["title"]), pays_on=pays_on,
-                    ends=max(from_iso(market["close_time"]) for market in markets),
-                    decided_by=as_written(" and ".join(source["name"] for source in event.get("settlement_sources") or [])),
-                    rules=as_written("\n\n".join(filter(None, (first["rules_primary"], first.get("rules_secondary"))))),
-                    lines=[_line(market, pays_on) for market in markets])
+                    lines=[_line(market, pays_on, decided_by) for market in markets])
 
 
-def _line(market: dict, pays_on: PaysOn) -> Line:
+def _line(market: dict, pays_on: PaysOn, decided_by: str) -> Line:
     """It shows 0 when nobody is buying and 1 when nobody is selling, and neither is a price."""
     bid, ask = number(market.get("yes_bid_dollars")) or None, number(market.get("yes_ask_dollars")) or None
     counts_from_opening = re.search(r"issuance|starting|after \d", market["rules_primary"])
-    return Line(market=f"kalshi:{market['ticker']}", above=number(market.get("floor_strike")),
-                below=number(market.get("cap_strike")),
+    return Line(market=f"kalshi:{market['ticker']}", ends=from_iso(market["close_time"]), decided_by=decided_by,
+                rules=as_written("\n\n".join(filter(None, (market["rules_primary"], market.get("rules_secondary"))))),
+                above=number(market.get("floor_strike")), below=number(market.get("cap_strike")),
                 outcome=as_written(market["yes_sub_title"]) if pays_on == PaysOn.DECISION else "",
                 bid=bid, ask=None if ask == 1 else ask, bid_size=number(market.get("yes_bid_size_fp")) if bid else None,
                 ask_size=number(market.get("yes_ask_size_fp")) if ask != 1 else None,

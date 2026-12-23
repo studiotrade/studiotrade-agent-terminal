@@ -122,6 +122,14 @@ class Dollars(unittest.TestCase):
         self.coins.quote = quote
         self.assertEqual(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], 99.99)
 
+    def test_a_price_isnt_kept_for_longer_when_this_computers_clock_is_slow(self):
+        """The venue's clock is ten minutes ahead. A saved price still has to be asked for again after one."""
+        self.coins.ages = {row.id: -600 for row in self.coins.rows}
+        self.assertEqual(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], 99.99)
+        self.coins.prices["coins:USDT"] = 0.5
+        self.t.clock.now += 61
+        self.assertEqual(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], 50.5)
+
     def test_the_middle_price_is_in_dollars(self):
         rows = [market(f"coins:BTC-{n}", "crypto:BTC", "spot", "USDT") for n in range(3)]
         self.coins.rows = [row for row in self.coins.rows if row.asset == "crypto:USDT"] + rows

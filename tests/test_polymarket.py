@@ -39,14 +39,16 @@ class Polymarket(unittest.TestCase):
                  "multi-strikes": [event("Bitcoin above what on December 31?", at_the_end)]}
         listed = "https://gamma-api.polymarket.com/events/keyset?closed=false&limit=200&tag_slug="
         found = polymarket.Source({}, lambda url: {"events": pages[url.removeprefix(listed)]}).questions("crypto:BTC", [])
-        same = {"source": "polymarket", "ends": from_iso("2027-01-01T05:00:00Z"), "time": from_iso("2026-12-22T13:00:00Z"),
-                "decided_by": "binance.com/en/trade/BTC_USDT"}
+        same = {"ends": from_iso("2027-01-01T05:00:00Z"), "decided_by": "binance.com/en/trade/BTC_USDT"}
+        noon, one = from_iso("2026-12-22T12:00:00Z"), from_iso("2026-12-22T13:00:00Z")
         self.assertEqual(found, [
-            Question(title="What price will Bitcoin hit in December?", pays_on="touch", rules=FIRST_DAY, lines=[
-                Line(market="polymarket:↑ 50,000", above=50000, bid=0.24, ask=0.26, volume_24h_usd=100.5),
-                Line(market="polymarket:↓ 40,000", below=40000, bid=0.05, ask=0.07, volume_24h_usd=7.5)], **same),
-            Question(title="Bitcoin above what on December 31?", pays_on="settle", rules=AGAIN, lines=[
-                Line(market="polymarket:45,000", above=45000, bid=0.5, ask=0.6)], **same)])
+            Question(source="polymarket", title="What price will Bitcoin hit in December?", pays_on="touch", lines=[
+                Line(market="polymarket:↑ 50,000", above=50000, bid=0.24, ask=0.26, volume_24h_usd=100.5, time=one,
+                     rules=FIRST_DAY, **same),
+                Line(market="polymarket:↓ 40,000", below=40000, bid=0.05, ask=0.07, volume_24h_usd=7.5, time=noon,
+                     rules=FIRST_DAY, **same)]),
+            Question(source="polymarket", title="Bitcoin above what on December 31?", pays_on="settle", lines=[
+                Line(market="polymarket:45,000", above=45000, bid=0.5, ask=0.6, time=one, rules=AGAIN, **same)])])
 
     def test_how_high_or_how_low_a_yield_goes(self):
         """These are filed with what the Fed might do, and only the title says which way."""
@@ -54,7 +56,7 @@ class Polymarket(unittest.TestCase):
             title = f"How {way} will 10-year Treasury yield go in December?"
             asked = self.ask("yield:US10Y", "fed-rates", event(title, bet("4.5%", "Will it be 4.5%?"), page=""))
             self.assertEqual([(line.above, line.below) for line in asked[0].lines], [level])
-            self.assertEqual((asked[0].pays_on, asked[0].decided_by), ("touch", ""))
+            self.assertEqual((asked[0].pays_on, asked[0].lines[0].decided_by), ("touch", ""))
 
     def test_which_way_a_touch_goes(self):
         self.assertEqual(self.levels("hit-price", bet("↑ 50,000"), bet("↓ $0.015", "Will it dip to that?"), bet("$1")),
@@ -72,10 +74,10 @@ class Polymarket(unittest.TestCase):
     def test_a_level_that_was_hit_and_opened_again_only_counts_from_then(self):
         first, again = self.ask("crypto:BTC", "hit-price", event(
             "What price will Bitcoin hit in December?", bet("↑ 60,000"),
-            bet("↑ 50,000", rules=AGAIN, created="2026-12-10T17:17:01Z")))[::-1]
+            bet("↑ 50,000", rules=AGAIN, created="2026-12-10T17:17:01Z")))
         self.assertEqual([(line.above, iso(line.counting_since)) for line in first.lines + again.lines],
                          [(60000, None), (50000, "2026-12-10T17:17:01Z")])
-        self.assertEqual((first.rules, again.rules), (FIRST_DAY, AGAIN))
+        self.assertEqual((first.lines[0].rules, again.lines[0].rules), (FIRST_DAY, AGAIN))
 
     def test_a_market_made_early_starts_with_its_own_month_or_week(self):
         rules = "After Market Creation and during the period, yes if it is ever that high."
@@ -106,7 +108,7 @@ class Polymarket(unittest.TestCase):
         page = BINANCE + "WLFI_USDT"
         for said in ({"rules": f"See {page} for it."}, {"resolutionSource": page}):
             asked = self.ask("crypto:WLFI", "hit-price", event("", bet("↑ 1", **said), page=""))
-            self.assertEqual(asked[0].decided_by, "binance.com/en/trade/WLFI_USDT")
+            self.assertEqual(asked[0].lines[0].decided_by, "binance.com/en/trade/WLFI_USDT")
 
     def test_closed_markets_are_left_out(self):
         self.assertEqual(self.levels("hit-price", bet("↑ 1", closed=True), bet("↑ 2", acceptingOrders=False)), [])
@@ -121,7 +123,7 @@ class Polymarket(unittest.TestCase):
         for ends, expected in (("2026-12-31T00:00:00Z", "2027-01-01T05:00:00Z"),
                                ("2026-12-25T17:00:00Z", "2026-12-25T17:00:00Z")):
             asked = self.ask("crypto:BTC", "hit-price", event("", bet("↑ 1"), ends=ends))
-            self.assertEqual(asked[0].ends, from_iso(expected))
+            self.assertEqual(asked[0].lines[0].ends, from_iso(expected))
 
     def test_a_day_when_the_clocks_change_ends_at_midnight_in_new_york_too(self):
         """One is 23 hours long and the other is 25."""
@@ -139,7 +141,7 @@ class Polymarket(unittest.TestCase):
     def test_its_words_arrive_untouched(self):
         rules = "Yes if it's <2.5% & >1%.\nSee https://example.com/?a=b#c"
         asked = self.ask("rate:FED", "fed-rates", event("Fed Decision in January? (>25)", bet(">25 bps", rules=rules)))[0]
-        self.assertEqual((asked.title, asked.lines[0].outcome, asked.rules),
+        self.assertEqual((asked.title, asked.lines[0].outcome, asked.lines[0].rules),
                          ("Fed Decision in January? (>25)", ">25 bps", rules))
 
     def test_nobody_buying_or_selling_isnt_a_price_of_zero(self):

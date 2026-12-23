@@ -44,5 +44,5 @@ def dollars(terminal: "Terminal", units: set[str]) -> Dollars:
         return Dollars(None)
     busiest = max(quotes, key=lambda quote: quote.volume_24h_usd or 0)
     price = tidy(busiest.price or 0)
-    terminal.store.save("usdt", price, busiest.time)
+    terminal.store.save("usdt", price, min(busiest.time or 0, terminal.now()))
     return Dollars(price)

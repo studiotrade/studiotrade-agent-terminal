@@ -137,12 +137,11 @@ class Questions(unittest.TestCase):
         touch, settle, daily = self.source.questions("crypto:BTC", [self.bitcoin])
         self.assertEqual([(line.market, line.above, line.below, line.bid, line.ask) for line in touch.lines],
                          [("hyperliquid:#100", 50000, None, 0.24, 0.26), ("hyperliquid:#110", None, 40000, 0.3, 0.32)])
-        self.assertEqual((touch.pays_on, iso(touch.ends), touch.decided_by),
-                         ("touch", "2027-01-01T00:00:00Z", "BTC-USDC perp mark"))
-        self.assertEqual((settle.pays_on, iso(settle.ends), settle.lines[0].above, settle.lines[0].bid),
-                         ("settle", "2026-12-25T08:00:00Z", 44000, None))
-        self.assertEqual(touch.rules, TOUCH.format(50000))
-        self.assertEqual((iso(daily.ends), daily.lines[0].above), ("2026-12-23T06:15:00Z", 45100))
+        self.assertEqual([(line.rules, iso(line.ends), line.decided_by) for line in touch.lines],
+                         [(TOUCH.format(level), "2027-01-01T00:00:00Z", "BTC-USDC perp mark") for level in (50000, 40000)])
+        self.assertEqual((touch.pays_on, settle.pays_on, iso(settle.lines[0].ends), settle.lines[0].above,
+                          settle.lines[0].bid), ("touch", "settle", "2026-12-25T08:00:00Z", 44000, None))
+        self.assertEqual((iso(daily.lines[0].ends), daily.lines[0].above), ("2026-12-23T06:15:00Z", 45100))
 
     def test_one_that_has_ended_isnt_asked_about(self):
         self.assertNotIn("#170", BOOKS, "its orders are gone, so asking would fail")
@@ -210,14 +209,14 @@ class WhatItSends(unittest.TestCase):
                         {"outcome": 9, "name": "template:binaryPrice", "description": settle}]}}[body["type"]]
         source = hyperliquid.Source({}, fetch)
         source.now = lambda: ends - 1
-        same = {"source": "hyperliquid", "ends": ends, "decided_by": "xyz:TSLA perp mark"}
-        sizes = {"bid_size": 11, "ask_size": 12}
+        same = {"ends": ends, "decided_by": "xyz:TSLA perp mark", "bid_size": 11, "ask_size": 12}
         self.assertEqual(source.questions("stock:TSLA", [self.tesla]), [
-            Question(title="xyz:TSLA touches", pays_on="touch", time=4, rules=touch, **same, lines=[
-                Line(market="hyperliquid:#70", below=300, bid=0.3, ask=0.4, **sizes),
-                Line(market="hyperliquid:#80", above=320, bid=0.5, ask=0.6, **sizes)]),
-            Question(title="xyz:TSLA ends above", pays_on="settle", time=3, rules=settle, **same, lines=[
-                Line(market="hyperliquid:#90", above=310, bid=0.7, ask=0.8, **sizes)])])
+            Question(source="hyperliquid", title="xyz:TSLA touches", pays_on="touch", lines=[
+                Line(market="hyperliquid:#70", below=300, bid=0.3, ask=0.4, time=5, rules=touch, **same),
+                Line(market="hyperliquid:#80", above=320, bid=0.5, ask=0.6, time=4, rules=touch.replace("300", "320"),
+                     **same)]),
+            Question(source="hyperliquid", title="xyz:TSLA ends above", pays_on="settle", lines=[
+                Line(market="hyperliquid:#90", above=310, bid=0.7, ask=0.8, time=3, rules=settle, **same)])])
         self.assertEqual([body for body in self.asked if body["type"] == "metaAndAssetCtxs"],
                          [{"type": "metaAndAssetCtxs", "dex": "xyz"}])
 
