@@ -157,6 +157,12 @@ class WholeAnswer(unittest.TestCase):
             self.assertEqual(([row["price"] for row in answer["markets"]], answer["warnings"]), (prices, warnings))
             self.assertEqual({row["link"] for row in answer["markets"]}, {"ticker_only"}, prices)
 
+    def test_a_market_at_zero_is_far_from_an_official_rate_that_isnt(self):
+        kinds = {"venue:OFFICIAL": "official", "venue:A": "loan"}
+        answer = quoted(last("OFFICIAL", 4.0), last("A", 0.0), asset="rate:FED", kinds=kinds).price("fed")
+        self.assertEqual(answer["markets"][0]["vs_real_pct"], -100)
+        self.assertIn("venue:A is -100% from the", " ".join(answer["warnings"]))
+
     def test_a_bundle_says_how_many_it_holds(self):
         self.assertEqual(quoted(last("A", 4.0), units=1000.0).price("BTC")["markets"][0]["units"], 1000)
 

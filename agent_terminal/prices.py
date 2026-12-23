@@ -168,7 +168,7 @@ def busiest(terminal: "Terminal", asset: str, markets: list[Market]) -> Market:
 
 def strangers(prices: dict[str, float], real: float | None = None) -> list[str]:
     """Markets priced so differently that they're probably not the same thing."""
-    if not any(prices.values()):
+    if not real and not any(prices.values()):
         return []
     if not real and len(prices) == 2:
         (one, a), (two, b) = prices.items()
