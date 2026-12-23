@@ -1,6 +1,7 @@
 import gzip
 import http.client
 import io
+import tracemalloc
 import unittest
 import urllib.error
 from unittest import mock
@@ -69,15 +70,72 @@ class Answers(Web):
     def test_something_that_isnt_a_web_answer_is_an_error(self):
         self.assertEqual(self.refused(http.client.BadStatusLine("nonsense"))[0], "source_error")
 
-    def test_something_small_that_unpacks_to_something_huge_is_refused(self):
-        code, words = self.refused(answer(gzip.compress(bytes(net.MAX_BYTES + 5)), "Content-Encoding: gzip"))
-        self.assertEqual(code, "source_error")
-        self.assertIn("too much", words)
+    def test_the_most_it_takes_is_the_limit_packed_or_not(self):
+        with mock.patch.object(net, "MAX_BYTES", 1000):
+            for pack, how in ((bytes, ()), (gzip.compress, ("Content-Encoding: gzip",))):
+                self.assertEqual(self.ask(answer(pack(b"x" * 1000), *how)), "x" * 1000)
+                for size in (1001, 5000):
+                    code, words = self.refused(answer(pack(b"x" * size), *how))
+                    self.assertEqual(code, "source_error")
+                    self.assertIn("too much", words)
+
+    def test_something_small_that_unpacks_to_something_huge_doesnt_fill_the_memory(self):
+        bomb = answer(gzip.compress(bytes(2_000_000)), "Content-Encoding: gzip")
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        with mock.patch.object(net, "MAX_BYTES", 1000):
+            self.refused(bomb)
+        self.assertLess(tracemalloc.get_traced_memory()[1], 1_000_000)
 
     def test_something_broken_is_refused(self):
         code, words = self.refused(answer(b"not packed at all", "Content-Encoding: gzip"))
         self.assertEqual(code, "source_error")
         self.assertIn("unpacked", words)
+
+
+class Asking(Web):
+    def sent(self, **request):
+        self.ask(answer(b"hello"), **request)
+        asked, = self.opened.call_args.args
+        return asked.get_method(), asked.full_url, asked.data, dict(asked.header_items()), self.opened.call_args.kwargs
+
+    def test_what_a_venue_is_sent(self):
+        ours = {"User-agent": "studiotrade-agent-terminal", "Content-type": "application/json", "Accept-encoding": "gzip"}
+        self.assertEqual(self.sent(), ("GET", PAGE, None, ours, {"timeout": 12}))
+        self.assertEqual(self.sent(body={}, headers={"Apca-key": "PKEXAMPLE"}, timeout=3),
+                         ("POST", PAGE, b"{}", {**ours, "Apca-key": "PKEXAMPLE"}, {"timeout": 3}))
+
+    def test_a_key_never_follows_a_redirect_to_another_site(self):
+        moved = answer(b"", "Location: https://elsewhere.example/")
+        for code in (301, 302, 307, 308):
+            asked = net.urllib.request.Request(PAGE, headers={"Apca-key": "PKEXAMPLE"})
+            with (mock.patch.object(net._opener, "open", side_effect=AssertionError("it went there")),
+                  self.assertRaises(urllib.error.HTTPError)):
+                net._opener.error("http", asked, moved, code, "Moved", moved.headers)
+        self.assertEqual(self.refused(302)[0], "source_error")
+
+    def test_each_kind_of_trouble_has_its_own_code(self):
+        nowhere, slow = urllib.error.URLError("no such host"), TimeoutError("timed out")
+        for answered, code in ((400, "source_error"), (401, "bad_key"), (403, "refused"), (404, "not_found"),
+                               (429, "too_many_requests"), (451, "refused"), (503, "source_error"),
+                               (nowhere, "unreachable"), (slow, "unreachable")):
+            self.assertEqual(self.refused(*[answered] * 3)[0], code, answered)
+
+    def test_it_says_what_to_do_only_when_it_knows(self):
+        for code, words in ((401, "example.com answered 401. That means the key or secret"), (403, "where you are"),
+                            (451, "where you are")):
+            self.assertIn(words, self.refused(code)[1])
+        self.assertEqual(self.refused(404)[1], "example.com answered 404.")
+        self.assertEqual(self.refused(urllib.error.URLError("no such host"))[1], "Couldn't reach example.com: no such host")
+        self.assertEqual(self.refused(TimeoutError("timed out"))[1], "Couldn't reach example.com: timed out")
+
+    def test_what_isnt_json_is_an_error_and_what_is_arrives_whole(self):
+        self.assertEqual(self.ask(answer(b'{"price": 4.125}'), fetch=net.fetch_json), {"price": 4.125})
+        self.assertEqual(self.refused(answer(b"<html>Sorry</html>"), fetch=net.fetch_json),
+                         ("source_error", "example.com sent something that isn't JSON"))
+
+    def test_an_odd_letter_doesnt_lose_the_rest(self):
+        self.assertEqual(self.ask(answer("Türkiye 38%".encode() + b" \xff")), "Türkiye 38% \ufffd")
 
 
 class Busy(Web):
