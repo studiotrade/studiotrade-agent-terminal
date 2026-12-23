@@ -164,6 +164,12 @@ class WholeAnswer(unittest.TestCase):
         self.assertEqual(answer["warnings"],
                          ["venue:A is -100% from the official figure. It may not track the same thing."])
 
+    def test_a_figure_is_compared_with_the_others_when_the_official_one_is_zero(self):
+        kinds = {"venue:OFFICIAL": "official", **{f"venue:{name}": "index" for name in "ABC"}}
+        answer = quoted(last("OFFICIAL", 0.0), last("A", 5.0), last("B", 5.0), last("C", 9.0), asset="index:X",
+                        kinds=kinds).price("index:X")
+        self.assertEqual(answer["warnings"], ["venue:C is +80% from the middle price. It may not track the same thing."])
+
     def test_rates_are_compared_in_points_even_at_zero_or_below(self):
         """From -0.5% to -0.6% is down a tenth of a point. As a percentage it would look like 20% up."""
         for asset in ("rate:FED", "borrow:USDT"):

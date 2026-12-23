@@ -245,6 +245,18 @@ class WhatItSends(unittest.TestCase):
         source.now = lambda: now
         self.assertEqual([rate.time for rate in source.funding(self.PERP, 450)], [28_800 * n for n in range(551, 1001)])
 
+    def test_a_payment_sent_twice_doesnt_take_the_place_of_an_older_one(self):
+        paid = [{"fundingRateTimestamp": str(28_800_000 * n), "fundingRate": "0.1"}
+                for n in (1000, 1000, *range(999, 900, -1))]
+
+        def fetch(url):
+            asked = dict(parse_qsl(url.split("?")[1]))
+            older = [row for row in paid if int(row["fundingRateTimestamp"]) <= int(asked["endTime"])]
+            return {"retCode": 0, "result": {"list": older[:int(asked["limit"])]}}
+        source = bybit.Source({}, fetch)
+        source.now = lambda: 28_800 * 1000
+        self.assertEqual([rate.time for rate in source.funding(self.PERP, 3)], [28_800 * n for n in (998, 999, 1000)])
+
     def test_who_and_what_it_asks_about_borrowing(self):
         source = self.source(data={"vipCoinList": [{"vipLevel": "No VIP", "list": [loan("ETH", "0.000004")]}]})
         source.quote(market("bybit:borrow/ETH", "borrow:ETH", "loan", "percent"))

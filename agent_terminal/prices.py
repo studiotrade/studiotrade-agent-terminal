@@ -95,7 +95,7 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
             row[compared] = round((in_dollars[row["market"]] / base - 1) * 100, 3)
     if not in_points:
         truth = "real share" if asset.startswith("stock:") else "official figure"
-        warnings += strangers(in_dollars, real["price"], truth) if real else strangers(in_dollars)
+        warnings += strangers(in_dollars, real["price"], truth) if real and real["price"] else strangers(in_dollars)
     if bond and rows:
         warnings.append("These perps are priced as the yield itself, so buying one gains when the yield rises. "
                         "That's when bonds fall.")

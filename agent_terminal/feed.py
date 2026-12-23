@@ -37,7 +37,7 @@ def about_history(terminal: "Terminal", market: Market) -> str:
 
 
 def rates(terminal: "Terminal", market: Market, limit: int) -> list[Rate]:
-    """A venue can send the same moment twice."""
+    """A source someone added might send the same moment twice."""
     return list({rate.time: rate for rate in terminal.sources[market.source].funding(market, limit)}.values())
 
 

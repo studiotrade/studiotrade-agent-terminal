@@ -71,12 +71,15 @@ class Source:
         return None
 
     def back_through(self, ask: Callable[[float], list[Rate]], limit: int) -> list[Rate]:
-        """Venues only give a few hundred rates at a time, so ask for older ones until there are enough or none left."""
+        """Venues only give a few hundred rates at a time, so ask for older ones until there are enough or none left.
+
+        One sent twice counts once.
+        """
         rates: list[Rate] = []
         end = self.now()
-        while len(rates) < limit and (older := [rate for rate in ask(end) if rate.time <= end]):
-            rates = older + rates
-            end = older[0].time - 1
+        while len(rates) < limit and (older := {rate.time: rate for rate in ask(end) if rate.time <= end}):
+            rates = [*older.values(), *rates]
+            end = rates[0].time - 1
         return rates[-limit:]
 
     def keep(self, name: str, ask: Callable[[], Any]) -> Any:
