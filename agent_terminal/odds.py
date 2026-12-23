@@ -73,10 +73,8 @@ def _everything(terminal: "Terminal", asset: str) -> tuple[list[Question], list[
     with ThreadPoolExecutor(8) as pool:
         for name, answer in zip(names, pool.map(one, names), strict=True):
             if isinstance(answer, Exception):
-                terminal.note(name, answer)
                 missing.append({"what": f"odds from {name}", "why": say(answer)})
             elif answer is not None:
-                terminal.note(name)
                 found += answer
     return found, missing
 
@@ -181,10 +179,8 @@ def _smiles(terminal: "Terminal", asset: str) -> tuple[list[Smile], list[dict]]:
     with ThreadPoolExecutor(8) as pool:
         for market, chain in zip(markets, pool.map(one, range(len(markets))), strict=True):
             if isinstance(chain, Exception):
-                terminal.note(market.source, chain)
                 missing.append({"what": f"options on {market.id}", "why": say(chain)})
                 continue
-            terminal.note(market.source)
             expiries: dict[float, list[Option]] = {}
             for option in chain.options:
                 unlikely_side = Side.CALL if option.strike >= option.forward else Side.PUT

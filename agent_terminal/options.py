@@ -33,10 +33,8 @@ def options(terminal: "Terminal", target: str, expiry: str | None, strikes: int,
     with ThreadPoolExecutor(8) as pool:
         for market, chain in zip(markets, pool.map(one, markets), strict=True):
             if not isinstance(chain, Chain):
-                terminal.note(market.source, chain)
                 missing.append({"what": f"options on {market.id}", "why": say(chain)})
                 continue
-            terminal.note(market.source)
             live = [option for option in chain.options if option.expiry > terminal.now()]
             dates |= {_date(option) for option in live}
             shown = _nearest([o for o in live if _date(o) == expiry], strikes, around) if expiry else live

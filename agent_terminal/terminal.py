@@ -69,6 +69,10 @@ class Terminal:
 
     def status(self) -> dict:
         """What's connected, and what's old or broken."""
+        try:
+            stock_market = us_session(self.now())
+        except TerminalError as error:
+            stock_market = {"problem": str(error)}
         rows = []
         for source in self.sources.values():
             seen = self.store.load(f"health:{source.name}") or {}
@@ -79,18 +83,16 @@ class Terminal:
             row |= {key: seen[key] for key in ("last_answer", "last_error", "last_error_time") if key in seen}
             rows.append(row)
         return {"time": iso(self.now()), "sources": rows, "broken_sources": self.broken,
-                "background": watch.background(self), "us_stock_market": us_session(self.now()), "data_folder": str(home())}
+                "background": watch.background(self), "us_stock_market": stock_market, "data_folder": str(home())}
 
     def quote(self, market: Market) -> Quote | Exception:
         try:
             quote = feed.quote(self, market)
             if quote.price is None or (not quote.price and market.kind not in NOT_TRADED):
                 raise TerminalError("no_price", "The venue has no price for this market right now")
-            self.note(market.source)
             self.store.save(f"last:{market.id}", {"price": tidy(quote.price), "time": iso(quote.time)}, self.now())
             return quote
         except Exception as error:
-            self.note(market.source, error)
             return error
 
     def quotes(self, markets: list[Market]) -> list[tuple[Market, Quote | Exception]]:
@@ -102,10 +104,10 @@ class Terminal:
         seen = self.store.load(key) or {}
         if error is None:
             seen |= {"last_answer": iso(self.now()), "failing": None}
+        elif not isinstance(error, TerminalError) or error.code in SOURCE_TROUBLE:
+            seen |= {"last_error": say(error), "last_error_time": iso(self.now()), "failing": say(error)}
         else:
-            seen |= {"last_error": say(error), "last_error_time": iso(self.now())}
-            if not isinstance(error, TerminalError) or error.code in SOURCE_TROUBLE:
-                seen["failing"] = say(error)
+            return
         self.store.save(key, seen, self.now())
 
     def problems(self) -> list[dict]:

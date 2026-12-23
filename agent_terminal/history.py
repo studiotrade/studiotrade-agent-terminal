@@ -40,7 +40,6 @@ def history(terminal: "Terminal", target: str, interval: str, limit: int, fundin
         candles = feed.candles(terminal, market, interval, limit)
         if real:
             warnings.append(f"This is {market.id}, which trades around the clock. It isn't the {truth}.")
-    terminal.note(market.source)
     every = INTERVALS[interval]
     rows = [{"time": iso(candle.time),
              **{name: tidy(value) for name in ("open", "high", "low", "close", "volume")
@@ -64,7 +63,6 @@ def finished(candle: Candle, every: float, now: float) -> bool:
 def _funding(terminal: "Terminal", asset: str, markets: list[Market], limit: int, unsure: list[dict]) -> dict:
     market = busiest(terminal, asset, [m for m in markets if m.kind == Kind.PERP] or markets)
     rates = feed.rates(terminal, market, limit)
-    terminal.note(market.source)
     summary = {}
     if len(rates) > 1:
         hours = round(min(b.time - a.time for a, b in pairwise(rates)) / 3600, 2)

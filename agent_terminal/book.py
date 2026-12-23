@@ -37,10 +37,8 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
     with ThreadPoolExecutor(8) as pool:
         for market, answer in zip(markets, pool.map(one, markets), strict=True):
             if isinstance(answer, Book):
-                terminal.note(market.source)
                 rows.append(_depth(terminal, market, answer, size, usd, worth.worth(market.unit)))
             else:
-                terminal.note(market.source, answer)
                 missing.append({"what": f"order book on {market.id}", "why": say(answer)})
     if size or usd:
         rows.sort(key=lambda row: (not row["buy"]["filled"], row["buy"].get("average_usd", 0)))
