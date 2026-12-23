@@ -155,7 +155,8 @@ def background(terminal: "Terminal") -> dict:
     beat = terminal.store.load("beat") or {}
     last = beat.get("time")
     return {"checking": last is not None and terminal.now() - last < STOPPED_AFTER_SECONDS,
-            "active_watches": _active(terminal, None), "last_checked": iso(last), **({"problem": beat["problem"]} if "problem" in beat else {})}
+            "active_watches": _active(terminal, None), "last_checked": iso(last),
+            **({"problem": beat["problem"]} if "problem" in beat else {})}
 
 
 def _old_after(terminal: "Terminal", market: Market) -> float:
