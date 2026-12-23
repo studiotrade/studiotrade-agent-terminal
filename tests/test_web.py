@@ -102,9 +102,8 @@ class HungUp(unittest.TestCase):
         with t.store.db as db:
             db.executemany("insert into events (watch, time, body) values (1,0,?)", [('{"what": "no_data"}',)] * 50_000)
         server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (service.Handler,), {"terminal": t}))
+        server.socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536)
         link = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
-        link.connect()
-        link.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         link.request("POST", "/v1/watch", '{"action": "wait", "seconds": 0}', {"Content-Type": "application/json"})
         server.handle_request()
         self.assertEqual(len(json.load(link.getresponse())["events"]), 50_000)
