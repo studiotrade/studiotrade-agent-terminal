@@ -14,7 +14,7 @@ from agent_terminal.cli import main
 from agent_terminal.errors import TerminalError
 from agent_terminal.store import Store
 
-from .fakes import one_market
+from .fakes import hear, one_market
 
 WAIT = {"action": "wait", "seconds": 0}
 
@@ -54,6 +54,12 @@ class PassingOn(unittest.TestCase):
         first = watch.wait(self.t, None, 0)["events"]
         self.assertEqual([event["what"] for event in first], ["crossed"])
         self.assertEqual(watch.wait(self.t, None, 0)["events"], first, "it comes again, with the same number")
+
+    def test_an_answer_with_nothing_in_it_doesnt_count_for_an_alert_that_got_lost_before(self):
+        watch.add(self.t, "BTC", above=200, below=None)
+        self.assertEqual(self.waiting(), [(1, "crossed")])
+        self.assertEqual(hear(self.t, 2)["events"], [])
+        self.assertEqual(self.waiting(), [(1, "crossed")])
 
     def test_stopping_it_while_it_writes_the_answer_doesnt_lose_it(self):
         def stopped():
