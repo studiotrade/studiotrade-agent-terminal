@@ -1,5 +1,7 @@
 import unittest
 
+from agent_terminal.model import from_iso
+
 from .fakes import CLOSED_AT, MIDDAY, TESLA, market, terminal
 
 
@@ -41,6 +43,25 @@ class Price(unittest.TestCase):
         self.assertNotIn("real", answer)
         self.assertEqual(answer["missing"], [{"what": "the real share price", "why": "Needs a key"}])
         self.assertIn("The US market is closed", answer["warnings"][0])
+
+    def test_after_hours_isnt_called_closed(self):
+        evening = from_iso("2026-12-22T23:00:00Z")
+        for key, says in ((True, "The real share price is 15 minutes old"), (False, "no real share price here")):
+            t = terminal(evening, shares=(400.0, evening - 900, key), **TESLA)
+            t.sources["bybit"].prices, t.sources["other"].prices = {"bybit:TSLAUSDT": 396.0}, {"other:TSLA": 398.0}
+            answer = t.price("TSLA")
+            self.assertIn("after-hours trading is on", answer["warnings"][0])
+            self.assertIn(says, answer["warnings"][0])
+            self.assertEqual(answer.get("real", {}).get("session"), "after_hours" if key else None)
+
+    def test_says_when_theres_nothing_real_to_compare_with(self):
+        listed = {"bybit:XAUUSDT": "commodity:GOLD", "bybit:US500USDT": "index:SP500", "bybit:BTCUSDT": "crypto:BTC"}
+        t = terminal(bybit=[*(market(id, asset) for id, asset in listed.items()),
+                            market("bybit:DVOL", "index:DVOL", "index")])
+        t.sources["bybit"].prices = dict.fromkeys([*listed, "bybit:DVOL"], 100.0)
+        for asset, missing in (("commodity:GOLD", 1), ("index:SP500", 1), ("crypto:BTC", 0), ("index:DVOL", 0)):
+            self.assertEqual(len(t.price(asset)["missing"]), missing, asset)
+        self.assertIn("which futures month", t.price("gold")["missing"][0]["why"])
 
     def test_doesnt_suggest_a_us_key_for_a_korean_share(self):
         t = terminal(shares=(400.0, CLOSED_AT, False), bybit=[market("bybit:HYNIXUSDT", "stock:000660", region="KR")])

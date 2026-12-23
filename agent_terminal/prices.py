@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 from . import events
 from .dollars import dollars
 from .errors import TerminalError
-from .hours import us_session
-from .model import REAL, Kind, Link, Market, Quote, Unit, from_iso, iso, name_of
+from .hours import in_words, us_session
+from .model import NOT_TRADED, REAL, Kind, Link, Market, Quote, Unit, from_iso, iso, name_of
 from .text import say, span, tidy
 
 if TYPE_CHECKING:
@@ -17,6 +17,11 @@ OLD_AFTER_SECONDS = 60
 OLD_FIGURE_SECONDS = 5 * 86400
 FAR_APART_PCT = 10
 WIDE_PCT = 1
+NOTHING_REAL = {
+    "commodity": "These are contracts on crypto exchanges, and their data doesn't say if they follow spot or which "
+                 "futures month.",
+    "index": "These are contracts on crypto exchanges that follow the index around the clock.",
+    "fx": "These are contracts on crypto exchanges that follow the exchange rate around the clock."}
 
 
 def price(terminal: "Terminal", target: str, futures: bool = False) -> dict:
@@ -92,11 +97,17 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
     if official and real and rows:
         warnings.append(f"The official yield is {span(real['age_seconds'])} old and only comes out once a business day, "
                         "so a gap may just be news since then.")
-    if real and real["kind"] == Kind.OFFICIAL and real["age_seconds"] > OLD_FIGURE_SECONDS:
+    if real and real["market"].startswith("bis:"):
+        warnings.append(f"This figure is {span(real['age_seconds'])} old, and the BIS can take over a week to show a "
+                        f"change. If there's been a decision since {str(real['time'])[:10]}, check the central bank's own "
+                        "site.")
+    elif real and real["kind"] == Kind.OFFICIAL and real["age_seconds"] > OLD_FIGURE_SECONDS:
         warnings.append(f"This figure is {span(real['age_seconds'])} old. Anything decided since then isn't in it.")
     for row in rows:
         if row["link"] == Link.TICKER_ONLY and len(prices) > 1 and abs(row["price"] / statistics.median(prices) - 1) < 0.02:
             row["link"] = Link.TICKER_AND_PRICE
+    if (why := NOTHING_REAL.get(asset.split(":")[0])) and not real and any(row["kind"] not in NOT_TRADED for row in rows):
+        missing.append({"what": f"the real price behind {asset}", "why": f"No connected source has it. {why}"})
     if asset.startswith("stock:"):
         warnings += _real_share(terminal, real, missing, region)
     return warnings + (worth.note(units) if base and not official else [])
@@ -105,7 +116,7 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
 def _real_share(terminal: "Terminal", real: dict | None, missing: list[dict], region: str) -> list[str]:
     """Adds what we know about the real share. If Alpaca has a key and failed, that's already in `missing`."""
     session = us_session(terminal.now()) if region == "US" else {}
-    closed = "The US market is closed" if session and not session["open"] else ""
+    closed = in_words(session) if session and not session["open"] else ""
     if not real:
         if not any(entry["what"].startswith("price on alpaca:") for entry in missing):
             source = terminal.sources.get("alpaca")
@@ -114,12 +125,14 @@ def _real_share(terminal: "Terminal", real: dict | None, missing: list[dict], re
             else:
                 why = (source and source.problem()) or "No connected source has it."
             missing.append({"what": "the real share price", "why": why})
-        return [f"{closed}, so these markets are trading without the real share. It reopens at {session['opens']}."] \
+        return [f"{closed} There's no real share price here to compare with. "
+                f"Regular trading opens at {session['opens']}."] \
             if closed else []
-    real["session"] = "closed" if closed else "open"
+    if session:
+        real["session"] = session["trading"]
     if closed:
-        return [f"{closed}. The real share price is {span(real['age_seconds'])} old, so gaps "
-                f"against it may be out of date. It reopens at {session['opens']}."]
+        return [f"{closed} The real share price is {span(real['age_seconds'])} old, so gaps "
+                f"against it may be out of date. Regular trading opens at {session['opens']}."]
     if real["age_seconds"] > 900:
         return [f"The real share price is {span(real['age_seconds'])} old although the market is open."]
     return []
