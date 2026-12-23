@@ -48,8 +48,8 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
     if (price >= level) if rule == "above" else (price <= level):
         raise TerminalError("already_there", f"{market.id} is already {rule} {level}: it's {price:.10g}", price=price)
     with terminal.store.db as db:
-        number = db.execute("insert into watches (target, market, rule, level, created, last_seen, last_price) "
-                            "values (?,?,?,?,?,?,?)", (target, market.id, rule, level, now, now, price)).lastrowid
+        number = db.execute("insert into watches (target, market, rule, level, created, last_seen, last_price, newest) "
+                            "values (?,?,?,?,?,?,?,?)", (target, market.id, rule, level, now, now, price, now)).lastrowid
     warnings = [] if terminal.status()["background"]["running"] else [
         "Nothing is checking this in the background. Start `agent-terminal serve`, or use watch wait, which checks while "
         "it waits."]
@@ -100,37 +100,47 @@ def _old_after(terminal: "Terminal", market: Market) -> float:
 
 def _check_one(terminal: "Terminal", row: Row, quote: Quote | Exception | None,
                old_after: float = QUIET_AFTER_SECONDS) -> None:
-    now = terminal.now()
-    if not isinstance(quote, Quote) or quote.price is None or quote.time is None \
-            or now - quote.time > old_after:
-        if not row["silent"] and now - row["last_seen"] > QUIET_AFTER_SECONDS:
-            _record(terminal, row, "update watches set silent=1 where id=? and silent=0 and done is null and last_seen=?",
-                    (row["id"], row["last_seen"]), {
-                "what": "no_data",
-                "message": f"No fresh price since {iso(row['last_seen'])}. This watch can't see the market."})
-        return
-    price, gap = quote.price, now - row["last_seen"]
-    _record(terminal, row, "update watches set silent=0 where id=? and silent=1 and done is null", (row["id"],), {
-        "what": "data_back", "price": price, "message": f"Prices are back after {gap / 60:.0f} minutes."})
-    hit = price >= row["level"] if row["rule"] == "above" else price <= row["level"]
-    if not hit:
-        with terminal.store.db as db:
-            db.execute("update watches set last_seen=?, last_price=? where id=?", (now, price, row["id"]))
-        return
-    body = {"what": "crossed", "price": price, "price_time": iso(quote.time), "price_before": row["last_price"]}
-    if gap > QUIET_AFTER_SECONDS:
-        body["message"] = f"Not checked for {gap / 60:.0f} minutes before this, so it may have crossed earlier."
-    _record(terminal, row, "update watches set done=?, last_seen=?, last_price=? where id=? and done is null",
-            (now, now, price, row["id"]), body)
-
-
-def _record(terminal: "Terminal", row: Row, change: str, values: tuple, body: dict) -> None:
-    """Change the watch and save the event together, once, even if two programs are checking."""
-    body = {"watch": row["id"], "market": row["market"], "rule": f"{row['rule']} {row['level']}", **body}
+    """Two programs may be checking. Each takes its turn and looks at the watch again, so neither undoes the other."""
     with terminal.store.db as db:
-        if db.execute(change, values).rowcount:
-            db.execute("insert into events (watch, time, body) values (?,?,?)",
-                       (row["id"], terminal.now(), json.dumps(body)))
+        db.execute("begin immediate")
+        latest = db.execute("select * from watches where id=? and done is null", (row["id"],)).fetchone()
+        if latest:
+            _decide(terminal, latest, quote, old_after)
+
+
+def _decide(terminal: "Terminal", row: Row, quote: Quote | Exception | None, old_after: float) -> None:
+    """Only a price at least as new as the newest so far can set a watch off. That starts at the moment it was added."""
+    now = terminal.now()
+    gap = now - row["last_seen"]
+    if not isinstance(quote, Quote) or quote.price is None or quote.time is None or now - quote.time > old_after:
+        if not row["silent"] and gap > QUIET_AFTER_SECONDS:
+            _change(terminal, row, silent=1)
+            _tell(terminal, row, {"what": "no_data", "message": f"No fresh price since {iso(row['last_seen'])}. "
+                                                                "This watch can't see the market."})
+        return
+    price, about = quote.price, {"price": quote.price, "price_time": iso(quote.time)}
+    if row["silent"]:
+        _tell(terminal, row, {"what": "data_back", **about, "message": f"Prices are back after {gap / 60:.0f} minutes."})
+    _change(terminal, row, silent=0, last_seen=now)
+    if quote.time < row["newest"]:
+        return
+    _change(terminal, row, last_price=price, newest=min(quote.time, now))
+    if price >= row["level"] if row["rule"] == "above" else price <= row["level"]:
+        _change(terminal, row, done=now)
+        late = f"Not checked for {gap / 60:.0f} minutes before this, so it may have crossed earlier."
+        _tell(terminal, row, {"what": "crossed", **about, "price_before": row["last_price"],
+                              **({"message": late} if gap > QUIET_AFTER_SECONDS else {})})
+
+
+def _change(terminal: "Terminal", row: Row, **values: float) -> None:
+    names = ", ".join(f"{name}=?" for name in values)
+    terminal.store.db.execute(f"update watches set {names} where id=?", (*values.values(), row["id"]))
+
+
+def _tell(terminal: "Terminal", row: Row, body: dict) -> None:
+    body = {"watch": row["id"], "market": row["market"], "rule": f"{row['rule']} {row['level']}", **body}
+    terminal.store.db.execute("insert into events (watch, time, body) values (?,?,?)",
+                              (row["id"], terminal.now(), json.dumps(body)))
 
 
 def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:

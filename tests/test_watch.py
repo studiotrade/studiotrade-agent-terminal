@@ -200,6 +200,7 @@ class Watch(unittest.TestCase):
         self.venue.down = False
         self.pass_time(240)
         self.assertEqual(self.events(), [{**about, "time": "2026-12-22T08:32:00Z", "what": "data_back", "price": 100.0,
+                                          "price_time": "2026-12-22T08:32:00Z",
                                           "message": "Prices are back after 10 minutes."}])
 
     def test_a_market_thats_gone_or_wont_say_how_old_its_price_is_counts_as_blind(self):
@@ -337,7 +338,8 @@ class SharesWatched(unittest.TestCase):
 
     def test_it_fires_and_says_it_can_be_late(self):
         self.assertIn("15 minutes late", " ".join(self.added["warnings"]))
-        self.assertEqual(self.events(price=111.0), ["crossed"])
+        self.assertEqual(self.events(price=111.0), [], "that trade was before it was added")
+        self.assertEqual(self.events(now="2026-12-22T17:00:00Z", traded="2026-12-22T16:45:00Z"), ["crossed"])
 
     def test_watching_the_crypto_version_points_to_the_real_share(self):
         t = terminal(shares=(400.0, CLOSED_AT), **TESLA)

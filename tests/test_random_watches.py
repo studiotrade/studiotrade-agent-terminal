@@ -1,6 +1,6 @@
 """An alert that gets lost or fires twice can cost real money, so try orders of events nobody would think of.
 
-Each run makes up its own story: prices move, a venue goes down, two programs check at once,
+Each run makes up its own story: prices move, or arrive late, a venue goes down, two programs check at once,
 someone cancels a wait. Afterwards we read back what was sent and check it against what happened.
 Set AGENT_TERMINAL_RUNS to try more of them.
 """
@@ -26,7 +26,7 @@ class Story:
         self.random, self.steps = random.Random(seed), [f"seed {seed}"]
         self.t = one_market()
         self.venue = self.t.sources["bybit"]
-        self.rules, self.last_fresh, self.crossed, self.over = {}, {}, set(), {}
+        self.rules, self.last_fresh, self.newest, self.crossed, self.over = {}, {}, {}, set(), {}
         self.received, self.slow = [], []
 
     def play(self) -> None:
@@ -51,16 +51,17 @@ class Story:
         self.venue.down = not self.venue.down
 
     def price_freezes(self):
-        self.venue.ages = {BTC: self.random.choice([0, 0, 400])}
+        self.venue.ages = {BTC: self.random.choice([0, 0, 30, 200, 400])}
 
     def add(self):
         level = self.random.choice([90.0, 100.0, 110.0])
         rule = self.random.choice(["above", "below"])
         try:
-            number = watch.add(self.t, BTC, **{"above": None, "below": None, rule: level})["watch"]
+            added = watch.add(self.t, BTC, **{"above": None, "below": None, rule: level})
         except TerminalError:
             return
-        self.rules[number], self.last_fresh[number] = (rule, level), self.t.now()
+        number, now = added["watch"], self.t.now()
+        self.rules[number], self.last_fresh[number], self.newest[number] = (rule, level), now, (now, added["price_now"])
 
     def remove(self):
         active = [number for number in self.rules if number not in self.crossed and number not in self.over]
@@ -78,7 +79,9 @@ class Story:
             return
         if self.t.now() - quote.time <= watch.QUIET_AFTER_SECONDS:
             self.last_fresh[number] = self.t.now()
-            rule, level = self.rules[number]
+            if quote.time < self.newest[number][0]:
+                return
+            self.newest[number], (rule, level) = (quote.time, quote.price), self.rules[number]
             if quote.price >= level if rule == "above" else quote.price <= level:
                 self.crossed.add(number)
 
@@ -87,6 +90,8 @@ class Story:
         for row in self.rows():
             self.saw(row["id"], quote)
         watch.check(self.t)
+        for watched in watch.show(self.t)["watches"]:
+            assert watched["last_price"] == self.newest[watched["watch"]][1], "went back to an older price"
         for number, last in self.last_fresh.items():
             if number not in self.crossed and number not in self.over and self.t.now() - last > watch.QUIET_AFTER_SECONDS:
                 assert self.story_of(number).endswith("n"), f"watch {number} went blind and didn't say so"
