@@ -24,11 +24,19 @@ class Hours(unittest.TestCase):
         self.assertEqual((early["closed"], early["opens"]), ("2026-12-24T18:00:00Z", "2026-12-28T14:30:00Z"))
 
     def test_trading_outside_regular_hours(self):
-        for when, trading in (("22T08:59", "closed"), ("22T09:00", "pre_market"), ("22T14:29", "pre_market"),
+        for when, trading in (("22T08:59", "overnight"), ("22T09:00", "pre_market"), ("22T14:29", "pre_market"),
                               ("22T14:30", "regular"), ("22T21:00", "after_hours"), ("23T00:59", "after_hours"),
-                              ("23T01:00", "closed"), ("24T21:59", "after_hours"), ("24T22:00", "closed"),
-                              ("25T16:00", "closed"), ("26T22:00", "closed")):
+                              ("23T01:00", "closed"), ("23T01:59", "closed"), ("23T02:00", "overnight"),
+                              ("24T21:59", "after_hours"), ("24T22:00", "closed"), ("25T02:00", "closed"),
+                              ("25T16:00", "closed"), ("26T22:00", "closed"), ("28T01:59", "closed"),
+                              ("28T02:00", "overnight")):
             self.assertEqual(us_session(from_iso(f"2026-12-{when}:00Z"))["trading"], trading, when)
+
+    def test_overnight_trading_around_a_monday_holiday(self):
+        """NYSE Arca's own example: none on Sunday 17 January 2027, and it's back at 9 pm on the Monday."""
+        for when, trading in (("16T02:00", "closed"), ("18T02:00", "closed"), ("18T08:00", "closed"),
+                              ("19T01:59", "closed"), ("19T02:00", "overnight"), ("19T08:59", "overnight")):
+            self.assertEqual(us_session(from_iso(f"2027-01-{when}:00Z"))["trading"], trading, when)
 
     def test_summer_time(self):
         self.assertEqual(us_session(from_iso("2027-07-01T12:00:00Z"))["opens"], "2027-07-01T13:30:00Z")
@@ -56,7 +64,7 @@ class Hours(unittest.TestCase):
 
     def test_says_whether_real_shares_are_moving(self):
         for when, says in (("22T10:00", "early trading is on"), ("22T22:00", "after-hours trading is on"),
-                           ("23T03:00", "The US market is closed")):
+                           ("23T03:00", "overnight trading is on"), ("23T01:30", "The US market is closed")):
             self.assertIn(says, in_words(us_session(from_iso(f"2026-12-{when}:00Z"))), when)
 
 

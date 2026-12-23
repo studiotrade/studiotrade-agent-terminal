@@ -8,15 +8,15 @@ from .fakes import CLOSED_AT, MIDDAY, NIGHT, TESLA, market, terminal
 
 class Price(unittest.TestCase):
     def test_the_tesla_question(self):
-        """A live perp against a share that last traded eleven hours ago has to come with a warning."""
-        t = terminal(shares=(400.0, CLOSED_AT), **TESLA)
+        """A live perp on a Sunday, against a share that last traded on Friday evening, has to come with a warning."""
+        t = terminal(from_iso("2026-12-20T16:00:00Z"), shares=(400.0, from_iso("2026-12-19T00:59:00Z")), **TESLA)
         t.sources["bybit"].prices = {"bybit:TSLAUSDT": 396.0}
         t.sources["other"].prices = {"other:TSLA": 398.0}
         answer = t.price("TSLA")
         self.assertEqual((answer["real"]["price"], answer["real"]["session"]), (400.0, "closed"))
         self.assertEqual([row["vs_real_pct"] for row in answer["markets"]], [-1.0, -0.5])
-        self.assertIn("The US market is closed. The real share price is 11 hours old", " ".join(answer["warnings"]))
-        self.assertIn("2026-12-22T14:30:00Z", " ".join(answer["warnings"]))
+        self.assertIn("The US market is closed. The real share price is 2 days old", " ".join(answer["warnings"]))
+        self.assertIn("2026-12-21T14:30:00Z", " ".join(answer["warnings"]))
 
     def test_open_interest_is_shown_where_there_is_any(self):
         t = terminal(**TESLA)
@@ -43,7 +43,7 @@ class Price(unittest.TestCase):
         answer = t.price("TSLA")
         self.assertNotIn("real", answer)
         self.assertEqual(answer["missing"], [{"what": "the real share price", "why": "Needs a key"}])
-        self.assertIn("The US market is closed", answer["warnings"][0])
+        self.assertIn("There's no real share price here to compare with", answer["warnings"][0])
 
     def test_after_hours_isnt_called_closed(self):
         evening = from_iso("2026-12-22T23:00:00Z")
@@ -54,6 +54,18 @@ class Price(unittest.TestCase):
             self.assertIn("after-hours trading is on", answer["warnings"][0])
             self.assertIn(says, answer["warnings"][0])
             self.assertEqual(answer.get("real", {}).get("session"), "after_hours" if key else None)
+
+    def test_a_share_that_trades_overnight_isnt_called_closed(self):
+        """What Tesla did at 3:46 am on 23 December 2026: its last trade was fifteen minutes old, as it always is."""
+        night = from_iso("2026-12-23T08:46:26Z")
+        t = terminal(night, shares=(390.51, night - 900, True), **TESLA)
+        t.sources["bybit"].prices, t.sources["other"].prices = {"bybit:TSLAUSDT": 390.5}, {"other:TSLA": 390.3}
+        answer = t.price("TSLA")
+        self.assertEqual(answer["real"]["session"], "overnight")
+        self.assertEqual(answer["warnings"][0], (
+            "Regular US trading is closed, but overnight trading is on, so some real shares are moving. The real share "
+            "price is 15 minutes old, so gaps against it may be out of date. "
+            "Regular trading opens at 2026-12-23T14:30:00Z."))
 
     def test_says_when_theres_nothing_real_to_compare_with(self):
         listed = {"bybit:XAUUSDT": "commodity:GOLD", "bybit:US500USDT": "index:SP500", "bybit:BTCUSDT": "crypto:BTC",
