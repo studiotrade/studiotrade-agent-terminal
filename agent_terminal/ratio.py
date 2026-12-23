@@ -27,14 +27,17 @@ def ratio(terminal: "Terminal", top: str, bottom: str, interval: str, limit: int
     top_now, bottom_now, every, now = _now(terminal, one), _now(terminal, two), INTERVALS[interval], terminal.now()
     first, second = ({candle.time: candle for candle in feed.candles(terminal, market, interval, limit)}
                      for market in (one, two))
-    both = sorted(first.keys() & second.keys())
+    shared = sorted(first.keys() & second.keys())
+    both = [time for time in shared if second[time].close]
+    zeros = len(shared) - len(both)
     past = {time: first[time].close / second[time].close for time in both}
     done = {time for time in both if finished(first[time], every, now) and finished(second[time], every, now)}
     current = top_now["price"] / bottom_now["price"]
     rows = [{"time": iso(time), "ratio": tidy(value), "complete": time in done} for time, value in past.items()]
     return terminal.answer({"ratio": tidy(current), "top": top_now, "bottom": bottom_now, "interval": interval,
                             **_range(current, [value for time, value in past.items() if time in done]),
-                            "rows": rows}, _warnings(top_now, bottom_now, len(rows), limit))
+                            "rows": rows}, _warnings(top_now, bottom_now, len(shared), limit)
+                           + ([f"Past rows left out because {two.id} was at zero: {zeros}."] if zeros else []))
 
 
 def _now(terminal: "Terminal", market: Market) -> dict:
