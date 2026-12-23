@@ -97,6 +97,7 @@ breaks = [
     '''agent_terminal/feed.py top: `'Answer'` became `'Answer~'`''',
     '''agent_terminal/feed.py top: `'Dated'` became `'Dated~'`''',
     '''agent_terminal/feed.py listed: `'source_error'` became `'source_error~'`''',
+    '''agent_terminal/watch.py Looks._look: `if market` is always True''',
 ]
 
 [[left]]
