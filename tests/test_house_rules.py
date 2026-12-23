@@ -1,7 +1,6 @@
 """Mistakes we've made once and don't want to make again, checked in the code itself."""
 
 import ast
-import contextlib
 import io
 import re
 import shlex
@@ -10,6 +9,7 @@ import unittest
 
 from agent_terminal.cli import parser
 from agent_terminal.commands import COMMANDS
+from agent_terminal.errors import TerminalError
 
 from .test_promises import ROOT, SHIPPED
 
@@ -53,9 +53,8 @@ def refused_examples(page: str) -> list[str]:
     refused = []
     for line in re.findall(r"^(?:\$ )?(?:\./)?agent-terminal (.+)", page, re.M):
         try:
-            with contextlib.redirect_stderr(io.StringIO()):
-                parser().parse_args(shlex.split(line, comments=True))
-        except SystemExit:
+            parser().parse_args(shlex.split(line, comments=True))
+        except TerminalError:
             refused.append(line)
     return refused
 

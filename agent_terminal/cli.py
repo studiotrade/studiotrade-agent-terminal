@@ -1,7 +1,7 @@
 import argparse
 import json
 import sys
-from typing import Any
+from typing import Any, NoReturn
 
 from . import __version__, mcp, service
 from .commands import COMMANDS
@@ -9,8 +9,15 @@ from .errors import TerminalError
 from .terminal import Terminal
 
 
-def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser(prog="agent-terminal",
+class Parser(argparse.ArgumentParser):
+    """Mistyped commands get an answer in JSON too."""
+
+    def error(self, message: str) -> NoReturn:
+        raise TerminalError("bad_request", f"{message}. See: {self.prog} --help")
+
+
+def parser() -> Parser:
+    top = Parser(prog="agent-terminal",
                                   description="A trading terminal for AI agents. Every answer is JSON.")
     top.add_argument("--version", action="version", version=__version__)
     commands = top.add_subparsers(dest="command", required=True, metavar="command")
@@ -34,9 +41,9 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    given = vars(parser().parse_args())
-    name = given.pop("command")
     try:
+        given = vars(parser().parse_args())
+        name = given.pop("command")
         terminal = Terminal()
         if name == "serve":
             service.serve(terminal, given["port"])

@@ -9,7 +9,8 @@ if sys.version_info < (3, 11):
     for name in ("python3.14", "python3.13", "python3.12", "python3.11"):
         if shutil.which(name):
             os.execvp(name, [name, *sys.argv])
-    sys.exit("agent-terminal needs Python 3.11 or newer. This is {}.{}.".format(*sys.version_info))
+    sys.exit("agent-terminal needs Python 3.11 or newer. This is {}.{}. "
+             "Get one from python.org or your package manager, then run this again.".format(*sys.version_info))
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 

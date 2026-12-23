@@ -1,5 +1,7 @@
 from typing import Any
 
+SOURCE_TROUBLE = {"bad_key", "refused", "source_error", "too_many_requests", "unreachable"}
+
 
 class TerminalError(Exception):
     """A problem the calling agent can act on."""
