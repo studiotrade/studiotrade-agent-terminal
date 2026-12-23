@@ -40,7 +40,7 @@ class SlowSource(unittest.TestCase):
             thread.join(5)
 
     def looking(self):
-        return set(threading.enumerate()) - self.others
+        return {thread for thread in set(threading.enumerate()) - self.others if thread.is_alive()}
 
     def timed(self, number, seconds):
         began = time.monotonic()
@@ -137,10 +137,9 @@ class SlowSource(unittest.TestCase):
 
     def test_one_that_never_answers_is_asked_again_after_five_minutes(self):
         looks = watch.Looks(self.t)
-        for later, times in ((0, 1), (299, 1), (301, 2)):
+        for later, asked in ((0, [SLOW]), (299, []), (301, [SLOW])):
             with mock.patch.object(watch, "time", mock.Mock(monotonic=lambda later=later: time.monotonic() + later)):
-                looks.start()
-            self.assertEqual(len(self.asked), times, later)
+                self.assertEqual(looks.start(), asked, later)
 
     def test_a_watch_added_while_its_being_asked_isnt_forgotten(self):
         looks = watch.Looks(self.t)
@@ -159,6 +158,7 @@ class SlowSource(unittest.TestCase):
             answer, took = self.timed(2, 0)
         self.assertNotIn("no_answer_yet", answer)
         self.assertLess(took, 2)
+        self.finish()
         self.assertEqual(self.asked, [SLOW], "the other one is still looked at")
 
     def test_only_eight_are_asked_at_once_on_one_source(self):
@@ -168,7 +168,8 @@ class SlowSource(unittest.TestCase):
         for name in names:
             watch.add(self.t, name, above=110, below=None)
         self.t.sources["slow"].quote = self.slow.quote
-        watch.wait(self.t, None, 0)
+        with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 1):
+            watch.wait(self.t, None, 0)
         self.assertEqual(len(self.asked), 8)
 
     def test_the_background_calls_it_blind_too(self):
