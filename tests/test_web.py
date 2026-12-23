@@ -63,6 +63,11 @@ class Web(unittest.TestCase):
         self.assertEqual(link.getresponse().status, 200)
         link.close()
 
+    def test_a_long_answer_arrives_whole(self):
+        long = {"rows": ["x" * 1000] * 5000}
+        with mock.patch.object(self.server.RequestHandlerClass.terminal, "price", return_value=long):
+            self.assertEqual(self.ask("GET", "/v1/price?target=BTC"), (200, long))
+
     def test_every_refusal_has_a_code_and_a_reason(self):
         as_json = {"Content-Type": "application/json"}
         for body, more in (("[1]", {}), ("{oops", {}), ("", {"Content-Length": "65537"}), ("", {"Content-Length": "-1"})):
@@ -92,7 +97,8 @@ class HungUp(unittest.TestCase):
             return quote(market)
 
         venue.quote = once_they_have_gone
-        server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (service.Handler,), {"terminal": t}))
+        in_one_go = {"terminal": t, "wbufsize": 65536}
+        server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (service.Handler,), in_one_go))
         server.daemon_threads = False
         link = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
         link.request("POST", "/v1/watch", '{"action": "wait", "seconds": 0}', {"Content-Type": "application/json"})

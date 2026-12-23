@@ -29,6 +29,15 @@ class Rounds:
         self.waited.append(seconds)
 
 
+class Shown(io.StringIO):
+    """What a program reading along has been sent so far."""
+
+    sent = ""
+
+    def flush(self):
+        self.sent = self.getvalue()
+
+
 class KeepsChecking(unittest.TestCase):
     def test_a_problem_it_cant_tell_anyone_about_doesnt_stop_it(self):
         class Gone(io.StringIO):
@@ -44,12 +53,12 @@ class KeepsChecking(unittest.TestCase):
             self.assertEqual([event["what"] for event in watch.wait(t, None, 0)["events"]], ["crossed"])
 
     def test_it_looks_every_five_seconds_and_says_what_went_wrong(self):
-        t, rounds, shown = one_market(), Rounds(3), io.StringIO()
+        t, rounds, shown = one_market(), Rounds(3), Shown()
         with mock.patch.object(watch, "check", side_effect=[None, KeyError("price"), None]) as checked, \
                 contextlib.redirect_stdout(shown):
             service._look_after(t, rounds)
         self.assertEqual((checked.call_count, rounds.waited), (3, [5, 5, 5]))
-        self.assertIn("KeyError: 'price'", shown.getvalue())
+        self.assertIn("KeyError: 'price'", shown.sent)
 
     def test_only_alerts_handed_over_long_ago_are_forgotten(self):
         t = one_market()
@@ -76,7 +85,7 @@ class Serve(unittest.TestCase):
                 running.join()
             raise KeyboardInterrupt
 
-        shown = io.StringIO()
+        shown = Shown()
         with mock.patch.object(ThreadingHTTPServer, "serve_forever", until_interrupted), \
                 mock.patch.object(watch, "CHECK_EVERY_SECONDS", 0.01), contextlib.redirect_stdout(shown):
             service.serve(t, 0)
@@ -84,7 +93,7 @@ class Serve(unittest.TestCase):
                 if "(_look_after)" in thread.name:
                     thread.join(1)
                     self.assertFalse(thread.is_alive(), "it has to stop checking too")
-        return shown.getvalue()
+        return shown.sent
 
     def test_it_checks_and_answers_until_its_stopped(self):
         def ask(server, path, body=None):
@@ -96,6 +105,8 @@ class Serve(unittest.TestCase):
 
         def meanwhile(server):
             seen.append(server.server_address)
+            checking = [thread.daemon for thread in threading.enumerate() if "(_look_after)" in thread.name]
+            self.assertEqual((server.daemon_threads, checking), (True, [True]), "Ctrl-C doesn't wait for anyone")
             looked.wait(5)
             seen.append(ask(server, "/v1/status")["background"])
             t.sources["bybit"].prices = {"bybit:BTCUSDT": 111.0}
