@@ -34,6 +34,11 @@ class Mcp(unittest.TestCase):
         self.assertEqual(replies[1]["result"]["resultType"], "complete")
         self.assertEqual(replies[2]["error"]["code"], -32022)
 
+    def test_a_badly_formed_message_still_gets_a_reply_and_doesnt_stop_the_next(self):
+        replies = self.talk({"id": 1, "method": "ping", "params": {"_meta": "2026-07-28"}},
+                            {"method": "notifications/cancelled", "params": [1]}, {"id": 2, "method": "ping"})
+        self.assertEqual((replies[1]["error"]["code"], replies[2]["result"]), (-32602, {}))
+
     def test_a_cancelled_wait_ends_quietly(self):
         t, out = one_market(), io.StringIO()
         watch.add(t, "BTC", above=200, below=None)
