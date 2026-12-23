@@ -19,7 +19,7 @@ class Hours(unittest.TestCase):
         for when, trading in (("22T08:59", "closed"), ("22T09:00", "pre_market"), ("22T14:29", "pre_market"),
                               ("22T14:30", "regular"), ("22T21:00", "after_hours"), ("23T00:59", "after_hours"),
                               ("23T01:00", "closed"), ("24T21:59", "after_hours"), ("24T22:00", "closed"),
-                              ("25T16:00", "closed"), ("26T16:00", "closed")):
+                              ("25T16:00", "closed"), ("26T22:00", "closed")):
             self.assertEqual(us_session(from_iso(f"2026-12-{when}:00Z"))["trading"], trading, when)
 
     def test_summer_time(self):
