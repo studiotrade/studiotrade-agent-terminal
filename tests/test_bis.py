@@ -75,9 +75,14 @@ class CentralBanks(unittest.TestCase):
 
     def test_what_it_asks_for(self):
         """Banks that haven't reported in 180 days are left out, and a month of days gets past any holiday."""
+        class Now(datetime):
+            @classmethod
+            def now(cls, zone):
+                return cls.fromtimestamp(NIGHT, zone)
+
         asked = []
         made = Source({}, lambda url: asked.append(url) or page(url))
-        with mock.patch.object(bis, "datetime", mock.Mock(now=lambda zone: datetime.fromtimestamp(NIGHT, zone))):
+        with mock.patch.object(bis, "datetime", Now):
             japan = made.markets()[0]
         self.assertEqual(made.quote(japan), Quote(
             market="bis:JP", time=from_iso("2026-12-15"), time_from="published", last=1.25,
