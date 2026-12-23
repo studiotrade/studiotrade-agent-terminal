@@ -136,3 +136,14 @@ class Odds(unittest.TestCase):
         answer = self.ask(question([line(0.3, above=110.0, counting_since=NIGHT)]))
         self.assertEqual(len(answer["questions"]), 1)
         self.assertEqual({item["what"] for item in answer["missing"]}, {"odds from bybit", "options on bybit:options/BTC"})
+
+    def test_a_source_that_answers_again_isnt_still_called_broken(self):
+        self.t.catalog.markets()
+        for source in self.t.sources.values():
+            source.down = True
+        self.ask(by=None)
+        self.assertEqual([row["ready"] for row in self.t.status()["sources"]], [False, False])
+        for source in self.t.sources.values():
+            source.down = False
+        self.ask(question([line(0.3, above=110.0)]))
+        self.assertEqual([row["ready"] for row in self.t.status()["sources"]], [True, True])
