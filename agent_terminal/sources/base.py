@@ -63,9 +63,12 @@ class Source:
         """Splits and dividends the venue lists, recent or coming up."""
         return []
 
-    def questions(self, asset: str, markets: list[Market]) -> list[Question]:
-        """Yes or no markets on where an asset's price will go. `markets` are the ones this source lists for it."""
-        return []
+    def questions(self, asset: str, markets: list[Market]) -> list[Question] | None:
+        """Yes or no markets on where an asset's price will go, or None if there was nothing to ask the venue.
+
+        `markets` are the ones this source lists for it.
+        """
+        return None
 
     def back_through(self, ask: Callable[[float], list[Rate]], limit: int) -> list[Rate]:
         """Venues only give a few hundred rates at a time, so ask for older ones until there are enough or none left."""

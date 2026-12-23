@@ -2,7 +2,7 @@
 
 import unittest
 
-from agent_terminal.model import from_iso, iso
+from agent_terminal.model import Line, Question, from_iso, iso
 from agent_terminal.sources import polymarket
 
 BINANCE, PYTH = "https://www.binance.com/en/trade/", "https://pythdata.app/explore/"
@@ -29,16 +29,45 @@ class Polymarket(unittest.TestCase):
         found = self.ask("crypto:BTC", tag, event(title, *markets))
         return [(line.above, line.below) for asked in found for line in asked.lines]
 
+    def test_the_whole_answer(self):
+        """Other assets come in the same lists, and only the one asked about is passed on."""
+        lower = bet("↓ 40,000", "Will it dip to that?", bestBid=0.05, bestAsk=0.07, volume24hr=7.5,
+                    updatedAt="2026-12-22T12:00:00Z")
+        at_the_end = bet("45,000", rules=AGAIN, bestBid=0.5, bestAsk=0.6, volume24hr=None)
+        pages = {"hit-price": [event("What price will Ethereum hit in December?", bet("↑ 9,000"), page=BINANCE + "ETH_USDT"),
+                               event("What price will Bitcoin hit in December?", bet("↑ 50,000"), lower)],
+                 "multi-strikes": [event("Bitcoin above what on December 31?", at_the_end)]}
+        listed = "https://gamma-api.polymarket.com/events/keyset?closed=false&limit=200&tag_slug="
+        found = polymarket.Source({}, lambda url: {"events": pages[url.removeprefix(listed)]}).questions("crypto:BTC", [])
+        same = {"source": "polymarket", "ends": from_iso("2027-01-01T05:00:00Z"), "time": from_iso("2026-12-22T13:00:00Z"),
+                "decided_by": "binance.com/en/trade/BTC_USDT"}
+        self.assertEqual(found, [
+            Question(title="What price will Bitcoin hit in December?", pays_on="touch", rules=FIRST_DAY, lines=[
+                Line(market="polymarket:↑ 50,000", above=50000, bid=0.24, ask=0.26, volume_24h_usd=100.5),
+                Line(market="polymarket:↓ 40,000", below=40000, bid=0.05, ask=0.07, volume_24h_usd=7.5)], **same),
+            Question(title="Bitcoin above what on December 31?", pays_on="settle", rules=AGAIN, lines=[
+                Line(market="polymarket:45,000", above=45000, bid=0.5, ask=0.6)], **same)])
+
+    def test_how_high_or_how_low_a_yield_goes(self):
+        """These are filed with what the Fed might do, and only the title says which way."""
+        for way, level in (("high", (4.5, None)), ("low", (None, 4.5))):
+            title = f"How {way} will 10-year Treasury yield go in December?"
+            asked = self.ask("yield:US10Y", "fed-rates", event(title, bet("4.5%", "Will it be 4.5%?"), page=""))
+            self.assertEqual([(line.above, line.below) for line in asked[0].lines], [level])
+            self.assertEqual((asked[0].pays_on, asked[0].decided_by), ("touch", ""))
+
     def test_which_way_a_touch_goes(self):
         self.assertEqual(self.levels("hit-price", bet("↑ 50,000"), bet("↓ $0.015", "Will it dip to that?"), bet("$1")),
                          [(50000, None), (None, 0.015), (1, None)])
 
     def test_a_touch_that_doesnt_say_which_way_is_left_out(self):
-        self.assertEqual(self.levels("hit-price", bet("$1000", "Will Monero hit $1000?"), bet("", "Will it reach $5?")), [])
+        self.assertEqual(self.levels("hit-price", bet("$1000", "Will Monero hit $1000?"), bet("", "Will it reach $5?"),
+                                     bet("a", "Will it reach $5?", groupItemTitle=None)), [])
 
     def test_where_a_price_ends(self):
         self.assertEqual(self.levels("multi-strikes", bet("36,000"), bet("<$315"), bet("$315-$320"), bet(">$360")),
                          [(36000, None), (None, 315), (315, 320), (360, None)])
+        self.assertEqual(self.levels("multi-strikes", bet("Other"), bet("1, 2 or 3")), [])
 
     def test_a_level_that_was_hit_and_opened_again_only_counts_from_then(self):
         first, again = self.ask("crypto:BTC", "hit-price", event(
@@ -49,10 +78,11 @@ class Polymarket(unittest.TestCase):
         self.assertEqual((first.rules, again.rules), (FIRST_DAY, AGAIN))
 
     def test_a_market_made_early_starts_with_its_own_month_or_week(self):
-        rules = "Yes if, at any point after market creation and during the period, it is that high."
+        rules = "After Market Creation and during the period, yes if it is ever that high."
         for title, start in (("What will Gold hit in December 2026?", "2026-12-01T05:00:00Z"),
                              ("What will Gold hit Week of December 21 2026?", "2026-12-21T05:00:00Z"),
-                             ("What will Gold hit in 2026?", "2026-11-25T00:00:00Z")):
+                             ("What will Gold hit in 2026?", "2026-11-25T00:00:00Z"),
+                             ("What will Gold hit in Q4 2026?", "2026-11-25T00:00:00Z")):
             made = bet("↑ $4,000", rules=rules, created="2026-11-25T00:00:00Z")
             asked = self.ask("commodity:GOLD", "hit-price", event(title, made, page=PYTH + "Metal.XAU%2FUSD"))
             self.assertEqual(iso(asked[0].lines[0].counting_since), start, title)
@@ -65,14 +95,18 @@ class Polymarket(unittest.TestCase):
                                    (PYTH + "Metal.XAG%2FUSD", "", "commodity:SILVER"),
                                    ("https://app.pyth.com/explore/FX.USDXY", "", "index:DXY"),
                                    ("https://app.pyth.com/explore?search=Commodities.HN", "Gas (NG)", "commodity:NATGAS"),
+                                   ("https://app.pyth.com/explore?search=Commodities.HN", "Gas", None),
+                                   ("https://www.coingecko.com/en/coins/monero", "Monero (XMR)", None),
                                    ("", "How high will 10-year Treasury yield go?", "yield:US10Y"),
                                    ("", "Fed Decision in January?", "rate:FED"),
                                    (BINANCE + "ETH_BTC", "", None), ("https://www.coingecko.com/en/nft/milady", "", None)):
             self.assertEqual(polymarket._asset(event(title, bet("1"), page=page)), asset, page or title)
 
     def test_the_rules_say_who_decides_when_nothing_else_does(self):
-        asked = self.ask("crypto:WLFI", "hit-price", event("", bet("↑ 1", rules=f"See {BINANCE}WLFI_USDT for it."), page=""))
-        self.assertEqual(asked[0].decided_by, "binance.com/en/trade/WLFI_USDT")
+        page = BINANCE + "WLFI_USDT"
+        for said in ({"rules": f"See {page} for it."}, {"resolutionSource": page}):
+            asked = self.ask("crypto:WLFI", "hit-price", event("", bet("↑ 1", **said), page=""))
+            self.assertEqual(asked[0].decided_by, "binance.com/en/trade/WLFI_USDT")
 
     def test_closed_markets_are_left_out(self):
         self.assertEqual(self.levels("hit-price", bet("↑ 1", closed=True), bet("↑ 2", acceptingOrders=False)), [])
@@ -90,7 +124,8 @@ class Polymarket(unittest.TestCase):
             self.assertEqual(asked[0].ends, from_iso(expected))
 
     def test_what_the_fed_might_do(self):
-        meeting = event("Fed Decision in January?", bet("50+ bps decrease"), bet("No change"))
+        meeting = event("Fed Decision in January?", bet("50+ bps decrease"), bet("No change"),
+                        bet("a", groupItemTitle=None))
         asked = self.ask("rate:FED", "fed-rates", meeting)
         self.assertEqual((asked[0].pays_on, [line.outcome for line in asked[0].lines]),
                          ("decision", ["50+ bps decrease", "No change"]))
@@ -101,6 +136,7 @@ class Polymarket(unittest.TestCase):
         self.assertEqual((asked.title, asked.lines[0].outcome, asked.rules),
                          ("Fed Decision in January? (>25)", ">25 bps", rules))
 
-    def test_nobody_buying_isnt_a_price_of_zero(self):
-        asked = self.ask("crypto:BTC", "hit-price", event("", bet("↑ 1", bestBid=0, bestAsk=0.01)))
-        self.assertEqual((asked[0].lines[0].bid, asked[0].lines[0].ask), (None, 0.01))
+    def test_nobody_buying_or_selling_isnt_a_price_of_zero(self):
+        for bid, ask, expected in ((0, 0.01, (None, 0.01)), (0.99, 0, (0.99, None)), (None, None, (None, None))):
+            asked = self.ask("crypto:BTC", "hit-price", event("", bet("↑ 1", bestBid=bid, bestAsk=ask)))
+            self.assertEqual((asked[0].lines[0].bid, asked[0].lines[0].ask), expected)

@@ -60,3 +60,30 @@ class Events(unittest.TestCase):
         answer = self.t.price("TSLA")
         self.assertEqual(answer["markets"][0]["price"], 100.0, "a price is still a price")
         self.assertIn({"what": f"splits and dividends on {PERP}", "why": "Couldn't reach bybit"}, answer["missing"])
+
+    def test_a_token_of_a_share_isnt_a_contract_so_its_not_asked_about(self):
+        t = terminal(bybit=[market("bybit:spot/TSLAX", "stock:TSLA", "token", region="US")])
+        t.sources["bybit"].prices = {"bybit:spot/TSLAX": 100.0}
+        t.sources["bybit"].happened = {"bybit:spot/TSLAX": [Event(what=Happening.SPLIT, time=NIGHT, done=False, amount=4.0)]}
+        self.assertNotIn("split", " ".join(t.price("TSLA")["warnings"]))
+
+    def test_a_split_without_a_real_price_to_compare_says_nothing_about_a_gap(self):
+        self.t.sources["alpaca"].down = True
+        self.list(PERP, Happening.SPLIT, NIGHT - HOUR, 10.0, done=True)
+        self.assertEqual(self.t.price("TSLA")["warnings"][0], f"{PERP} had a 10-for-1 split at 2026-12-22T07:22:00Z. "
+                                                              "Any level noted before then is 10 times out.")
+
+    def test_why_no_dividend_is_listed(self):
+        missing = next(item for item in self.t.options("TSLA")["missing"] if "dividends coming up" in item["what"])
+        self.assertIn("bybit lists none", missing["why"])
+
+    def test_a_dividend_already_paid_leaves_no_empty_warning(self):
+        before = self.t.price("TSLA")["warnings"]
+        self.list(PERP, Happening.DIVIDEND, NIGHT - HOUR, 0.25, done=True, currency="USD")
+        self.assertEqual(self.t.price("TSLA")["warnings"], before)
+
+    def test_a_market_with_no_price_isnt_asked_about(self):
+        self.t.catalog.markets()
+        self.venue.down = True
+        self.list(PERP, Happening.SPLIT, NIGHT - HOUR, 10.0, done=True)
+        self.assertNotIn("split", " ".join(self.t.price("TSLA")["warnings"]))

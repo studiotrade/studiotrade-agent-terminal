@@ -3,7 +3,7 @@ import json
 import sys
 from typing import Any, NoReturn
 
-from . import __version__, mcp, service
+from . import __version__, mcp, service, watch
 from .commands import COMMANDS
 from .errors import TerminalError
 from .terminal import Terminal
@@ -50,7 +50,12 @@ def main() -> int:
         elif name == "mcp":
             mcp.run(terminal)
         else:
-            print(json.dumps(COMMANDS[name](terminal, given), indent=2))
+            answer = json.dumps(COMMANDS[name](terminal, given), indent=2)
+            try:
+                print(answer, flush=True)
+            except OSError:
+                watch.give_back(terminal)
+                return 1
         return 0
     except TerminalError as error:
         print(json.dumps(error.as_dict(), indent=2))

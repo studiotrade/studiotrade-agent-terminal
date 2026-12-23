@@ -49,7 +49,10 @@ def answer(terminal: "Terminal", message: Any) -> dict | None:
     number, method, params = message["id"], message["method"], message.get("params") or {}
     if not isinstance(params, dict):
         return _error(number, -32602, "params should be an object")
-    version = (params.get("_meta") or {}).get(META + "protocolVersion")
+    meta = params.get("_meta") or {}
+    if not isinstance(meta, dict):
+        return _error(number, -32602, "_meta should be an object")
+    version = meta.get(META + "protocolVersion")
     if version and version not in NEW + OLD:
         return _error(number, -32022, "Unsupported protocol version", {"supported": [*NEW, *OLD], "requested": version})
     result = _result(terminal, method, params)
@@ -131,8 +134,9 @@ def run(terminal: "Terminal", lines: Iterable[str] | None = None, out: IO[str] |
                 send(_error(None, -32700, "Not valid JSON"))
             continue
         if isinstance(message, dict) and message.get("method") == "notifications/cancelled":
+            params = message.get("params")
             with lock:
-                stop = working.get(repr((message.get("params") or {}).get("requestId")))
+                stop = working.get(repr(params.get("requestId"))) if isinstance(params, dict) else None
             if stop:
                 stop.set()
             continue

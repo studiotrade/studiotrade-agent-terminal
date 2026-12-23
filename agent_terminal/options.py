@@ -18,8 +18,7 @@ if TYPE_CHECKING:
 WIDE_PCT = 10
 
 
-def options(terminal: "Terminal", target: str, expiry: str | None = None, strikes: int = 10,
-            around: float | None = None) -> dict:
+def options(terminal: "Terminal", target: str, expiry: str | None, strikes: int, around: float | None) -> dict:
     """Without an expiry, a line for each one. With an expiry, the strikes nearest the price."""
     if not 1 <= strikes <= 500:
         raise TerminalError("bad_strikes", "Ask for between 1 and 500 strikes")

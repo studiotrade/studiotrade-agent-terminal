@@ -29,8 +29,8 @@ class Smile(NamedTuple):
     ivs: list[tuple[float, float]]
 
 
-def odds(terminal: "Terminal", target: str, by: str | None = None, pays_on: str | None = None, lines: int = 10,
-         around: float | None = None) -> dict:
+def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None, lines: int,
+         around: float | None) -> dict:
     """Without a date, how many lines end on each one. With a date, the lines."""
     if not 1 <= lines <= 500:
         raise TerminalError("bad_lines", "Ask for between 1 and 500 lines")
@@ -58,7 +58,7 @@ def odds(terminal: "Terminal", target: str, by: str | None = None, pays_on: str 
 
 
 def _everything(terminal: "Terminal", asset: str) -> tuple[list[Question], list[dict]]:
-    def one(source: str) -> list[Question] | Exception:
+    def one(source: str) -> list[Question] | Exception | None:
         try:
             return feed.questions(terminal, source, asset)
         except Exception as error:
@@ -71,7 +71,8 @@ def _everything(terminal: "Terminal", asset: str) -> tuple[list[Question], list[
             if isinstance(answer, Exception):
                 terminal.note(name, answer)
                 missing.append({"what": f"odds from {name}", "why": say(answer)})
-            else:
+            elif answer is not None:
+                terminal.note(name)
                 found += answer
     return found, missing
 
@@ -147,6 +148,7 @@ def _smiles(terminal: "Terminal", asset: str) -> tuple[list[Smile], list[dict]]:
                 terminal.note(market.source, chain)
                 missing.append({"what": f"options on {market.id}", "why": say(chain)})
                 continue
+            terminal.note(market.source)
             expiries: dict[float, list[Option]] = {}
             for option in chain.options:
                 unlikely_side = Side.CALL if option.strike >= option.forward else Side.PUT

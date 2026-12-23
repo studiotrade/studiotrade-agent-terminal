@@ -24,7 +24,7 @@ NOTHING_REAL = {
     "fx": "These are contracts on crypto exchanges that follow the exchange rate around the clock."}
 
 
-def price(terminal: "Terminal", target: str, futures: bool = False) -> dict:
+def price(terminal: "Terminal", target: str, futures: bool) -> dict:
     """What it costs everywhere it trades, next to the real thing."""
     asset, markets = terminal.catalog.resolve(target)
     skipped = [m for m in markets if m.kind == Kind.FUTURE] if len(markets) > 1 and not futures else []
@@ -77,7 +77,8 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
     for row in rows:
         if row["unit"] == Unit.USDT and worth.usdt:
             row["price_usd"] = tidy(row["price"] * worth.usdt)
-    prices = [row.get("price_usd", row["price"]) for row in rows]
+    in_dollars = {row["market"]: row.get("price_usd", row["price"]) for row in rows}
+    prices = list(in_dollars.values())
     for row in rows:
         gap = (row["ask"] / row["bid"] - 1) * 100 if row.get("bid") and row.get("ask") else 0
         if gap > WIDE_PCT:
@@ -90,9 +91,9 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
             row["vs_official_points" if real else "vs_median_points"] = round(row["price"] - base, 4)
     elif base:
         for row in rows:
-            row[compared] = round((row.get("price_usd", row["price"]) / base - 1) * 100, 3)
+            row[compared] = round((in_dollars[row["market"]] / base - 1) * 100, 3)
     if not official:
-        warnings += strangers({row["market"]: row["price"] for row in rows}, real["price"] if real else None)
+        warnings += strangers(in_dollars, real["price"] if real else None)
     elif rows:
         warnings.append("These perps are priced as the yield itself, so buying one gains when the yield rises. "
                         "That's when bonds fall.")
@@ -106,7 +107,8 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
     elif real and real["kind"] == Kind.OFFICIAL and real["age_seconds"] > OLD_FIGURE_SECONDS:
         warnings.append(f"This figure is {span(real['age_seconds'])} old. Anything decided since then isn't in it.")
     for row in rows:
-        if row["link"] == Link.TICKER_ONLY and len(prices) > 1 and abs(row["price"] / statistics.median(prices) - 1) < 0.02:
+        apart = abs(in_dollars[row["market"]] / statistics.median(prices) - 1)
+        if row["link"] == Link.TICKER_ONLY and len(prices) > 1 and apart < 0.02:
             row["link"] = Link.TICKER_AND_PRICE
     if (why := NOTHING_REAL.get(asset.split(":")[0])) and not real and any(row["kind"] not in NOT_TRADED for row in rows):
         missing.append({"what": f"the real price behind {asset}", "why": f"No connected source has it. {why}"})

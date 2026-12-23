@@ -1,16 +1,16 @@
 # For agents
 
-To use the terminal, read [the skill](skills/agent-terminal/SKILL.md). This page is for setting it up and changing it.
+To use the terminal, read [the skill](skills/agent-terminal/SKILL.md). This page covers setup and changes.
 
 ## Set it up
 
-There's nothing to install. Check that it runs from this folder:
+Nothing to install. From this folder:
 
 ```bash
 ./agent-terminal status
 ```
 
-To use it from any folder, link the command and the skill. Ask first, because this changes the person's home folder. Codex reads `~/.agents/skills` instead of `~/.claude/skills`.
+To use it from any folder, link the command and the skill. Ask first: this changes the person's home folder. Codex reads `~/.agents/skills` instead of `~/.claude/skills`.
 
 ```bash
 mkdir -p ~/.local/bin ~/.claude/skills
@@ -18,16 +18,16 @@ ln -s "$PWD/agent-terminal" ~/.local/bin/agent-terminal
 ln -s "$PWD/skills/agent-terminal" ~/.claude/skills/agent-terminal
 ```
 
-For MCP, add a server that runs `<full path to this folder>/agent-terminal mcp`.
+For MCP, add a server that runs `<full path here>/agent-terminal mcp`.
 
-Settings and watches are kept in `~/.agent-terminal/`.
+Settings and watches live in `~/.agent-terminal/`.
 
 ## Real share prices
 
 These need a free Alpaca paper trading key. Ask the person you work for to:
 
 1. Open a paper trading account at alpaca.markets and create a key. It starts with `PK`.
-2. Put it in `~/.agent-terminal/config.json` themselves, so it never appears in a chat:
+2. Put it in `~/.agent-terminal/config.json` themselves, so it never appears in chat:
 
 ```json
 {"alpaca": {"key": "PK...", "secret": "..."}}
@@ -41,9 +41,10 @@ Copy `agent_terminal/sources/coinbase.py`, change it, and save it in `~/.agent-t
 
 ## Change this code
 
-1. Make a branch, and keep it to one thing.
-2. Run `python3 -m unittest`. If you changed a source, also run `python3 -m tests.live`, which compares it with the real exchange.
-3. Open a pull request. Say plainly what changed, and paste real output from running it.
+1. Make a branch for one thing.
+2. Run `python3 -m unittest`. If you changed a source, also run `python3 -m tests.live`, which compares it with the exchange.
+3. If you changed `agent_terminal/`, run `python3 -m tests.gaps <files>`. It breaks them on purpose and lists what no test notices.
+4. Open a pull request. Say plainly what changed, and paste real output.
 
 GitHub runs the tests and a style check. When they pass, it's merged as one commit.
 

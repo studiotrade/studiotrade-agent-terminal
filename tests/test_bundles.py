@@ -1,6 +1,7 @@
 """Some tokens trade a thousand at a time. No answer should ever give the price of a bundle."""
 
 import unittest
+from dataclasses import replace
 
 from agent_terminal import watch
 
@@ -37,3 +38,31 @@ class Bundles(unittest.TestCase):
         self.assertAlmostEqual(watch.add(self.t, "PEPE", above=0.005, below=None)["price_now"], 0.004)
         self.venue.prices = {"bybit:1000PEPEUSDT": 6.0}
         self.assertAlmostEqual(watch.wait(self.t, None, 0)["events"][0]["price"], 0.006)
+
+    def test_a_last_trade_or_a_mark_is_for_one_too(self):
+        quote = self.venue.quote
+        for given in ({"last": 5.0}, {"mark": 5.0}):
+            self.venue.quote = lambda market, given=given: replace(quote(market), bid=None, ask=None, **given)
+            self.assertEqual(self.t.price("PEPE")["markets"][0]["price"], 0.005, given)
+
+    def test_a_book_with_nobody_on_one_side_has_no_price(self):
+        for side in ("bids", "asks"):
+            self.setUp()
+            self.venue.books["bybit:1000PEPEUSDT"][side] = []
+            answer = self.t.book("PEPE")
+            self.assertEqual((answer["books"], [gap["why"] for gap in answer["missing"]]), ([], ["One side is empty"]))
+
+    def test_options_on_a_bundle_are_refused(self):
+        t = terminal(bybit=[market("bybit:options/PEPE", "crypto:PEPE", kind="options", units=1000.0)])
+        t.sources["bybit"].contracts = {"bybit:options/PEPE": []}
+        why = t.options("PEPE")["missing"][0]["why"]
+        self.assertIn("priced in bundles", why)
+
+    def test_a_venue_is_asked_about_odds_only_on_its_own_markets_for_one(self):
+        t = terminal(bybit=[market("bybit:PEPE", "crypto:PEPE"), market("bybit:1000PEPE", "crypto:PEPE", units=1000.0)],
+                     other=[market("other:PEPE", "crypto:PEPE")])
+        asked = {}
+        for name in ("bybit", "other"):
+            t.sources[name].questions = lambda asset, markets, name=name: asked.update({name: [m.id for m in markets]}) or []
+        t.odds("PEPE")
+        self.assertEqual(asked, {"bybit": ["bybit:PEPE"], "other": ["other:PEPE"]})

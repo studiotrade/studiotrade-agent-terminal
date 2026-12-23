@@ -3,7 +3,8 @@ from datetime import UTC, datetime
 from unittest import mock
 
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import Quote
+from agent_terminal.model import Candle, Market, Quote, from_iso
+from agent_terminal.sources import bis
 from agent_terminal.sources.bis import API, Source
 from tests.fakes import NIGHT, market, terminal
 
@@ -28,6 +29,12 @@ def page(url):
     area = url[len(API):].split("?")[0].lstrip(".")
     return COLUMNS + "".join(f"{key},{ABOUT[key][0]},{ABOUT[key][1]}, Central bank policy rates - {ABOUT[key][2]} - Daily,"
                              f"{day},{value}\n" for key in ([area] if area else DAYS) for day, value in DAYS[key])
+
+
+SHORT_NAMES = {"AU": "RBA", "BR": "BCB", "CA": "BOC", "CH": "SNB", "CN": "PBOC", "GB": "BOE", "IN": "RBI", "JP": "BOJ",
+               "KR": "BOK", "MX": "BANXICO", "NZ": "RBNZ", "SE": "RIKSBANK", "TR": "CBRT", "XM": "ECB", "ZA": "SARB",
+               "HK": "HONG-KONG-SAR"}
+SITE = "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/D"
 
 
 def source(fetch=page):
@@ -57,10 +64,34 @@ class CentralBanks(unittest.TestCase):
     def test_the_feds_rate_is_left_to_the_new_york_fed(self):
         self.assertNotIn("bis:US", [listed.id for listed in source().markets()])
 
-    def test_it_only_lists_banks_that_reported_in_the_last_180_days(self):
+    def test_each_country_has_the_right_bank(self):
+        rows = [f"{area},,A bank, Central bank policy rates - Hong Kong SAR - Daily,2026-12-15,4\n" for area in SHORT_NAMES]
+        listed = source(lambda url: COLUMNS + "".join(rows)).markets()
+        self.assertEqual({market.id: (market.symbol, market.asset) for market in listed},
+                         {f"bis:{area}": (name, f"rate:{name}") for area, name in SHORT_NAMES.items()})
+        self.assertEqual(source().markets()[0], Market(
+            id="bis:JP", source="bis", symbol="BOJ", asset="rate:BOJ", kind="official", unit="percent", link="confirmed",
+            name="Bank of Japan rate", words="Japan"))
+
+    def test_what_it_asks_for(self):
+        """Banks that haven't reported in 180 days are left out, and a month of days gets past any holiday."""
+        class Now(datetime):
+            @classmethod
+            def now(cls, zone):
+                return cls.fromtimestamp(NIGHT, zone)
+
         asked = []
-        source(lambda url: asked.append(url) or page(url)).markets()
-        self.assertIn("?startPeriod=2026-06-25&", asked[0])
+        made = Source({}, lambda url: asked.append(url) or page(url))
+        with mock.patch.object(bis, "datetime", Now):
+            japan = made.markets()[0]
+        self.assertEqual(made.quote(japan), Quote(
+            market="bis:JP", time=from_iso("2026-12-15"), time_from="published", last=1.25,
+            note="What it measures, from the BIS: From 24 Sep 2026: the call rate"))
+        self.assertEqual(made.history(japan, "1d", 5), [
+            Candle(time=from_iso("2026-12-14"), close=1), Candle(time=from_iso("2026-12-15"), close=1.25)])
+        self.assertEqual(asked, [SITE + "?startPeriod=2026-06-25&lastNObservations=30&format=csv",
+                                 SITE + ".JP?lastNObservations=30&format=csv",
+                                 SITE + ".JP?lastNObservations=10&detail=dataonly&format=csv"])
 
     def test_a_rate_of_zero_is_a_rate_but_a_coin_at_zero_has_no_price(self):
         self.assertEqual(self.t.price("snb")["real"]["price"], 0)
@@ -84,13 +115,13 @@ class CentralBanks(unittest.TestCase):
     def test_history_is_oldest_first_and_only_as_long_as_asked(self):
         self.assertEqual([row["close"] for row in self.t.history("boj", limit=2)["rows"]], [1.0, 1.25])
         self.assertEqual([row["close"] for row in self.t.history("boj", limit=1)["rows"]], [1.25])
-        with self.assertRaises(TerminalError):
-            self.t.history("boj", "1h")
 
-    def test_a_page_that_isnt_the_table_is_an_error(self):
-        with self.assertRaisesRegex(TerminalError, "isn't its table"):
-            source(lambda url: "<html>\nSorry\n</html>").markets()
-
-    def test_a_bank_with_nothing_recent_is_an_error(self):
-        with self.assertRaisesRegex(TerminalError, "nothing recent"):
-            source(lambda url: COLUMNS).quote(source().markets()[0])
+    def test_what_it_cant_answer_is_an_error(self):
+        japan = source().markets()[0]
+        for ask, code, words in ((lambda: source().history(japan, "1h", 5), "not_available", "1h history"),
+                                 (source(lambda url: "<html>\nSorry\n</html>").markets, "source_error", "isn't its table"),
+                                 (lambda: source(lambda url: COLUMNS).quote(japan), "no_price", "nothing recent")):
+            with self.assertRaisesRegex(TerminalError, words) as caught:
+                ask()
+            self.assertEqual(caught.exception.code, code)
+            self.assertEqual(caught.exception.details, {"intervals": ["1d"]} if code == "not_available" else {})

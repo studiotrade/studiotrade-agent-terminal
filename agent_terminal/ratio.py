@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from .terminal import Terminal
 
 
-def ratio(terminal: "Terminal", top: str, bottom: str, interval: str = "1d", limit: int = 30) -> dict:
+def ratio(terminal: "Terminal", top: str, bottom: str, interval: str, limit: int) -> dict:
     """Both come from the same venue when one has both. Past prices are only divided when they're from the same moment."""
     if interval not in INTERVALS:
         raise TerminalError("bad_interval", f"Use one of: {', '.join(INTERVALS)}")

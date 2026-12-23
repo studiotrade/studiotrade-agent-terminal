@@ -48,8 +48,13 @@ def _fetch_once(url: str, *, body: dict | None = None, headers: dict | None = No
     try:
         with _opener.open(request, timeout=timeout) as response:
             raw = response.read(MAX_BYTES + 1)
+            whole = not response.length
             if response.headers.get("Content-Encoding") == "gzip":
-                raw = zlib.decompressobj(31).decompress(raw, MAX_BYTES + 1)
+                unpacking = zlib.decompressobj(31)
+                raw = unpacking.decompress(raw, MAX_BYTES + 1)
+                whole = unpacking.eof
+            if not whole and len(raw) <= MAX_BYTES:
+                raise EOFError
     except urllib.error.HTTPError as error:
         code = {401: "bad_key", 403: "refused", 404: "not_found", 429: "too_many_requests",
                 451: "refused"}.get(error.code, "source_error")
@@ -60,6 +65,10 @@ def _fetch_once(url: str, *, body: dict | None = None, headers: dict | None = No
         raise TerminalError("unreachable", f"Couldn't reach {host}: {getattr(error, 'reason', error)}") from None
     except zlib.error:
         raise TerminalError("source_error", f"{host} sent something that can't be unpacked") from None
+    except EOFError:
+        raise TerminalError("source_error", f"{host} stopped partway through its answer") from None
+    except Exception as error:
+        raise TerminalError("source_error", f"Couldn't read an answer from {host}: {type(error).__name__}") from None
     if len(raw) > MAX_BYTES:
         raise TerminalError("source_error", f"{host} sent too much data")
     return raw.decode("utf-8", "replace")

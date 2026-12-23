@@ -27,10 +27,11 @@ def home() -> Path:
 class Store:
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or home() / "terminal.db"
+        self.path.touch(mode=0o600)
+        self.path.chmod(0o600)
         self._local = threading.local()
         with self.db as db:
             db.executescript(SCHEMA)
-        os.chmod(self.path, 0o600)
 
     @property
     def db(self) -> sqlite3.Connection:

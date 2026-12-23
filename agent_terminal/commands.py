@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from .terminal import Terminal
 
 MARKET = "An asset (TSLA, bitcoin, stock:STX) or one market (bybit:TSLAUSDT)"
+WATCH_TAKES = {"add": ("target", "above", "below"), "list": (), "wait": ("id",), "remove": ("id",)}
 
 
 @dataclass
@@ -50,7 +51,7 @@ def _clean(arg: Arg, value: Any) -> Any:
             if isinstance(value, bool) or value in ("true", "false"):
                 return value in (True, "true")
             raise ValueError
-        if isinstance(value, bool):
+        if isinstance(value, bool) or (arg.type is int and isinstance(value, float) and not value.is_integer()):
             raise ValueError
         value = arg.type(value)
         if arg.type is float and not abs(value) < float("inf"):
@@ -64,6 +65,10 @@ def _clean(arg: Arg, value: Any) -> Any:
 
 def _watch(terminal: "Terminal", action: str, target: str | None, above: float | None, below: float | None,
            id: int | None, seconds: float) -> dict:
+    named = {"target": target, "above": above, "below": below, "id": id}
+    if ignored := [name for name, value in named.items() if value is not None and name not in WATCH_TAKES[action]]:
+        hint = ". Say which watch by its id, like --id 3" if "id" in WATCH_TAKES[action] else ""
+        raise TerminalError("bad_request", f"watch {action} doesn't take {', '.join(ignored)}{hint}")
     if action == "add":
         if not target:
             raise TerminalError("bad_request", "Say what to watch")
@@ -115,7 +120,7 @@ COMMANDS = {command.name: command for command in [
             lambda t, target, by, pays_on, lines, around: t.odds(target, by, pays_on, lines, around)),
     Command("watch", "Wait for a price. Add a watch, then call wait: it returns when the level is crossed "
                      "or the data goes quiet.",
-            [Arg("action", str, "What to do", True, choices=("add", "list", "wait", "remove")),
+            [Arg("action", str, "What to do", True, choices=tuple(WATCH_TAKES)),
              Arg("target", str, "For add: " + MARKET), Arg("above", float, "For add: tell me at or above this price"),
              Arg("below", float, "For add: tell me at or below this price"),
              Arg("id", int, "For wait or remove: which watch"),

@@ -16,7 +16,7 @@ INTERVALS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 864
 LONG_ENOUGH_FOR_DIVIDENDS = 30 * 86400
 
 
-def history(terminal: "Terminal", target: str, interval: str = "1d", limit: int = 30, funding: bool = False) -> dict:
+def history(terminal: "Terminal", target: str, interval: str, limit: int, funding: bool) -> dict:
     """Past prices or funding, oldest first."""
     if interval not in INTERVALS:
         raise TerminalError("bad_interval", f"Use one of: {', '.join(INTERVALS)}")
@@ -40,6 +40,7 @@ def history(terminal: "Terminal", target: str, interval: str = "1d", limit: int 
         candles = feed.candles(terminal, market, interval, limit)
         if real:
             warnings.append(f"This is {market.id}, which trades around the clock. It isn't the {truth}.")
+    terminal.note(market.source)
     every = INTERVALS[interval]
     rows = [{"time": iso(candle.time),
              **{name: tidy(value) for name in ("open", "high", "low", "close", "volume")
@@ -63,6 +64,7 @@ def finished(candle: Candle, every: float, now: float) -> bool:
 def _funding(terminal: "Terminal", asset: str, markets: list[Market], limit: int) -> dict:
     market = busiest(terminal, asset, [m for m in markets if m.kind == Kind.PERP] or markets)
     rates = feed.rates(terminal, market, limit)
+    terminal.note(market.source)
     summary = {}
     if len(rates) > 1:
         hours = round(min(b.time - a.time for a, b in pairwise(rates)) / 3600, 2)

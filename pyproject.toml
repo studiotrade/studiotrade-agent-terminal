@@ -23,7 +23,7 @@ checks = ["ruff==0.17.8", "mypy==2.5.0"]
 
 [tool.mypy]
 packages = ["agent_terminal"]
-modules = ["tests.live"]
+modules = ["tests.gaps", "tests.live"]
 python_version = "3.11"
 check_untyped_defs = true
 disallow_untyped_defs = true
