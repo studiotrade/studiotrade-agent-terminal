@@ -50,7 +50,7 @@ def _clean(arg: Arg, value: Any) -> Any:
             if isinstance(value, bool) or value in ("true", "false"):
                 return value in (True, "true")
             raise ValueError
-        if isinstance(value, bool):
+        if isinstance(value, bool) or (arg.type is int and isinstance(value, float) and not value.is_integer()):
             raise ValueError
         value = arg.type(value)
         if arg.type is float and not abs(value) < float("inf"):
