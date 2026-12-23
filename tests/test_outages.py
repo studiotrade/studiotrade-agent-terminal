@@ -19,7 +19,7 @@ class Outages(unittest.TestCase):
         t.sources["bybit"].down = True
         t.price("BTC")
         self.assertFalse(self.state(t)["ready"])
-        self.assertIn("The last time it was asked, at ", self.state(t)["problem"])
+        self.assertIn("It hasn't answered since it failed at ", self.state(t)["problem"])
         t.sources["bybit"].down = False
         t.price("BTC")
         self.assertEqual((self.state(t)["ready"], "problem" in self.state(t)), (True, False))
@@ -46,7 +46,7 @@ class Outages(unittest.TestCase):
         t.clock.now += 20
         failed = {"last_answer": "2026-12-22T08:22:00Z", "last_error": "Couldn't reach bybit",
                   "last_error_time": "2026-12-22T08:23:00Z"}
-        why = "The last time it was asked, at 2026-12-22T08:23:00Z: Couldn't reach bybit"
+        why = "It hasn't answered since it failed at 2026-12-22T08:23:00Z: Couldn't reach bybit"
         self.assertEqual(t.status(), {
             "time": "2026-12-22T08:23:20Z", "sources": [{**fresh, "ready": False, "problem": why, **failed}],
             "broken_sources": [], "data_folder": home,

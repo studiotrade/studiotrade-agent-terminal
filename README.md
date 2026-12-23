@@ -61,7 +61,7 @@ Tesla and explain the answer to me, including any warnings and anything
 that's missing.
 ```
 
-It needs Python 3.11 or newer. There's nothing else to install, and most prices work without an account.
+It needs Python 3.11 or newer. Most prices work without an account.
 
 ### Use it from Python
 
@@ -71,7 +71,7 @@ from agent_terminal import Terminal
 answer = Terminal().price("TSLA")
 ```
 
-While `agent-terminal serve` is running, other programs on your computer can ask it too, at `http://127.0.0.1:8125/v1/price?target=TSLA`. There's no password, so any program or person using that computer can read it and change your watches. Only run it on a computer that's just yours.
+While `agent-terminal serve` is running, other programs on your computer can ask it too, at `http://127.0.0.1:8125/v1/price?target=TSLA`. There's no password, so any program or person using that computer can read it, change your watches and take your alerts. Only run it on a computer that's just yours.
 
 ### Real share prices
 
@@ -89,7 +89,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | `options` | Every expiry at a glance, or the prices, volatility and Greeks for one |
 | `odds` | The odds of a price touching a level or ending beyond it, next to what options say |
 | `watch` | Wakes your agent when a price crosses a level, or when the data stops |
-| `status` | What's set up, what failed the last time it was asked, and whether the US market is open |
+| `status` | What's set up, what's failing, and whether the US market is open |
 
 | Source | What it covers | Account |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and K
 These promises cover the sources that come with it, not ones you add.
 
 - **It can't trade.** There's no code in it that places an order. It also refuses Alpaca keys for real-money accounts.
-- **There are no outside packages.** It only uses what comes with Python, so there's nobody else's code to trust.
+- **There are no outside packages.** It only uses Python's own code, so there's nobody else's to trust.
 - **It stays on your computer.** There's no Studiotrade server and no tracking. It only talks to the sources above.
 - **You can add your own sources.** Those run with full access to your computer, so only add code you've read.
 

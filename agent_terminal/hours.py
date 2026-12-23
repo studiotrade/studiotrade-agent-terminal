@@ -3,8 +3,10 @@
 It can't know about one-off closures, such as a national day of mourning.
 """
 
+import sys
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta, tzinfo
+from pathlib import Path
 from typing import NoReturn
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -17,7 +19,7 @@ class NoTimeZones(tzinfo):
 
     def utcoffset(self, _: datetime | None) -> NoReturn:
         raise TerminalError("no_time_zones", "This needs the time in New York, and this computer has no list of time "
-                            "zones. To add one, run: python3 -m pip install tzdata")
+                            f"zones. To add one, run: {Path(sys.executable).stem} -m pip install tzdata")
 
     dst = tzname = utcoffset
 

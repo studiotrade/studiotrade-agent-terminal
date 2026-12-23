@@ -207,6 +207,12 @@ class Odds(unittest.TestCase):
             {"what": "odds on crypto:BTC", "why": "No connected source has any open right now"}]))
         self.assertEqual(self.ask(question([line(0.5, above=110.0)]), by=None)["asset"], "crypto:BTC")
 
+    def test_nothing_open_doesnt_speak_for_a_source_that_failed(self):
+        self.t.sources["other"].down = True
+        answer = self.ask(question([line(0.5, above=110.0)], ends=NIGHT))
+        why = [entry["why"] for entry in answer["missing"]]
+        self.assertIn("None of the sources that answered has any open right now", why)
+
     def test_how_many_lines_you_can_ask_for(self):
         for count in (1, 500):
             self.assertEqual(len(self.lines(line(0.3, above=110.0), lines=count)), 1)

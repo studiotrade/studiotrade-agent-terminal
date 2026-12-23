@@ -17,6 +17,7 @@ class Source:
     about = ""
     about_history = ""
     trades_usdt_for_dollars = False
+    knows_its_own_list = False
 
     def __init__(self, config: dict, fetch: Callable[..., Any] = fetch_json) -> None:
         self.config = config

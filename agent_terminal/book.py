@@ -1,6 +1,7 @@
 """Order books, and what a trade of a given size would cost."""
 
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import TYPE_CHECKING
 
 from . import feed
@@ -28,10 +29,7 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
         raise TerminalError("not_available", f"No connected source has an order book for {asset}")
 
     def one(market: Market) -> Book | Exception:
-        try:
-            return feed.book(terminal, market)
-        except Exception as error:
-            return error
+        return feed.attempt(partial(feed.book, terminal, market))
 
     rows, missing, worth = [], unsure, dollars(terminal, {market.unit for market in markets})
     with ThreadPoolExecutor(8) as pool:

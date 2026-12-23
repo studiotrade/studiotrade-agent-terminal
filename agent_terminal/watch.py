@@ -49,6 +49,7 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
     market = busiest(terminal, asset, markets)
     if market.kind == Kind.OFFICIAL:
         raise TerminalError("bad_watch", f"{market.id} is only published once a day, so there's nothing to wait for")
+    _old_after(terminal, market)
     quote = terminal.quote(market)
     if isinstance(quote, Exception) or quote.price is None:
         raise TerminalError("no_price", f"Can't watch {market.id} yet: {quote}")

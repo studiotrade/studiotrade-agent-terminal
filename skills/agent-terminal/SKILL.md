@@ -11,7 +11,7 @@ If you have the terminal's MCP tools, use those instead. If `agent-terminal` isn
 ## Ask it things
 
 ```bash
-agent-terminal status                                   # what's set up, and what failed last time
+agent-terminal status                                   # what's set up, and what's failing
 agent-terminal find tesla
 agent-terminal price TSLA
 agent-terminal price BTC --futures                      # include dated futures

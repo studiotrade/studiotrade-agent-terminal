@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from itertools import takewhile
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -41,12 +42,14 @@ def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None,
     named = ONLY_ODDS.get(target.strip().upper(), target)
     asset, _, unsure = (named, [], []) if named in ONLY_ODDS.values() else terminal.catalog.resolve(target)
     found, missing = _everything(terminal, asset)
+    nobody = "None of the sources that answered has any open right now" if missing else \
+        "No connected source has any open right now"
     missing = unsure + missing
     days = _by_day([replace(question, lines=[line for line in question.lines if line.ends > terminal.now()])
                     for question in found if pays_on in (None, question.pays_on)])
     if not days:
         return terminal.answer({"asset": asset, "questions": []}, [], [*missing, {
-            "what": f"odds on {asset}", "why": "No connected source has any open right now"}])
+            "what": f"odds on {asset}", "why": nobody}])
     if by is None:
         return terminal.answer({"asset": asset, "dates": [_overview(day, days[day]) for day in days]}, [], missing)
     if by not in days:
@@ -63,10 +66,7 @@ def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None,
 
 def _everything(terminal: "Terminal", asset: str) -> tuple[list[Question], list[dict]]:
     def one(source: str) -> list[Question] | Exception | None:
-        try:
-            return feed.questions(terminal, source, asset)
-        except Exception as error:
-            return error
+        return feed.attempt(partial(feed.questions, terminal, source, asset))
 
     names = [source.name for source in terminal.sources.values() if not source.problem()]
     found, missing = [], []
@@ -171,10 +171,7 @@ def _smiles(terminal: "Terminal", asset: str) -> tuple[list[Smile], list[dict]]:
     smiles, missing = [], []
 
     def one(place: int) -> Chain | Exception:
-        try:
-            return feed.chain(terminal, markets[place])
-        except Exception as error:
-            return error
+        return feed.attempt(partial(feed.chain, terminal, markets[place]))
 
     with ThreadPoolExecutor(8) as pool:
         for market, chain in zip(markets, pool.map(one, range(len(markets))), strict=True):

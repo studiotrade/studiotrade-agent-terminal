@@ -3,6 +3,7 @@
 import statistics
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+from functools import partial
 from typing import TYPE_CHECKING
 
 from . import events, feed
@@ -24,10 +25,7 @@ def options(terminal: "Terminal", target: str, expiry: str | None, strikes: int,
     asset, markets, unsure = terminal.catalog.resolve(target, options=True)
 
     def one(market: Market) -> Chain | Exception:
-        try:
-            return feed.chain(terminal, market)
-        except Exception as error:
-            return error
+        return feed.attempt(partial(feed.chain, terminal, market))
 
     rows, missing, warnings, dates = [], unsure, [], set()
     with ThreadPoolExecutor(8) as pool:

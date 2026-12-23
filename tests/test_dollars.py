@@ -9,6 +9,8 @@ from agent_terminal.sources import load_sources
 
 from .fakes import CLOSED_AT, NIGHT, TESLA, market, terminal
 
+WORTH = "USDT was worth $0.9900 in the last minute, and comparisons use that."
+
 
 class Dollars(unittest.TestCase):
     def setUp(self):
@@ -32,7 +34,7 @@ class Dollars(unittest.TestCase):
         self.assertEqual((rows["bybit:TSLAUSDT"]["price"], rows["bybit:TSLAUSDT"]["price_usd"]), (400.0, 396.0))
         self.assertEqual([row["vs_real_pct"] for row in rows.values()], [0.0, 0.0])
         self.assertNotIn("price_usd", rows["other:TSLA"])
-        self.assertIn("USDT is worth $0.9900 right now, and comparisons use that.", answer["warnings"])
+        self.assertIn(WORTH, answer["warnings"])
 
     def test_the_cheapest_place_to_buy_is_the_cheapest_in_dollars(self):
         answer = self.t.book("BTC", size=1)
@@ -53,12 +55,12 @@ class Dollars(unittest.TestCase):
 
     def test_any_source_can_say_what_its_worth_when_the_usual_ones_cant(self):
         self.t.sources["bybit"].trades_usdt_for_dollars = True
-        self.assertIn("USDT is worth $0.9900 right now, and comparisons use that.", self.t.price("TSLA")["warnings"])
+        self.assertIn(WORTH, self.t.price("TSLA")["warnings"])
 
     def test_only_usdt_says_what_usdt_is_worth(self):
         self.coins.rows.reverse()
         self.coins.prices = {"coins:USDT": 0.99, "coins:BTC": 100.5}
-        self.assertIn("USDT is worth $0.9900 right now, and comparisons use that.", self.t.price("TSLA")["warnings"])
+        self.assertIn(WORTH, self.t.price("TSLA")["warnings"])
 
     def test_coinbase_and_bybit_are_asked_first_and_only_once(self):
         built_in, _ = load_sources({})
@@ -83,7 +85,7 @@ class Dollars(unittest.TestCase):
         self.assertEqual({row["market"]: row["vs_median_pct"] for row in answer["markets"]},
                          {"coins:BTC": 0, "coins:BTC-T": 0, "coins:BTC-C": 0})
         self.assertEqual(answer["warnings"], [
-            "USDT is worth $0.9900 right now, and comparisons use that. USDC is counted as one dollar."])
+            "USDT was worth $0.9900 in the last minute, and comparisons use that. USDC is counted as one dollar."])
 
     def test_one_market_beside_the_real_share_is_compared_in_dollars_too(self):
         self.t.sources["other"].rows = []
@@ -102,7 +104,7 @@ class Dollars(unittest.TestCase):
     def test_an_old_price_or_one_with_no_time_doesnt_say_what_its_worth(self):
         nobody = "USDT is counted as one dollar, because no source has a price for it right now."
         usual = self.coins.quote
-        for age, note in ((60, "USDT is worth $0.9900 right now, and comparisons use that."), (61, nobody), (None, nobody)):
+        for age, note in ((60, WORTH), (61, nobody), (None, nobody)):
             self.t.store.save("usdt", 0, 0)
             self.coins.quote = lambda asked, age=age: replace(usual(asked), time=None if age is None else NIGHT - age)
             self.assertIn(note, " ".join(self.t.book("BTC", size=1)["warnings"]), age)
