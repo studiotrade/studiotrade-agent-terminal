@@ -163,7 +163,6 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
 
     An event keeps coming, with the same number, until `passed_on` says an answer with it has been written.
     """
-    worker.taken = []
     end, stop = time.monotonic() + seconds, worker.stop or threading.Event()
     db = terminal.store.db
     while True:

@@ -72,7 +72,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
-            self.wfile.flush()
             watch.passed_on(self.terminal)
 
     def _hung_up(self) -> bool:

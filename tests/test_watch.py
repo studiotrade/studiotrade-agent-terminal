@@ -282,6 +282,11 @@ class SeveralWatches(unittest.TestCase):
         self.assertEqual(self.happened(), [(1, "crossed")])
         self.assertEqual(watch.worker.taken, [])
 
+    def test_passing_on_one_alert_leaves_another_thats_waiting(self):
+        self.set(111, 61)
+        self.assertEqual(self.happened(1), [(1, "crossed")])
+        self.assertEqual(self.happened(), [(2, "crossed")])
+
     def test_only_the_one_that_cant_see_its_market_says_so(self):
         self.other.down = True
         self.t.clock.now += 400
