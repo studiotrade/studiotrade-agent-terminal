@@ -77,8 +77,9 @@ class CentralBanks(unittest.TestCase):
 
     def test_a_late_figure_says_how_late(self):
         self.assertEqual(self.t.price("chile")["warnings"],
-                         ["This figure is 64 days old. Anything decided since then isn't in it."])
-        self.assertEqual(self.t.price("pboc")["warnings"], [])
+                         ["This figure is 64 days old, and the BIS can take over a week to show a change. If there's been a "
+                          "decision since 2026-10-19, check the central bank's own site."])
+        self.assertIn("This figure is 4 days old, and the BIS can take over a week", self.t.price("pboc")["warnings"][0])
 
     def test_history_is_oldest_first_and_only_as_long_as_asked(self):
         self.assertEqual([row["close"] for row in self.t.history("boj", limit=2)["rows"]], [1.0, 1.25])

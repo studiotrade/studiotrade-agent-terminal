@@ -57,8 +57,18 @@ def closing_time(moment: float) -> float:
     return datetime.combine(day, _close(day), NEW_YORK).timestamp()
 
 
+def in_words(session: dict) -> str:
+    """What's going on in New York when the regular session isn't open."""
+    return {"pre_market": "Regular US trading hasn't started, but early trading is on, so real shares are moving.",
+            "after_hours": "Regular US trading is over, but after-hours trading is on, so real shares are still moving.",
+            }.get(session["trading"], "The US market is closed.")
+
+
 def us_session(now: float) -> dict:
-    """Is the regular session open, and when did it last close or next open?"""
+    """Is the regular session open, and when did it last close or next open? Early trading starts at 4 am.
+
+    After-hours trading runs until 8 pm, or 5 pm when the market shuts early.
+    """
     here = datetime.fromtimestamp(now, NEW_YORK)
 
     def at(day: date, clock: time) -> datetime:
@@ -66,12 +76,17 @@ def us_session(now: float) -> dict:
 
     today = here.date()
     if _trading_day(today) and at(today, time(9, 30)) <= here < at(today, _close(today)):
-        return {"open": True, "closes": iso(at(today, _close(today)).timestamp())}
+        return {"open": True, "trading": "regular", "closes": iso(at(today, _close(today)).timestamp())}
     day = today
     while not (_trading_day(day) and at(day, _close(day)) <= here):
         day -= timedelta(days=1)
     following = today
     while not (_trading_day(following) and at(following, time(9, 30)) > here):
         following += timedelta(days=1)
-    return {"open": False, "closed": iso(at(day, _close(day)).timestamp()),
+    trading = "closed"
+    if _trading_day(today) and at(today, time(4)) <= here < at(today, time(9, 30)):
+        trading = "pre_market"
+    elif _trading_day(today) and at(today, _close(today)) <= here < at(today, time(20 if _close(today).hour == 16 else 17)):
+        trading = "after_hours"
+    return {"open": False, "trading": trading, "closed": iso(at(day, _close(day)).timestamp()),
             "opens": iso(at(following, time(9, 30)).timestamp())}

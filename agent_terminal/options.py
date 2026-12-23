@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from . import events, feed
 from .errors import TerminalError
-from .hours import us_session
+from .hours import in_words, us_session
 from .model import Chain, Market, Option, Side, iso
 from .prices import OLD_AFTER_SECONDS
 from .text import say, span, tidy
@@ -63,8 +63,7 @@ def options(terminal: "Terminal", target: str, expiry: str | None = None, strike
                             choices=sorted(dates))
     session = us_session(terminal.now()) if any(market.region == "US" for market in markets) else {"open": True}
     if not session["open"]:
-        warnings.append("The US market is closed, so these are trading without the real share. "
-                        f"It reopens at {session['opens']}.")
+        warnings.append(f"{in_words(session)} Regular trading opens at {session['opens']}.")
     changes, unknown = events.notes(terminal, markets)
     return terminal.answer({"asset": asset, "options": rows}, changes + warnings, missing + unknown)
 
