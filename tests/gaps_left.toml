@@ -141,6 +141,7 @@ breaks = [
     '''agent_terminal/service.py Handler.do_POST: `0 <= length <= 65536` became `0 <= length < 65536`''',
     '''agent_terminal/text.py span: `seconds >= size * 1.5` became `seconds > size * 1.5`''',
     '''agent_terminal/watch.py wait: `next_look <= time.monotonic() < end` became `next_look <= time.monotonic() <= end`''',
+    '''agent_terminal/watch.py wait: `time.monotonic() >= began + FIRST_LOOK_SECONDS` became `time.monotonic() > began + FIRST_LOOK_SECONDS`''',
 ]
 
 [[left]]
