@@ -23,6 +23,12 @@ class History(unittest.TestCase):
         t.sources["bybit"].prices = {"bybit:BTCUSDT": 5e4}
         self.assertEqual(t.history("BTC", funding=True, limit=3)["funding_hours"], 8)
 
+    def test_a_payment_sent_twice_is_counted_once(self):
+        t = one_market()
+        t.sources["bybit"].rates = [Rate(time=NIGHT - hours * 3600, rate=0.0001) for hours in (16, 8, 8)]
+        answer = t.history("BTC", funding=True, limit=3)
+        self.assertEqual((len(answer["rows"]), answer["funding_hours"], answer["average_yearly_pct"]), (2, 8.0, 10.95))
+
     def test_what_funding_adds_up_to_in_a_year_even_if_it_started_being_paid_more_often(self):
         t = one_market()
         t.sources["bybit"].rates = [Rate(time=3600 * hour, rate=rate) for hour, rate in

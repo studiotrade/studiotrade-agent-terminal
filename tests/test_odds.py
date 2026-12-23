@@ -245,6 +245,18 @@ class Odds(unittest.TestCase):
         self.assertEqual((row["options_used"], [line["options_chance"] for line in row["lines"]]),
                          ("bybit:options/BTC expiring 2027-01-01T08:00:00Z", clean))
 
+    def test_options_on_something_worth_cents_count_like_any_other(self):
+        dear, = self.lines(line(0.5, above=110.0))
+        self.t.sources["bybit"].contracts = {"bybit:options/BTC": [
+            replace(option, forward=0.5, strike=option.strike / 200) for option in smile()]}
+        cheap, = self.lines(line(0.5, above=0.55))
+        self.assertEqual(cheap["options_chance"], dear["options_chance"])
+
+    def test_options_with_no_forward_price_say_nothing(self):
+        self.t.sources["bybit"].contracts = {"bybit:options/BTC": [replace(option, forward=0.0) for option in smile()]}
+        said, = self.lines(line(0.5, above=110.0))
+        self.assertEqual((said["chance"], said.get("options_chance")), (0.5, None))
+
     def test_options_say_nothing_at_either_end_of_their_strikes(self):
         lines = [line(0.1, below=80.0), line(0.1, below=75.0), line(0.1, above=120.0), line(0.5, above=75.0, below=110.0)]
         for pays_on in (PaysOn.SETTLE, PaysOn.TOUCH):

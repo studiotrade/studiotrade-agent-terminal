@@ -25,6 +25,9 @@ def ratio(terminal: "Terminal", top: str, bottom: str, interval: str, limit: int
         raise TerminalError("same_thing", f"{top} and {bottom} are both {over}. Use price to compare its markets.")
     one, two = _pair(terminal, (over, over_markets), (under, under_markets))
     top_now, bottom_now, every, now = _now(terminal, one), _now(terminal, two), INTERVALS[interval], terminal.now()
+    if not bottom_now["price"]:
+        raise TerminalError("not_available", f"{two.id} is at zero right now, so nothing can be divided by it")
+    current = top_now["price"] / bottom_now["price"]
     first, second = ({candle.time: candle for candle in feed.candles(terminal, market, interval, limit)}
                      for market in (one, two))
     shared = sorted(first.keys() & second.keys())
@@ -32,7 +35,6 @@ def ratio(terminal: "Terminal", top: str, bottom: str, interval: str, limit: int
     zeros = len(shared) - len(both)
     past = {time: first[time].close / second[time].close for time in both}
     done = {time for time in both if finished(first[time], every, now) and finished(second[time], every, now)}
-    current = top_now["price"] / bottom_now["price"]
     rows = [{"time": iso(time), "ratio": tidy(value), "complete": time in done} for time, value in past.items()]
     return terminal.answer({"ratio": tidy(current), "top": top_now, "bottom": bottom_now, "interval": interval,
                             **_range(current, [value for time, value in past.items() if time in done]),
@@ -42,12 +44,11 @@ def ratio(terminal: "Terminal", top: str, bottom: str, interval: str, limit: int
 
 def _now(terminal: "Terminal", market: Market) -> dict:
     quote = terminal.quote(market)
-    if isinstance(quote, Exception) or not quote.price:
-        problem = say(quote) if isinstance(quote, Exception) else "Nobody is quoting one."
-        raise TerminalError("no_price", f"{market.id} has no price right now. {problem}")
+    if isinstance(quote, Exception):
+        raise TerminalError("no_price", f"{market.id} has no price right now. {say(quote)}")
     age = None if quote.time is None else round(max(terminal.now() - quote.time, 0), 1)
-    return {"asset": market.asset, "market": market.id, "kind": market.kind, "unit": market.unit, "price": tidy(quote.price),
-            "time": iso(quote.time), "age_seconds": age}
+    return {"asset": market.asset, "market": market.id, "kind": market.kind, "unit": market.unit,
+            "price": tidy(quote.price or 0), "time": iso(quote.time), "age_seconds": age}
 
 
 def _pair(terminal: "Terminal", *sides: tuple[str, list[Market]]) -> tuple[Market, Market]:

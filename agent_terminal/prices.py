@@ -17,6 +17,7 @@ OLD_AFTER_SECONDS = 60
 OLD_FIGURE_SECONDS = 5 * 86400
 FAR_APART_PCT = 10
 WIDE_PCT = 1
+IN_POINTS = {"yield", "rate", "borrow"}
 NOTHING_REAL = {
     "commodity": "These are contracts on crypto exchanges, and their data doesn't say if they follow spot or which "
                  "futures month.",
@@ -85,19 +86,20 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
             warnings.append(f"{row['market']} has a {gap:.1f}% gap between buyers and sellers, so its price is a guess.")
     base, compared = (real["price"], "vs_real_pct") if real else (statistics.median(prices), "vs_median_pct") \
         if len(prices) > 2 else (None, "")
-    official = asset.startswith("yield:")
-    if base and official:
+    in_points, bond = asset.split(":")[0] in IN_POINTS, asset.startswith("yield:")
+    if base is not None and in_points:
         for row in rows:
             row["vs_official_points" if real else "vs_median_points"] = round(row["price"] - base, 4)
     elif base:
         for row in rows:
             row[compared] = round((in_dollars[row["market"]] / base - 1) * 100, 3)
-    if not official:
-        warnings += strangers(in_dollars, real["price"] if real else None)
-    elif rows:
+    if not in_points:
+        truth = "real share" if asset.startswith("stock:") else "official figure"
+        warnings += strangers(in_dollars, real["price"], truth) if real else strangers(in_dollars)
+    if bond and rows:
         warnings.append("These perps are priced as the yield itself, so buying one gains when the yield rises. "
                         "That's when bonds fall.")
-    if official and real and rows:
+    if bond and real and rows:
         warnings.append(f"The official yield is {span(real['age_seconds'])} old and only comes out once a business day, "
                         "so a gap may just be news since then.")
     if real and real["market"].startswith("bis:"):
@@ -114,7 +116,7 @@ def _compare(terminal: "Terminal", asset: str, region: str, rows: list[dict], re
         missing.append({"what": f"the real price behind {asset}", "why": f"No connected source has it. {why}"})
     if asset.startswith("stock:"):
         warnings += _real_share(terminal, real, missing, region)
-    return warnings + (worth.note(units) if base and not official else [])
+    return warnings + (worth.note(units) if base and not in_points else [])
 
 
 def _real_share(terminal: "Terminal", real: dict | None, missing: list[dict], region: str) -> list[str]:
@@ -166,7 +168,7 @@ def busiest(terminal: "Terminal", asset: str, markets: list[Market]) -> Market:
     return best
 
 
-def strangers(prices: dict[str, float], real: float | None = None) -> list[str]:
+def strangers(prices: dict[str, float], real: float | None = None, called: str = "middle price") -> list[str]:
     """Markets priced so differently that they're probably not the same thing."""
     if not real and not any(prices.values()):
         return []
@@ -177,6 +179,6 @@ def strangers(prices: dict[str, float], real: float | None = None) -> list[str]:
     middle = real or statistics.median(prices.values())
     if not middle:
         return ["The middle price is zero, so how far apart these are can't be given as a percentage."]
-    return [f"{market} is {(price / middle - 1) * 100:+.0f}% from the {'real share' if real else 'middle price'}. "
+    return [f"{market} is {(price / middle - 1) * 100:+.0f}% from the {called}. "
             "It may not track the same thing." for market, price in prices.items()
             if abs(price / middle - 1) * 100 > FAR_APART_PCT]
