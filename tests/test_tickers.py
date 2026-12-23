@@ -2,6 +2,7 @@
 
 import unittest
 from dataclasses import replace
+from unittest import mock
 
 from agent_terminal import watch
 from agent_terminal.errors import TerminalError
@@ -16,6 +17,8 @@ WELL_KNOWN = {
     "CAKE": "Cheesecake Factory", "CAT": "Caterpillar", "COMP": "Compass", "CVX": "Chevron", "DASH": "DoorDash",
     "EDU": "New Oriental Education", "F": "Ford", "FLR": "Fluor", "FOX": "Fox", "G": "Genpact", "H": "Hyatt",
     "M": "Macy's", "MET": "MetLife", "META": "Meta Platforms", "NMR": "Nomura", "O": "Realty Income", "OPEN": "Opendoor",
+    "ABT": "Abbott", "AXS": "Axis Capital", "BILL": "BILL", "CC": "Chemours", "CFG": "Citizens Financial",
+    "CP": "Canadian Pacific", "RARE": "Ultragenyx", "SKY": "Champion Homes", "ZETA": "Zeta Global",
     "S": "SentinelOne", "SNX": "TD Synnex", "STX": "Seagate Technology", "SUN": "Sunoco", "T": "AT&T",
     "TEL": "TE Connectivity", "TREE": "LendingTree", "W": "Wayfair", "WAL": "Western Alliance", "WELL": "Welltower"}
 COINS = {"F": "SynFutures", "T": "Threshold", "BTC": "Bitcoin", "ETH": "Ethereum", "ZORA": "Zora", "NOTAUS": ""}
@@ -95,8 +98,22 @@ class CoinOrShare(unittest.TestCase):
         t = coins(shares=(76.1, NIGHT))
         t.sources["alpaca"].down = True
         self.assertEqual([entry["what"] for entry in t.price("ZORA")["missing"]], ["whether ZORA is also a US share"])
-        t.sources["alpaca"].down = False
-        self.assertEqual(self.refused(t, "ZORA").code, "which_one")
+        t.sources["alpaca"].quote = mock.Mock(side_effect=TerminalError("unreachable", "Gone"))
+        t.clock.now += 59
+        t.price("ZORA")
+        t.sources["alpaca"].quote.assert_not_called()
+        t.clock.now += 2
+        t.price("ZORA")
+        t.sources["alpaca"].quote.assert_called_once()
+
+    def test_asking_for_a_share_without_a_key_says_it_needs_one(self):
+        t = coins(shares=(76.1, NIGHT))
+        t.sources["alpaca"].key = False
+        refused = self.refused(t, "stock:F")
+        self.assertEqual((refused.code, str(refused)),
+                         ("not_found", "No market found for 'stock:F'. alpaca might have it. Needs a key"))
+        answer = t.find("stock:F")
+        self.assertEqual((answer["found"], answer["missing"]), ([], [{"what": "stock:F on alpaca", "why": "Needs a key"}]))
 
     def test_a_name_too_long_for_a_share_needs_no_note(self):
         self.assertEqual(coins().price("NOTAUS")["missing"], [])
@@ -106,6 +123,26 @@ class CoinOrShare(unittest.TestCase):
         t.sources["alpaca"].key = False
         self.assertEqual(self.refused(t, "F").details["choices"][1], {"asset": "stock:F", "name": "Ford", "markets": 0})
         self.assertEqual([entry["what"] for entry in t.price("ZORA")["missing"]], ["whether ZORA is also a US share"])
+
+    def test_an_unexpected_answer_about_the_share_leaves_the_coin(self):
+        t = coins(shares=(76.1, NIGHT))
+        t.sources["alpaca"].quote = lambda market: {}["price"]
+        self.assertEqual([entry["what"] for entry in t.price("ZORA")["missing"]], ["whether ZORA is also a US share"])
+
+    def test_a_ticker_that_only_starts_a_coins_name_could_be_a_share_too(self):
+        rows = [market("bybit:NIULAIUSDT", "crypto:NIULAI", name="Niu Lai"),
+                market("bybit:TRXUSDT", "crypto:TRX", name="Tron")]
+        t = terminal(bybit=rows, shares=(76.1, NIGHT))
+        t.sources["bybit"].prices = {"bybit:NIULAIUSDT": 0.01, "bybit:TRXUSDT": 0.3}
+        self.assertEqual([row["asset"] for row in self.refused(t, "NIU").details["choices"]], ["crypto:NIULAI", "stock:NIU"])
+        self.assertEqual(t.price("tron")["asset"], "crypto:TRX", "one of the biggest coins is never a question")
+        t.sources["alpaca"].key = False
+        self.assertEqual(t.price("NIU")["missing"], [{
+            "what": "whether NIU is also a US share",
+            "why": "This is crypto:NIULAI. If you meant a share, ask for stock:NIU."}])
+
+    def test_the_name_of_a_market_isnt_taken_for_a_share(self):
+        self.assertEqual(coins(shares=(76.1, NIGHT)).price("FUSDT")["asset"], "crypto:F")
 
     def test_find_shows_the_share_as_well(self):
         self.assertEqual([(row["asset"], row.get("name")) for row in coins().find("F")["found"]],
@@ -133,6 +170,19 @@ class OnlyWhatWasChecked(unittest.TestCase):
         self.assertEqual(t.find("alpaca:MADE_UP")["found"], [])
         self.assertEqual(t.price("alpaca:HYG")["real"]["link"], "confirmed")
 
+    def test_shares_with_unusual_tickers_are_found(self):
+        t = terminal(shares=(76.1, NIGHT))
+        self.assertEqual((self.link(t, "alpaca:BAC.PRL"), self.link(t, "alpaca:BRK-B")), (["confirmed"], ["confirmed"]))
+
+    def test_an_outage_leaves_an_exact_share_unchecked(self):
+        t = terminal(shares=(76.1, NIGHT))
+        t.sources["alpaca"].down = True
+        self.assertEqual(self.link(t, "alpaca:HYG"), ["unchecked"])
+
+    def test_a_share_that_was_just_checked_says_so(self):
+        found = coins(shares=(76.1, NIGHT)).find("ZORA")["found"]
+        self.assertEqual([m["link"] for m in found[1]["markets"]], ["confirmed"])
+
 
 class OneMarketOneSource(unittest.TestCase):
     def setUp(self):
@@ -149,6 +199,30 @@ class OneMarketOneSource(unittest.TestCase):
         self.assertEqual(self.asked, ["one"])
         self.assertEqual(len(self.t.price("BTC")["markets"]), 3)
         self.assertEqual(sorted(self.asked), ["one", "three", "two"])
+
+    def test_every_command_that_can_do_with_one_source_does(self):
+        self.t.sources["one"].books = {"one:BTC": {"bids": [(99.0, 1.0)], "asks": [(101.0, 1.0)]}}
+        self.t.sources["three"].trades_usdt_for_dollars = False
+        self.t.find("one:BTC")
+        self.t.history("one:BTC")
+        self.assertEqual(self.asked, ["one"])
+        self.t.book("one:BTC", usd=10)
+        self.assertEqual(sorted(self.asked), ["one", "two"], "it needs to know what USDT is worth")
+
+    def test_an_outage_isnt_mentioned_once_its_over(self):
+        self.t.sources["two"].down = True
+        self.assertEqual([entry["what"] for entry in self.t.price("BTC")["missing"]], ["markets on two"])
+        self.t.clock.now += 5 * 3600
+        self.assertEqual(self.t.price("one:BTC")["missing"], [])
+
+    def test_a_market_whose_id_doesnt_start_with_its_sources_name_is_found(self):
+        t = terminal(mine=[market("mine:ETH", "crypto:ETH")])
+        t.sources["mine"].rows = [replace(t.sources["mine"].rows[0], id="theirs:ETH")]
+        t.sources["mine"].prices = {"theirs:ETH": 5.0}
+        watch.add(t, "ETH", above=10, below=None)
+        t.clock.now += 5
+        t.sources["mine"].prices = {"theirs:ETH": 50.0}
+        self.assertEqual([event["what"] for event in watch.wait(t, None, 0)["events"]], ["crossed"])
 
     def test_a_source_thats_down_isnt_waited_for_or_mentioned(self):
         self.t.sources["two"].down = True

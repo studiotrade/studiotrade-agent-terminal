@@ -45,6 +45,7 @@ class Source(base.Source):
     name = "bybit"
     about = ("Perpetuals, futures, spot, options and borrowing rates. No account needed. "
              "Blocked in the US and mainland China.")
+    trades_usdt_for_dollars = True
 
     def _get(self, path: str, **query: Any) -> dict:
         return self._ask(API + path, **query)

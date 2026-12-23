@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import quote as escape
 from urllib.parse import urlencode
 
-from ..errors import TerminalError
+from ..errors import NOT_THERE, TerminalError
 from ..hours import closing_time
 from ..model import Candle, Kind, Link, Market, Quote, TimeFrom, Unit, from_iso, iso, number
 from . import base
@@ -58,7 +58,10 @@ class Source(base.Source):
                       link=Link.UNCHECKED, name=name, region=region)
 
     def quote(self, market: Market) -> Quote:
-        """A free key gets IEX straight away and the whole market 15 minutes late. Use whichever traded last."""
+        """A free key gets IEX straight away and the whole market 15 minutes late. Use whichever traded last.
+
+        If one feed doesn't know a share and the other didn't answer, we don't know either.
+        """
         trades, problems = [], []
         for feed, note in FEEDS.items():
             try:
@@ -69,6 +72,7 @@ class Source(base.Source):
             if trade.get("t") and number(trade.get("p")):
                 trades.append((from_iso(trade["t"]), float(trade["p"]), note))
         if not trades:
+            problems.sort(key=lambda problem: problem.code in NOT_THERE)
             raise problems[0] if problems else TerminalError("no_price", f"Alpaca has no trades for {market.symbol}")
         when, price, note = max(trades)
         return Quote(market=market.id, time=when, time_from=TimeFrom.LAST_TRADE, last=price, note=note)

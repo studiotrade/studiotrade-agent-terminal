@@ -36,8 +36,8 @@ def dollars(terminal: "Terminal", units: set[str]) -> Dollars:
     saved = terminal.store.load("usdt", OLD_AFTER_SECONDS, terminal.now())
     if saved:
         return Dollars(saved)
-    markets = [market for market in terminal.catalog.assets().get("crypto:USDT", [])
-               if market.unit == Unit.USD and market.kind == Kind.SPOT]
+    markets = [market for market in terminal.catalog.markets_for_usdt()
+               if market.asset == "crypto:USDT" and market.unit == Unit.USD and market.kind == Kind.SPOT]
     quotes = [quote for _, quote in terminal.quotes(markets) if isinstance(quote, Quote) and quote.bid and quote.ask
               and quote.time is not None and terminal.now() - quote.time <= OLD_AFTER_SECONDS]
     if not quotes:
