@@ -39,8 +39,9 @@ class Coinbase(unittest.TestCase):
 
     def test_history_is_the_newest_rows_at_the_length_asked_for(self):
         source = self.source(candles=[[time, 1, 5, 2, 3, 9] for time in (180, 120, 60)])
-        self.assertEqual([row.time for row in source.history(BTC, "1h", 2)], [120, 180])
-        self.assertEqual(self.asked, ["/BTC-USD/candles?granularity=3600"])
+        for interval, seconds in (("1m", 60), ("5m", 300), ("15m", 900), ("1h", 3600), ("1d", 86400)):
+            self.assertEqual([row.time for row in source.history(BTC, interval, 2)], [120, 180])
+            self.assertEqual(self.asked.pop(), f"/BTC-USD/candles?granularity={seconds}")
         with self.assertRaises(TerminalError) as caught:
             source.history(BTC, "4h", 2)
         self.assertEqual(caught.exception.details["intervals"], ["15m", "1d", "1h", "1m", "5m"])
@@ -57,12 +58,16 @@ class Coinbase(unittest.TestCase):
         quote = self.quote()
         self.assertEqual((quote.bid, quote.ask, quote.last, quote.volume_24h_usd), (99.5, 100.5, 100, 2000))
         self.assertEqual((quote.market, iso(quote.time)), ("coinbase:BTC-USD", "2026-12-22T08:22:00Z"))
+        self.assertEqual(self.asked, ["/BTC-USD/book?level=1", "/BTC-USD/ticker"])
 
     def test_what_it_leaves_out_stays_missing(self):
         quote = self.quote(bids=[], asks=[], volume=None)
         self.assertEqual((quote.bid, quote.ask, quote.last, quote.volume_24h_usd), (None, None, 100, None))
+        quote = self.quote(price=None)
+        self.assertEqual((quote.bid, quote.last, quote.volume_24h_usd), (99.5, None, None))
 
     def test_the_order_book(self):
         book = self.source(book={"bids": [["99", "2", 1], ["98", "4", 7]], "asks": [["101", "3", 1]],
                                  "time": "2026-12-22T08:22:00Z"}).book(BTC)
         self.assertEqual((book.bids, book.asks, iso(book.time)), ([(99, 2), (98, 4)], [(101, 3)], "2026-12-22T08:22:00Z"))
+        self.assertEqual(self.asked, ["/BTC-USD/book?level=2"])
