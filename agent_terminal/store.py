@@ -12,7 +12,7 @@ SCHEMA = """
 create table if not exists notes (key text primary key, saved real not null, body text not null);
 create table if not exists watches (id integer primary key, target text not null, market text not null,
     rule text not null, level real, created real not null, last_seen real, last_price real,
-    silent integer not null default 0, done real);
+    silent integer not null default 0, done real, newest real);
 create table if not exists events (id integer primary key, watch integer not null, time real not null,
     body text not null, delivered real);
 """
@@ -32,6 +32,9 @@ class Store:
         self._local = threading.local()
         with self.db as db:
             db.executescript(SCHEMA)
+            db.execute("begin immediate")
+            if "newest" not in {column["name"] for column in db.execute("pragma table_info(watches)")}:
+                db.execute("alter table watches add column newest real")
 
     @property
     def db(self) -> sqlite3.Connection:
