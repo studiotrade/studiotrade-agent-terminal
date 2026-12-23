@@ -4,6 +4,7 @@ Some venues sell tokens in bundles, such as 1000PEPE. Everything is turned into 
 price and size of one here, so nothing past this door ever sees a bundle.
 """
 
+import json
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -11,14 +12,16 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, TypeVar
 
 from .errors import TerminalError
-from .model import Book, Candle, Chain, Event, Market, Question, Quote, Rate
+from .model import Book, Candle, Chain, Event, Market, Question, Quote, Rate, iso
 from .sources.base import Source
 from .text import say
 
 if TYPE_CHECKING:
     from .terminal import Terminal
 
+LINE_TIMES = ("ends", "time", "counting_since", "may_end_earlier")
 Answer = TypeVar("Answer")
+Dated = TypeVar("Dated")
 
 
 def attempt(ask: Callable[[], Answer]) -> Answer | Exception:
@@ -50,11 +53,23 @@ def _asking(terminal: "Terminal", source: str, always_asks: bool = True) -> Iter
         terminal.note(source)
 
 
+def _dated(thing: Dated, *times: str) -> Dated:
+    """Fails here if a time isn't one, such as milliseconds. Further in, it would stop every other source's answer too."""
+    for name in times or ("time",):
+        iso(getattr(thing, name))
+    return thing
+
+
+def _as_saved(market: Market) -> dict:
+    """Fails here if a market holds something that can't be saved."""
+    return json.loads(json.dumps(market.as_dict()))
+
+
 def listed(terminal: "Terminal", name: str) -> list[dict]:
     """Every market a source has. If the list isn't there, that's a failure, and not a ticker someone got wrong."""
     with _asking(terminal, name, always_asks=False) as source:
         try:
-            rows = [market.as_dict() for market in source.markets()]
+            rows = [_as_saved(market) for market in source.markets()]
         except TerminalError as error:
             if error.code != "not_found":
                 raise
@@ -66,7 +81,10 @@ def listed(terminal: "Terminal", name: str) -> list[dict]:
 
 def confirm(terminal: "Terminal", market: Market) -> Market:
     with _asking(terminal, market.source, always_asks=False) as source:
-        return source.confirm(market)
+        confirmed = Market(**_as_saved(source.confirm(market)))
+    if confirmed != market:
+        terminal.note(market.source)
+    return confirmed
 
 
 def quote(terminal: "Terminal", market: Market) -> Quote:
@@ -74,7 +92,7 @@ def quote(terminal: "Terminal", market: Market) -> Quote:
         return None if price is None else price / market.units
 
     with _asking(terminal, market.source) as source:
-        raw = source.quote(market)
+        raw = _dated(source.quote(market))
         return replace(raw, bid=one(raw.bid), ask=one(raw.ask), last=one(raw.last), mark=one(raw.mark))
 
 
@@ -85,7 +103,7 @@ def candles(terminal: "Terminal", market: Market, interval: str, limit: int) -> 
     with _asking(terminal, market.source) as source:
         return [replace(raw, open=one(raw.open), high=one(raw.high), low=one(raw.low), close=raw.close / market.units,
                         volume=None if raw.volume is None else raw.volume * market.units)
-                for raw in source.history(market, interval, limit)]
+                for raw in map(_dated, source.history(market, interval, limit))]
 
 
 def about_history(terminal: "Terminal", market: Market) -> str:
@@ -95,12 +113,12 @@ def about_history(terminal: "Terminal", market: Market) -> str:
 def rates(terminal: "Terminal", market: Market, limit: int) -> list[Rate]:
     """A source someone added might send the same moment twice."""
     with _asking(terminal, market.source) as source:
-        return list({rate.time: rate for rate in source.funding(market, limit)}.values())
+        return list({rate.time: rate for rate in map(_dated, source.funding(market, limit))}.values())
 
 
 def book(terminal: "Terminal", market: Market) -> Book:
     with _asking(terminal, market.source) as source:
-        raw = source.book(market)
+        raw = _dated(source.book(market))
         if not raw.bids or not raw.asks:
             raise TerminalError("one_sided", "One side is empty")
         if min(raw.bids[0][0], raw.asks[0][0]) <= 0:
@@ -114,7 +132,8 @@ def chain(terminal: "Terminal", market: Market) -> Chain:
     if market.units != 1:
         raise TerminalError("not_supported", f"{market.id} is priced in bundles, and options on those aren't supported yet")
     with _asking(terminal, market.source) as source:
-        return replace(source.options(market))
+        found = _dated(source.options(market))
+        return replace(found, options=[_dated(option, "expiry") for option in found.options])
 
 
 def questions(terminal: "Terminal", source: str, asset: str) -> list[Question] | None:
@@ -122,7 +141,8 @@ def questions(terminal: "Terminal", source: str, asset: str) -> list[Question] |
     known = [market for market in terminal.catalog.assets().get(asset, []) if market.source == source and market.units == 1]
     with _asking(terminal, source, always_asks=False) as venue:
         answer = venue.questions(asset, known)
-        found = None if answer is None else list(answer)
+        found = None if answer is None else [
+            replace(question, lines=[_dated(line, *LINE_TIMES) for line in question.lines]) for question in answer]
     if found is not None:
         terminal.note(source)
     return found
@@ -130,4 +150,7 @@ def questions(terminal: "Terminal", source: str, asset: str) -> list[Question] |
 
 def events(terminal: "Terminal", market: Market) -> list[Event]:
     with _asking(terminal, market.source, always_asks=False) as source:
-        return list(source.events(market))
+        found = [_dated(event) for event in source.events(market)]
+    if found:
+        terminal.note(market.source)
+    return found

@@ -6,14 +6,32 @@ import sys
 import threading
 import unittest
 import zoneinfo
+from dataclasses import replace
+from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from unittest import mock
 
 from agent_terminal import feed, hours, watch
 from agent_terminal.errors import TerminalError
+from agent_terminal.model import (
+    Book,
+    Candle,
+    Chain,
+    Event,
+    Happening,
+    Line,
+    Link,
+    Option,
+    PaysOn,
+    Question,
+    Quote,
+    Rate,
+    Side,
+)
 from agent_terminal.sources import load_sources
 
-from .fakes import CLOSED_AT, NIGHT, TESLA, hear, one_market, terminal
+from .fakes import CLOSED_AT, NIGHT, TERMS, TESLA, hear, market, one_market, terminal
 
 
 class NoTimeZones(unittest.TestCase):
@@ -32,7 +50,16 @@ class NoTimeZones(unittest.TestCase):
         with self.assertRaises(TerminalError) as caught:
             hours.us_session(self.t.now())
         self.assertEqual(caught.exception.code, "no_time_zones")
-        self.assertIn(f"{Path(sys.executable).stem} -m pip install tzdata", str(caught.exception))
+        self.assertIn(f"run: {sys.executable} -m pip install tzdata", str(caught.exception))
+
+    def test_it_names_the_python_thats_running(self):
+        """Another one on the same computer wouldn't get the list."""
+        for python, said in (("/opt/bin/python3.14", "run: /opt/bin/python3.14 -m pip"),
+                             ("C:\\Program Files\\python.exe", 'run: "C:\\Program Files\\python.exe" -m pip')):
+            running = mock.patch.object(sys, "executable", python)
+            with self.subTest(python), running, self.assertRaises(TerminalError) as caught:
+                hours.us_session(self.t.now())
+            self.assertIn(said, str(caught.exception))
 
     def test_a_share_isnt_watched_if_we_cant_tell_when_its_market_is_open(self):
         """Otherwise every check would fail, and the other watches with it."""
@@ -161,7 +188,20 @@ class EveryFailureShows(unittest.TestCase):
         self.t.note("bybit", TerminalError("unreachable", "Gone"))
         self.t.clock.now += 60
         self.t.note("bybit", TerminalError("not_found", "It answered 404."))
-        self.assertEqual(self.state()["problem"], "It hasn't answered since it failed at 2026-12-22T08:22:00Z: Gone")
+        self.assertEqual(self.state()["problem"], "We haven't seen it work since it failed at 2026-12-22T08:22:00Z: Gone")
+
+    def test_confirming_a_market_or_listing_a_split_shows_it_works(self):
+        t = terminal(**TESLA)
+        venue, asked = t.sources["bybit"], t.sources["bybit"].rows[0]
+        for name, answer, ask in (("confirm", replace(asked, link=Link.CONFIRMED), feed.confirm),
+                                  ("events", [Event(what=Happening.SPLIT, time=NIGHT, done=True, amount=2)], feed.events)):
+            with self.subTest(name):
+                t.note("bybit", TerminalError("too_many_requests", "Slow down"))
+                ask(t, asked)
+                self.assertFalse(t.status()["sources"][0]["ready"], "it may not have asked the venue anything")
+                with mock.patch.object(venue, name, return_value=answer):
+                    ask(t, asked)
+                self.assertTrue(t.status()["sources"][0]["ready"])
 
     def test_a_list_it_already_knew_doesnt_make_a_failing_source_look_fine(self):
         for name, known in (("nothing to list", False), ("a list that never changes", True)):
@@ -198,6 +238,61 @@ class OurOwnDatabase(unittest.TestCase):
                 with mock.patch.object(t.store, "save", full), self.assertRaises(sqlite3.OperationalError):
                     getattr(t, name)("TSLA")
                 self.assertTrue(t.status()["sources"][0]["ready"])
+
+    def test_a_source_that_sends_something_we_cant_use_doesnt_stop_the_others(self):
+        good = market("bybit:BTCUSDT", "crypto:BTC")
+        for name, broken in (("a time in milliseconds", {"time": NIGHT * 1000}), ("a time in words", {"time": "today"})):
+            with self.subTest(name):
+                t = terminal(bybit=[good], other=[market("other:BTC", "crypto:BTC")])
+                t.sources["bybit"].prices = {"bybit:BTCUSDT": 100.0}
+                t.sources["other"].quote = lambda asked, broken=broken: Quote(market=asked.id, last=100.0, **broken)
+                answer = t.price("BTC")
+                self.assertEqual([row["market"] for row in answer["markets"]], ["bybit:BTCUSDT"])
+                self.assertEqual([entry["what"] for entry in answer["missing"]], ["price on other:BTC"])
+                self.assertEqual([row["ready"] for row in t.status()["sources"]], [True, False])
+        t = terminal(bybit=[good], other=[market("other:BTC", "crypto:BTC", units=Decimal(1))])
+        t.sources["bybit"].prices = {"bybit:BTCUSDT": 100.0}
+        self.assertEqual([row["market"] for row in t.price("BTC")["markets"]], ["bybit:BTCUSDT"])
+        self.assertEqual([row["ready"] for row in t.status()["sources"]], [True, False])
+
+    def test_every_kind_of_answer_with_a_time_that_isnt_one_is_a_failure(self):
+        late = NIGHT * 1000
+        t = one_market()
+        venue, asked = t.sources["bybit"], t.sources["bybit"].rows[0]
+        answers = {"book": Book(time=late, bids=[(99.0, 1.0)], asks=[(101.0, 1.0)]),
+                   "history": [Candle(time=late, close=1.0)],
+                   "funding": [Rate(time=late, rate=0.1)],
+                   "options": Chain(time=late, index=1.0, terms=TERMS, options=[]),
+                   "events": [Event(what=Happening.SPLIT, time=late, done=False, amount=2)]}
+        ask = {"book": feed.book, "history": partial(feed.candles, interval="1d", limit=1),
+               "funding": partial(feed.rates, limit=1), "options": feed.chain, "events": feed.events}
+        for name, answer in answers.items():
+            with self.subTest(name):
+                with mock.patch.object(venue, name, return_value=answer), self.assertRaises(ValueError):
+                    ask[name](t, asked)
+                self.assertFalse(t.status()["sources"][0]["ready"])
+            t.note("bybit")
+
+    def test_the_times_inside_an_answer_are_checked_too(self):
+        late = NIGHT * 1000
+        option = Option(market="bybit:C", side=Side.CALL, strike=1.0, expiry=late, forward=1.0)
+        t = one_market()
+        venue, asked = t.sources["bybit"], t.sources["bybit"].rows[0]
+        listed = Chain(time=NIGHT, index=1.0, terms=TERMS, options=[option])
+        with mock.patch.object(venue, "options", return_value=listed), self.assertRaises(ValueError):
+            feed.chain(t, asked)
+        for name in ("ends", "time", "counting_since", "may_end_earlier"):
+            line = Line(**{"market": "bybit:1", "ends": NIGHT, "decided_by": "Someone", name: late})
+            bet = Question(source="bybit", title="Will it?", pays_on=PaysOn.TOUCH, lines=[line])
+            asks = mock.patch.object(venue, "questions", return_value=[bet])
+            with self.subTest(name), asks, self.assertRaises(ValueError):
+                feed.questions(t, "bybit", "crypto:BTC")
+
+    def test_what_a_market_really_tracks_has_to_be_something_we_can_save(self):
+        t = terminal(**TESLA)
+        with mock.patch.object(t.sources["other"], "confirm", lambda asked: replace(asked, units=Decimal(1))):
+            self.assertEqual(len(t.find("TSLA")["found"][0]["markets"]), 2)
+        self.assertEqual([row["ready"] for row in t.status()["sources"]], [True, False])
 
     def test_a_source_with_its_own_broken_database_doesnt_stop_the_others(self):
         t = terminal(**TESLA)

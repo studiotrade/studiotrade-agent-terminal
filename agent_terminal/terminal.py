@@ -115,7 +115,7 @@ class Terminal:
             else:
                 seen |= {"last_error": say(error), "last_error_time": now}
                 if code != "not_found":
-                    seen["failing"] = f"It hasn't answered since it failed at {now}: {say(error)}"
+                    seen["failing"] = f"We haven't seen it work since it failed at {now}: {say(error)}"
             self.store.save(key, seen, self.now())
 
     def problems(self) -> list[dict]:

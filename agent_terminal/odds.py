@@ -42,14 +42,13 @@ def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None,
     named = ONLY_ODDS.get(target.strip().upper(), target)
     asset, _, unsure = (named, [], []) if named in ONLY_ODDS.values() else terminal.catalog.resolve(target)
     found, missing = _everything(terminal, asset)
-    nobody = "None of the sources that answered has any open right now" if missing else \
-        "No connected source has any open right now"
     missing = unsure + missing
     days = _by_day([replace(question, lines=[line for line in question.lines if line.ends > terminal.now()])
                     for question in found if pays_on in (None, question.pays_on)])
     if not days:
+        kind = f"{pays_on} bets" if pays_on else "bets"
         return terminal.answer({"asset": asset, "questions": []}, [], [*missing, {
-            "what": f"odds on {asset}", "why": nobody}])
+            "what": f"odds on {asset}", "why": f"None of the sources that answered has any {kind} open right now"}])
     if by is None:
         return terminal.answer({"asset": asset, "dates": [_overview(day, days[day]) for day in days]}, [], missing)
     if by not in days:

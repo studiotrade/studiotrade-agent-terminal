@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the terminal straight from this folder. Nothing to install."""
+"""Runs the terminal straight from this folder."""
 
 import os
 import shutil

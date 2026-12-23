@@ -61,7 +61,7 @@ class Odds(unittest.TestCase):
 
     def test_what_has_already_ended_is_left_out(self):
         answer = self.ask(question([line(0.5, above=110.0)], ends=NIGHT - 1), by=None)
-        self.assertIn("any open right now", answer["missing"][0]["why"])
+        self.assertIn("any bets open right now", answer["missing"][0]["why"])
 
     def test_only_touches_or_only_settles(self):
         both = question([line(0.5, above=110.0)]), question([line(0.5, above=100.0)], PaysOn.SETTLE)
@@ -204,14 +204,12 @@ class Odds(unittest.TestCase):
     def test_nothing_open(self):
         answer = self.ask(question([line(0.5, above=110.0)], ends=NIGHT))
         self.assertEqual((answer["asset"], answer["questions"], answer["missing"]), ("crypto:BTC", [], [
-            {"what": "odds on crypto:BTC", "why": "No connected source has any open right now"}]))
+            {"what": "odds on crypto:BTC", "why": "None of the sources that answered has any bets open right now"}]))
         self.assertEqual(self.ask(question([line(0.5, above=110.0)]), by=None)["asset"], "crypto:BTC")
 
-    def test_nothing_open_doesnt_speak_for_a_source_that_failed(self):
-        self.t.sources["other"].down = True
-        answer = self.ask(question([line(0.5, above=110.0)], ends=NIGHT))
-        why = [entry["why"] for entry in answer["missing"]]
-        self.assertIn("None of the sources that answered has any open right now", why)
+    def test_nothing_of_the_kind_you_asked_for(self):
+        answer = self.ask(question([line(0.5, above=110.0)]), pays_on="settle")
+        self.assertEqual(answer["missing"][0]["why"], "None of the sources that answered has any settle bets open right now")
 
     def test_how_many_lines_you_can_ask_for(self):
         for count in (1, 500):
