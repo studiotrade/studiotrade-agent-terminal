@@ -2,9 +2,10 @@
 
 import unittest
 from collections import Counter
+from unittest import mock
 
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import from_iso, iso
+from agent_terminal.model import Candle, Quote, Rate, from_iso, iso
 from agent_terminal.sources import hyperliquid
 
 from .fakes import market
@@ -119,3 +120,46 @@ class Questions(unittest.TestCase):
 
     def test_doesnt_ask_about_things_it_doesnt_list(self):
         self.assertEqual((self.source.questions("stock:F", []), self.asked), ([], {}))
+
+
+class WhatItSends(unittest.TestCase):
+    """Every number lands in the right place, and we ask for the right thing."""
+
+    def setUp(self):
+        self.asked = []
+        self.bitcoin, self.tesla = market("hyperliquid:BTC", "crypto:BTC"), market("hyperliquid:xyz:TSLA", "stock:TSLA")
+        self.enterContext(mock.patch.object(hyperliquid.time, "time", return_value=10_000.0))
+
+    def source(self, **pages):
+        def fetch(url, body):
+            self.asked.append(body)
+            return pages[body["type"]]
+        made = hyperliquid.Source({}, fetch)
+        made.now = lambda: 10_000.0
+        return made
+
+    def test_a_price(self):
+        for listed, venue in ((self.bitcoin, {}), (self.tesla, {"dex": "xyz"})):
+            numbers = {"openInterest": "10", "markPx": "100.5", "funding": "-0.0001", "dayNtlVlm": "7000"}
+            source = self.source(
+                metaAndAssetCtxs=[{"universe": [{"name": "OTHER"}, {"name": listed.symbol}]}, [{"markPx": "1"}, numbers]],
+                l2Book={"time": 5000, "levels": [[{"px": "99", "sz": "2"}], [{"px": "101", "sz": "3"}]]})
+            self.asked.clear()
+            self.assertEqual(source.quote(listed), Quote(
+                market=listed.id, time=5, bid=99, ask=101, mark=100.5, funding_rate=-0.0001, funding_hours=1,
+                volume_24h_usd=7000, open_interest_usd=502.5))
+            self.assertEqual(self.asked, [{"type": "metaAndAssetCtxs", **venue}, {"type": "l2Book", "coin": listed.symbol}])
+
+    def test_past_prices(self):
+        rows = [{"t": 1000 * time, "o": "1", "h": "4", "l": "0.5", "c": "3", "v": "10"} for time in (2700, 3600, 7200)]
+        past = self.source(candleSnapshot=rows).history(self.bitcoin, "1h", 2)
+        self.assertEqual(past, [Candle(time=time, open=1, high=4, low=0.5, close=3, volume=10) for time in (3600, 7200)])
+        self.assertEqual(self.asked[0]["req"],
+                         {"coin": "BTC", "interval": "1h", "startTime": 2_800_000, "endTime": 10_000_000})
+
+    def test_past_funding(self):
+        rows = [{"time": 5_000_000, "fundingRate": "0.0001"}, {"time": 8_600_000, "fundingRate": "-0.0002"}]
+        self.assertEqual(self.source(fundingHistory=rows).funding(self.bitcoin, 2),
+                         [Rate(time=5000, rate=0.0001), Rate(time=8600, rate=-0.0002)])
+        self.assertEqual(self.asked, [
+            {"type": "fundingHistory", "coin": "BTC", "startTime": 2_800_000, "endTime": 10_000_000}])

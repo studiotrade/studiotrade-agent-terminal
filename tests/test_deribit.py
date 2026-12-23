@@ -1,8 +1,10 @@
 import unittest
+from unittest import mock
+from urllib.parse import parse_qsl
 
 from agent_terminal.errors import TerminalError
 from agent_terminal.greeks import YEAR, price
-from agent_terminal.model import Side
+from agent_terminal.model import Book, Candle, Quote, Rate, Side
 from agent_terminal.sources import deribit
 
 from .fakes import market
@@ -129,3 +131,66 @@ class Deribit(unittest.TestCase):
                              [summary("BTC-1JAN28-100-C", 0.1, 0.2, 0.1)])
         option, = source.options(self.option_sets(source)[0]).options
         self.assertEqual((option.delta, option.bid_iv), (None, None))
+
+
+class WhatItSends(unittest.TestCase):
+    """Every number lands in the right place, and we ask for the right thing."""
+
+    def setUp(self):
+        self.asked = []
+        self.perp = market("deribit:BTC-PERPETUAL", "crypto:BTC", unit="USD")
+        self.enterContext(mock.patch.object(deribit.time, "time", return_value=10_000_000.0))
+
+    def source(self, result):
+        def fetch(url):
+            page, _, query = url.removeprefix(deribit.API).partition("?")
+            self.asked.append((page, dict(parse_qsl(query))))
+            return {"result": result}
+        made = deribit.Source({}, fetch)
+        made.now = lambda: 10_000_000.0
+        return made
+
+    def test_a_price(self):
+        row = {"creation_timestamp": 5000, "bid_price": 99.0, "ask_price": 101.0, "last": 100.0, "mark_price": 100.5,
+               "funding_8h": -0.0001, "volume_usd": 7000.0, "open_interest": 900.0}
+        for name, unit, kind, listed_under, funding, contracts_worth in (
+                ("BTC-PERPETUAL", "USD", "perp", "BTC", (-0.0001, 8), 1),
+                ("BTC-26MAR27", "USD", "future", "BTC", (None, None), 1),
+                ("ETH_USDC", "USDC", "spot", "USDC", (None, None), 100.5)):
+            self.asked.clear()
+            source = self.source([{**row, "instrument_name": "OTHER", "bid_price": 1.0}, {**row, "instrument_name": name}])
+            self.assertEqual(source.quote(market(f"deribit:{name}", "crypto:BTC", kind, unit)), Quote(
+                market=f"deribit:{name}", time=5, bid=99, ask=101, last=100, mark=100.5, funding_rate=funding[0],
+                funding_hours=funding[1], volume_24h_usd=7000, open_interest_usd=900 * contracts_worth))
+            self.assertEqual(self.asked, [("book_summary_by_currency", {
+                "currency": listed_under, "kind": "spot" if kind == "spot" else "future"})])
+
+    def test_past_prices(self):
+        rows = {"ticks": [1000, 2000, 3000], "open": [1, 1, 5], "high": [4, 4, 8], "low": [0.5, 0.5, 4], "close": [3, 3, 6],
+                "volume": [10, 10, 70]}
+        past = self.source(rows).history(self.perp, "1h", 2)
+        self.assertEqual(past, [Candle(time=2, open=1, high=4, low=0.5, close=3, volume=10),
+                                Candle(time=3, open=5, high=8, low=4, close=6, volume=70)])
+        self.assertEqual(self.asked, [("tradingview_chart_data", {
+            "instrument_name": "BTC-PERPETUAL", "resolution": "60", "start_timestamp": "9989200000",
+            "end_timestamp": "10000000000"})])
+        with self.assertRaises(TerminalError) as caught:
+            self.source(rows).history(self.perp, "4h", 2)
+        self.assertEqual(caught.exception.details["intervals"], ["1m", "5m", "15m", "1h", "1d"])
+
+    def test_past_funding(self):
+        """`interest_8h` is there too, and it isn't what was paid that hour."""
+        rows = [{"timestamp": 5_000_000, "interest_1h": 0.1, "interest_8h": 9.0},
+                {"timestamp": 8_600_000, "interest_1h": -0.2, "interest_8h": 9.0}]
+        self.assertEqual(self.source(rows).funding(self.perp, 2), [Rate(time=5000, rate=0.1), Rate(time=8600, rate=-0.2)])
+        self.assertEqual(self.asked, [("funding_rate_history", {
+            "instrument_name": "BTC-PERPETUAL", "start_timestamp": "9989200000", "end_timestamp": "10000000000"})])
+
+    def test_only_perps_have_funding(self):
+        with self.assertRaisesRegex(TerminalError, "doesn't offer funding"):
+            self.source([]).funding(market("deribit:BTC-26MAR27", "crypto:BTC", "future", "USD"), 2)
+
+    def test_the_order_book(self):
+        answer = {"timestamp": 7000, "bids": [[99.0, 2.0]], "asks": [[101.0, 3.0], [102.0, 4.0]]}
+        self.assertEqual(self.source(answer).book(market("deribit:BTC_USDC", "crypto:BTC", "spot", "USDC")),
+                         Book(time=7, bids=[(99, 2)], asks=[(101, 3), (102, 4)]))
