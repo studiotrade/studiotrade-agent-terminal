@@ -4,6 +4,7 @@ It only listens on this computer. Web pages can't use it: requests that carry a 
 page's Origin, or name any host but this one, are refused.
 """
 
+import contextlib
 import json
 import threading
 import time
@@ -98,7 +99,8 @@ def _look_after(terminal: "Terminal", stop: threading.Event) -> None:
                 terminal.store.forget_events_before(terminal.now() - KEEP_DAYS * 86400)
                 tidied = time.monotonic()
         except Exception as error:
-            print(f"Problem while checking watches: {type(error).__name__}: {error}", flush=True)
+            with contextlib.suppress(OSError):
+                print(f"Problem while checking watches: {type(error).__name__}: {error}", flush=True)
         stop.wait(watch.CHECK_EVERY_SECONDS)
 
 
