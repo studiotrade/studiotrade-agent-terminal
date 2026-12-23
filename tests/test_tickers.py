@@ -3,6 +3,7 @@
 import contextlib
 import io
 import sqlite3
+import threading
 import unittest
 from dataclasses import replace
 from unittest import mock
@@ -253,6 +254,11 @@ class OneMarketOneSource(unittest.TestCase):
         self.assertEqual(self.asked, ["one"])
         self.t.book("one:BTC", usd=10)
         self.assertEqual(sorted(self.asked), ["one", "two"], "it needs to know what USDT is worth")
+
+    def test_a_command_can_be_stopped_while_a_list_is_loading(self):
+        self.t.sources["one"].markets = lambda: self.asked.append(threading.current_thread().daemon) or []
+        self.t.catalog.markets()
+        self.assertEqual([entry for entry in self.asked if entry in (True, False)], [True], "Python waits for others")
 
     def test_a_list_that_cant_be_saved_is_tried_once_and_says_so_once(self):
         shown, locked = io.StringIO(), mock.Mock(side_effect=sqlite3.OperationalError("database is locked"))

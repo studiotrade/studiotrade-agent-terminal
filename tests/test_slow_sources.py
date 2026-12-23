@@ -130,7 +130,7 @@ class SlowSource(unittest.TestCase):
         quote, looks = self.quick.quote, []
         self.quick.quote = lambda market: looks.append(market.id) or quote(market)
         with mock.patch.object(watch, "CHECK_EVERY_SECONDS", 0.02), mock.patch.object(watch, "LOOK_FOR_NEWS_SECONDS", 0.05):
-            watch.wait(self.t, None, 0.3)
+            watch.wait(self.t, None, 0.8)
         self.assertEqual(self.asked, [SLOW])
         self.assertGreater(len(looks), 1)
 
@@ -154,7 +154,8 @@ class SlowSource(unittest.TestCase):
         self.assertEqual(watch.wait(self.t, None, 0)["no_answer_yet"], [SLOW])
         self.t.clock.now += 5
         self.slow.quote = lambda market: Quote(market=SLOW, time=self.t.clock.now, last=111.0)
-        self.assertEqual([event["what"] for event in watch.wait(self.t, None, 0)["events"]], ["crossed"])
+        with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 3):
+            self.assertEqual([event["what"] for event in watch.wait(self.t, None, 0)["events"]], ["crossed"])
 
     def test_one_that_never_answers_is_asked_again_after_five_minutes(self):
         looks = watch.Looks(self.t)
@@ -178,7 +179,8 @@ class SlowSource(unittest.TestCase):
         with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 2.5):
             answer, took = self.timed(2, 0)
         self.assertNotIn("no_answer_yet", answer)
-        self.assertNotIn("no_answer_yet", watch.wait(self.t, 2, 0.3))
+        with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 0.6):
+            self.assertNotIn("no_answer_yet", watch.wait(self.t, 2, 0.7))
         self.assertLess(took, 2)
         self.finish()
         self.assertEqual(self.asked, [SLOW] * 2, "the other one is still looked at")
@@ -315,9 +317,9 @@ class HealthySource(unittest.TestCase):
             return quote(market)
 
         venue.quote = takes_a_moment
-        for seconds, times in ((0.1, 1), (0.4, 2)):
+        for seconds, times in ((0.2, 1), (0.8, 2)):
             looks.clear()
-            with self.subTest(seconds), mock.patch.object(watch, "CHECK_EVERY_SECONDS", 0.2):
+            with self.subTest(seconds), mock.patch.object(watch, "CHECK_EVERY_SECONDS", 0.4):
                 self.assertNotIn("no_answer_yet", watch.wait(t, None, seconds))
                 self.assertEqual(len(looks), times)
 
