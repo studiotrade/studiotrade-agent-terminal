@@ -56,7 +56,7 @@ class Alpaca(unittest.TestCase):
         source = alpaca.Source(KEYS)
         self.assertEqual(source.market_for("stock:COIN", "US", "Coinbase"),
                          Market(id="alpaca:COIN", source="alpaca", symbol="COIN", asset="stock:COIN", kind="stock",
-                                unit="USD", link="confirmed", name="Coinbase", region="US"))
+                                unit="USD", link="unchecked", name="Coinbase", region="US"))
         self.assertIsNone(source.market_for("stock:SONY", "JP", "Sony"))
         self.assertIsNone(source.market_for("crypto:COIN", "US", ""))
 
@@ -110,6 +110,14 @@ class WholeMarket(unittest.TestCase):
         with self.assertRaises(TerminalError) as caught:
             self.quote(iex=wrong, delayed_sip=refused)
         self.assertEqual(caught.exception.code, "bad_key")
+
+    def test_one_feed_that_doesnt_know_it_proves_nothing_when_the_other_didnt_answer(self):
+        unknown, gone = TerminalError("not_found", "It answered 404."), TerminalError("unreachable", "Gone")
+        for iex, whole, code in ((unknown, gone, "unreachable"), (gone, unknown, "unreachable"),
+                                 (unknown, unknown, "not_found")):
+            with self.assertRaises(TerminalError) as caught:
+                self.quote(iex=iex, delayed_sip=whole)
+            self.assertEqual(caught.exception.code, code)
 
     def test_a_trade_with_no_price_or_no_time_isnt_one(self):
         good = trade("2026-12-22T16:30:00Z", 98.09)

@@ -36,13 +36,17 @@ def dollars(terminal: "Terminal", units: set[str]) -> Dollars:
     saved = terminal.store.load("usdt", OLD_AFTER_SECONDS, terminal.now())
     if saved:
         return Dollars(saved)
-    markets = [market for market in terminal.catalog.assets().get("crypto:USDT", [])
-               if market.unit == Unit.USD and market.kind == Kind.SPOT]
-    quotes = [quote for _, quote in terminal.quotes(markets) if isinstance(quote, Quote) and quote.bid and quote.ask
-              and quote.time is not None and terminal.now() - quote.time <= OLD_AFTER_SECONDS]
+    quotes = _recent(terminal, usual=True) or _recent(terminal, usual=False)
     if not quotes:
         return Dollars(None)
     busiest = max(quotes, key=lambda quote: quote.volume_24h_usd or 0)
     price = tidy(busiest.price or 0)
     terminal.store.save("usdt", price, min(busiest.time or 0, terminal.now()))
     return Dollars(price)
+
+
+def _recent(terminal: "Terminal", usual: bool) -> list[Quote]:
+    places = [market for market in terminal.catalog.markets_for_usdt(usual)
+              if market.asset == "crypto:USDT" and market.unit == Unit.USD and market.kind == Kind.SPOT]
+    return [quote for _, quote in terminal.quotes(places) if isinstance(quote, Quote) and quote.bid and quote.ask
+            and quote.time is not None and terminal.now() - quote.time <= OLD_AFTER_SECONDS]

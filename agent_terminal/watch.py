@@ -39,7 +39,7 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
         rule, level = "below", below
     else:
         raise TerminalError("bad_watch", "Give one level: above or below")
-    asset, markets = terminal.catalog.resolve(target)
+    asset, markets, unsure = terminal.catalog.resolve(target)
     market = busiest(terminal, asset, markets)
     if market.kind == Kind.OFFICIAL:
         raise TerminalError("bad_watch", f"{market.id} is only published once a day, so there's nothing to wait for")
@@ -56,6 +56,7 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
     warnings = [] if terminal.status()["background"]["running"] else [
         "Nothing is checking this in the background. Start `agent-terminal serve`, or use watch wait, which checks while "
         "it waits."]
+    warnings += [f"Couldn't find out {entry['what']}. {entry['why']}" for entry in unsure]
     if market.kind != Kind.STOCK:
         row = {"market": market.id, "age_seconds": None if quote.time is None else now - quote.time}
         warnings += [f"{problem}. The price now may be different." for problem in old([row])]

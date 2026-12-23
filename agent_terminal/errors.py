@@ -1,6 +1,7 @@
 from typing import Any
 
 SOURCE_TROUBLE = {"bad_key", "refused", "source_error", "too_many_requests", "unreachable"}
+NOT_THERE = {"no_price", "not_found"}
 
 
 class TerminalError(Exception):

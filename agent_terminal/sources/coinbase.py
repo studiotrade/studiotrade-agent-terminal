@@ -10,6 +10,7 @@ SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1d": 86400}
 class Source(base.Source):
     name = "coinbase"
     about = "Crypto spot in dollars. No account needed."
+    trades_usdt_for_dollars = True
 
     def markets(self) -> list[Market]:
         return [Market(id=f"coinbase:{row['id']}", source=self.name, symbol=row["id"],

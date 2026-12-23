@@ -95,7 +95,7 @@ class Shares(Source):
     def market_for(self, asset, region, name):
         ticker = asset.split(":")[1]
         return Market(id=f"alpaca:{ticker}", source=self.name, symbol=ticker, asset=asset, kind=Kind.STOCK, unit=Unit.USD,
-                      link=Link.CONFIRMED, name=name, region=region) if region == "US" else None
+                      link=Link.UNCHECKED, name=name, region=region) if region == "US" else None
 
     def quote(self, market):
         if self.down:

@@ -20,7 +20,7 @@ def ratio(terminal: "Terminal", top: str, bottom: str, interval: str, limit: int
         raise TerminalError("bad_interval", f"Use one of: {', '.join(INTERVALS)}")
     if not 2 <= limit <= 1000:
         raise TerminalError("bad_limit", "Ask for between 2 and 1000 rows")
-    (over, over_markets), (under, under_markets) = (terminal.catalog.resolve(target) for target in (top, bottom))
+    (over, over_markets, unsure), (under, under_markets, unsure_too) = map(terminal.catalog.resolve, (top, bottom))
     if over == under:
         raise TerminalError("same_thing", f"{top} and {bottom} are both {over}. Use price to compare its markets.")
     one, two = _pair(terminal, (over, over_markets), (under, under_markets))
@@ -39,7 +39,8 @@ def ratio(terminal: "Terminal", top: str, bottom: str, interval: str, limit: int
     return terminal.answer({"ratio": tidy(current), "top": top_now, "bottom": bottom_now, "interval": interval,
                             **_range(current, [value for time, value in past.items() if time in done]),
                             "rows": rows}, _warnings(top_now, bottom_now, len(shared), limit)
-                           + ([f"Past rows left out because {two.id} was at zero: {zeros}."] if zeros else []))
+                           + ([f"Past rows left out because {two.id} was at zero: {zeros}."] if zeros else []),
+                           unsure + unsure_too)
 
 
 def _now(terminal: "Terminal", market: Market) -> dict:

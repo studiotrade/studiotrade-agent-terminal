@@ -117,9 +117,9 @@ class SharesNobodyLists(unittest.TestCase):
             self.assertEqual(self.refused(asked), "not_found", asked)
         self.assertEqual(self.t.find("TYPO")["found"], [])
 
-    def test_what_is_listed_comes_first(self):
-        self.assertEqual(self.t.catalog.resolve("CAT")[0], "crypto:CAT")
-        self.assertEqual(self.refused("VIX"), "which_one")
+    def test_a_coin_and_a_share_with_one_ticker_are_both_offered(self):
+        self.assertEqual([self.refused(asked) for asked in ("CAT", "VIX")], ["which_one"] * 2)
+        self.assertEqual(self.t.catalog.resolve("crypto:CAT")[0], "crypto:CAT")
 
     def test_an_outage_isnt_called_a_typo(self):
         self.t.sources["alpaca"].down = True
