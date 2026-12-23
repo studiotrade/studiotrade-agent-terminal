@@ -22,6 +22,7 @@ class SlowSource(unittest.TestCase):
         self.slow.prices, self.quick.prices = {SLOW: 100.0}, {QUICK: 50.0}
         watch.add(self.t, SLOW, above=110, below=None)
         self.answers, self.asked, quote = threading.Event(), [], self.slow.quote
+        self.others = set(threading.enumerate())
         self.addCleanup(self.finish)
 
         def slowly(market):
@@ -34,9 +35,11 @@ class SlowSource(unittest.TestCase):
 
     def finish(self):
         self.answers.set()
-        for thread in threading.enumerate():
-            if thread.name.startswith("look at "):
-                thread.join(5)
+        for thread in self.looking():
+            thread.join(5)
+
+    def looking(self):
+        return set(threading.enumerate()) - self.others
 
     def timed(self, number, seconds):
         began = time.monotonic()
@@ -45,7 +48,8 @@ class SlowSource(unittest.TestCase):
 
     def test_a_wait_ends_on_time_and_says_who_hasnt_answered(self):
         for seconds in (0, 0.5):
-            answer, took = self.timed(None, seconds)
+            with mock.patch.object(watch, "LOOK_FOR_NEWS_SECONDS", 3):
+                answer, took = self.timed(None, seconds)
             self.assertLess(took, 2)
             self.assertEqual((answer["events"], answer["no_answer_yet"]), ([], [SLOW]))
         self.answers.set()
@@ -59,6 +63,46 @@ class SlowSource(unittest.TestCase):
         self.assertEqual([event["market"] for event in answer["events"]], [QUICK])
         self.assertLess(took, 2)
 
+    def test_an_answer_that_comes_late_still_ends_the_wait(self):
+        self.t.clock.now += 5
+        self.slow.prices = {SLOW: 111.0}
+        threading.Timer(0.3, self.answers.set).start()
+        answer, took = self.timed(None, 4)
+        self.assertEqual([event["what"] for event in answer["events"]], ["crossed"])
+        self.assertLess(took, 2)
+
+    def test_one_thats_still_being_asked_doesnt_stop_the_program_from_ending(self):
+        watch.wait(self.t, None, 0)
+        self.assertTrue([thread for thread in self.looking() if thread.is_alive()])
+        self.assertTrue(all(thread.daemon for thread in self.looking()))
+
+    def test_everyone_who_hasnt_answered_is_named_in_order(self):
+        names = [f"slow:{coin}" for coin in ("ADA", "BTC", "DOT", "ETH", "SOL", "XRP")]
+        self.slow.rows = [market(name, f"crypto:{name[5:]}") for name in names]
+        self.slow.prices = dict.fromkeys(names, 100.0)
+        self.t = terminal(slow=self.slow.rows)
+        self.t.sources["slow"] = self.slow
+        self.answers.set()
+        for name in reversed(names):
+            watch.add(self.t, name, above=110, below=None)
+        self.answers.clear()
+        self.assertEqual(watch.wait(self.t, None, 0)["no_answer_yet"], names)
+
+    def test_the_others_arent_asked_more_often_because_of_it(self):
+        watch.add(self.t, QUICK, above=60, below=None)
+        quote, looks = self.quick.quote, []
+        self.quick.quote = lambda market: looks.append(market.id) or quote(market)
+        with mock.patch.object(watch, "LOOK_FOR_NEWS_SECONDS", 0.02):
+            watch.wait(self.t, None, 0.3)
+        self.assertEqual(looks, [QUICK])
+
+    def test_a_watch_thats_over_isnt_looked_at(self):
+        with self.t.store.db as db:
+            db.execute("update watches set done=1")
+        watch.add(self.t, QUICK, above=60, below=None)
+        watch.wait(self.t, None, 0)
+        self.assertEqual(self.asked, [])
+
     def test_its_only_asked_again_once_it_has_answered(self):
         watch.add(self.t, QUICK, above=60, below=None)
         quote, looks = self.quick.quote, []
@@ -71,6 +115,13 @@ class SlowSource(unittest.TestCase):
     def test_one_that_never_answers_counts_as_blind(self):
         self.t.clock.now += 400
         self.assertEqual([event["what"] for event in hear(self.t)["events"]], ["no_data"])
+
+    def test_the_background_calls_it_blind_too(self):
+        self.t.clock.now += 400
+        service._look_after(self.t, Rounds(1))
+        events = self.t.store.db.execute("select body from events").fetchall()
+        self.assertEqual(len(events), 1)
+        self.assertIn("no_data", events[0]["body"])
 
     def test_its_not_called_blind_while_it_still_has_time_to_answer(self):
         self.t.clock.now += 400

@@ -71,8 +71,6 @@ breaks = [
     '''agent_terminal/sources/polymarket.py _first_day: `0.0` became `1.0`''',
     '''agent_terminal/ratio.py _now: without `0` #2''',
     '''agent_terminal/watch.py add: without `quote.price is None`''',
-    '''agent_terminal/watch.py check: `if not rows` is always False''',
-    '''agent_terminal/watch.py check: `0` became `1`''',
     '''agent_terminal/watch.py _decide: without `quote.price is None`''',
     '''agent_terminal/watch.py _decide: `1` became `2`''',
     '''agent_terminal/mcp.py run.handle: without `None`''',
@@ -97,7 +95,6 @@ breaks = [
     '''agent_terminal/catalog.py _key: `':'` became `':~'`''',
     '''agent_terminal/catalog.py _key: `':'` became `':~'` #2''',
     '''agent_terminal/catalog.py _key: `'-'` became `'-~'`''',
-    '''agent_terminal/watch.py check: `done is null` in SQL is always true''',
     '''agent_terminal/catalog.py Listed: `''` became `'~'`''',
 ]
 
@@ -139,10 +136,8 @@ breaks = [
     '''agent_terminal/watch.py _decide: `now - quote.time > old_after` became `now - quote.time >= old_after`''',
     '''agent_terminal/watch.py _decide: `gap > QUIET_AFTER_SECONDS` became `gap >= QUIET_AFTER_SECONDS` #2''',
     '''agent_terminal/watch.py _decide: `gap > QUIET_AFTER_SECONDS` became `gap >= QUIET_AFTER_SECONDS`''',
-    '''agent_terminal/watch.py wait: `terminal.now() - beat['time'] > 30` became `terminal.now() - beat['time'] >= 30`''',
     '''agent_terminal/mcp.py run: `time.monotonic() < end` became `time.monotonic() <= end`''',
     '''agent_terminal/service.py Handler.do_POST: `0 <= length <= 65536` became `0 <= length < 65536`''',
-    '''agent_terminal/terminal.py Terminal.status: `self.now() - beat['time'] < 60` became `self.now() - beat['time'] <= 60`''',
     '''agent_terminal/text.py span: `seconds >= size * 1.5` became `seconds > size * 1.5`''',
 ]
 
@@ -161,6 +156,7 @@ breaks = [
     '''agent_terminal/mcp.py run: `0.02` became `0.04`''',
     '''agent_terminal/service.py Handler: `15` became `30`''',
     '''agent_terminal/model.py top: `5000` became `10000`''',
+    '''agent_terminal/watch.py top: `0.5` became `1.0`''',
 ]
 
 [[left]]

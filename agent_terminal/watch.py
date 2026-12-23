@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 QUIET_AFTER_SECONDS = 300
 SHARE_QUIET_AFTER_SECONDS = 1800
 CHECK_EVERY_SECONDS = 5
-FIRST_LOOK_SECONDS = 5
+FIRST_LOOK_SECONDS = CHECK_EVERY_SECONDS
 LOOK_FOR_NEWS_SECONDS = 0.5
 STOPPED_AFTER_SECONDS = 30
 FASTEST_CLOCK_SECONDS = 60
@@ -99,14 +99,15 @@ class Looks:
         rows = self.terminal.store.db.execute("select * from watches where done is null").fetchall()
         for name in {row["market"] for row in rows} - set(self.asking):
             its_own = [row for row in rows if row["market"] == name]
-            thread = threading.Thread(target=self._look, args=(name, its_own), name=f"look at {name}", daemon=True)
+            thread = threading.Thread(target=self._look, args=(name, its_own), daemon=True)
             self.asking[name] = thread, its_own
             thread.start()
 
     def _look(self, name: str, rows: list[Row]) -> None:
         try:
             market = self.terminal.catalog.market(name)
-            quote, old_after = (self.terminal.quote(market), _old_after(self.terminal, market)) if market else (None, 0)
+            quote = self.terminal.quote(market) if market else None
+            old_after = _old_after(self.terminal, market) if market else QUIET_AFTER_SECONDS
             for row in rows:
                 _check_one(self.terminal, row, quote, old_after)
         except Exception as error:
