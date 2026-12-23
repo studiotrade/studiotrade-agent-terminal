@@ -1,14 +1,17 @@
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
+from agent_terminal import watch
+from agent_terminal.catalog import Catalog
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import Rate
+from agent_terminal.model import Rate, iso
 from agent_terminal.sources import base, load_sources
 
-from .fakes import FOLDER, market
+from .fakes import FOLDER, NIGHT, TESLA, Shares, market, terminal
 
 SHIPPED = {"alpaca", "bis", "bybit", "coinbase", "deribit", "hyperliquid", "kalshi", "nyfed", "polymarket", "treasury"}
 MINE = """
@@ -44,6 +47,88 @@ class AddOns(unittest.TestCase):
         self.assertEqual({name: source.config for name, source in sources.items() if source.config},
                          {"alpaca": settings["alpaca"], "my venue": settings["mine"]})
         self.assertEqual(broken, [])
+
+    def test_an_add_on_cant_take_the_name_of_another_source(self):
+        """The first one stays, however the name is written, and the other is reported with how to fix it."""
+        for file, name in (("coinbase.py", "coinbase"), ("extra.py", "Alpaca"), ("second.py", "my venue")):
+            (self.folder / file).write_text(MINE.replace("my venue", name))
+        (self.folder / "first.py").write_text(MINE)
+        sources, broken = load_sources({}, self.folder)
+        self.assertEqual(set(sources), SHIPPED | {"my venue"})
+        for name in ("coinbase", "alpaca"):
+            self.assertEqual(type(sources[name]).__module__, f"agent_terminal.sources.{name}")
+            self.assertTrue(sources[name].about)
+        self.assertEqual(type(sources["my venue"]).__module__, "agent_terminal.sources.first")
+        self.assertEqual(broken, [
+            {"source": file, "file": str(self.folder / f"{file}.py"),
+             "problem": f"{self.folder / f'{file}.py'} wasn't loaded, because there's already a source called {name}. "
+                        "Give it another name in that file."}
+            for file, name in (("coinbase", "coinbase"), ("extra", "alpaca"), ("second", "my venue"))])
+
+
+class BorrowedNames(unittest.TestCase):
+    """Anything called alpaca: is a US share from Alpaca, so nobody else's market can be called that."""
+
+    def add_on(self, *ids, key=True):
+        rows = [replace(market(id, f"crypto:{id.split(':')[1]}", unit="USD"), source="mine") for id in ids]
+        t = terminal(shares=(76.1, NIGHT, key), mine=rows)
+        t.sources["mine"].prices = dict.fromkeys(ids, 5.0)
+        return t
+
+    def why(self, *ids):
+        return (f"These can't be used, because their names are kept for another source's shares: {', '.join(ids)}. "
+                "Start them with mine: instead.")
+
+    def test_a_coin_with_a_shares_name_is_left_out_and_never_watched(self):
+        for key in (True, False):
+            for id in ("alpaca:ETH", "Alpaca:ETH"):
+                t = self.add_on(id, "mine:SOL", key=key)
+                with self.assertRaises(TerminalError) as caught:
+                    watch.add(t, "crypto:ETH", above=10, below=None)
+                self.assertEqual(caught.exception.code, "not_found")
+                self.assertEqual(watch.show(t)["watches"], [])
+                answer = t.price("SOL")
+                self.assertEqual([row["market"] for row in answer["markets"]], ["mine:SOL"])
+                self.assertIn({"what": "markets on mine", "why": self.why(id)}, answer["missing"])
+
+    def test_every_one_is_named(self):
+        t = self.add_on("alpaca:ETH", "alpaca:SOL", "mine:BTC")
+        self.assertEqual([market.id for market in t.catalog.markets()], ["mine:BTC"])
+        self.assertEqual(t.catalog.problems, [{"source": "mine", "problem": self.why("alpaca:ETH", "alpaca:SOL")}])
+
+    def test_one_from_a_list_saved_earlier_is_left_out_too(self):
+        """The venue is down as well, so both problems are said."""
+        t = self.add_on("mine:ETH")
+        t.catalog.markets()
+        with t.store.db as db:
+            db.execute("update notes set body=replace(body, 'mine:ETH', 'alpaca:ETH')")
+        t.clock.now += 7 * 3600
+        t.sources["mine"].down = True
+        t.catalog = Catalog(t)
+        self.assertEqual(t.catalog.markets(), [])
+        self.assertEqual(t.catalog.problems[0]["problem"],
+                         f"Couldn't reach mine. So using its list from {iso(NIGHT)}. {self.why('alpaca:ETH')}")
+
+    def test_saying_its_from_alpaca_doesnt_help(self):
+        t = self.add_on("alpaca:ETH")
+        t.sources["mine"].rows = [replace(t.sources["mine"].rows[0], source="alpaca")]
+        self.assertEqual(t.catalog.markets(), [])
+
+    def test_names_borrowed_from_a_source_with_a_list_still_work(self):
+        t = terminal(coins=[market("coins:BTC", "crypto:BTC")],
+                     mine=[replace(market("coins:KAS", "crypto:KAS"), source="mine")])
+        t.sources["mine"].prices = {"coins:KAS": 5.0}
+        self.assertEqual((t.price("coins:KAS")["asset"], t.catalog.problems), ("crypto:KAS", []))
+
+    def test_a_second_source_of_shares_always_uses_its_own_name(self):
+        """It was copied from Alpaca's and still calls its shares alpaca:."""
+        t = terminal(shares=(400.0, NIGHT, False), bybit=TESLA["bybit"])
+        t.sources["bybit"].prices = {"bybit:TSLAUSDT": 396.0}
+        mine = t.sources["mine"] = Shares(t.clock, 398.0, NIGHT)
+        mine.name = "mine"
+        self.assertEqual(t.price("HYG")["real"]["market"], "mine:HYG")
+        self.assertEqual(t.price("TSLA")["real"]["market"], "mine:TSLA")
+        self.assertEqual(watch.add(t, "mine:HYG", above=400, below=None)["market"], "mine:HYG")
 
 
 class Unanswered(unittest.TestCase):

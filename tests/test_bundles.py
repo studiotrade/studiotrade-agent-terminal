@@ -66,3 +66,31 @@ class Bundles(unittest.TestCase):
             t.sources[name].questions = lambda asset, markets, name=name: asked.update({name: [m.id for m in markets]}) or []
         t.odds("PEPE")
         self.assertEqual(asked, {"bybit": ["bybit:PEPE"], "other": ["other:PEPE"]})
+
+
+class SharesPerToken(unittest.TestCase):
+    """A tokenized share grows as its dividends are reinvested, and venues only say how much it's worth today."""
+
+    WARNING = ("Past prices on {} are for one share, worked out from today's {} shares per token. Dividends raise that "
+               "number and splits change it, so older prices here can be off, usually a little too low.")
+
+    def setUp(self):
+        self.t = terminal(bybit=[
+            market("bybit:spot/MCDX", "stock:MCD", "token", units=1.0261358586171303),
+            market("bybit:spot/NVDAX", "stock:NVDA", "token", units=1.0028),
+            market("bybit:spot/TSLAX", "stock:TSLA", "token"),
+            market("bybit:1000PEPE", "crypto:PEPE", units=1000.0)])
+        self.t.sources["bybit"].prices = {row.id: 300.0 for row in self.t.sources["bybit"].rows}
+
+    def test_past_prices_say_the_number_of_shares_is_todays(self):
+        self.assertEqual(self.t.history("bybit:spot/MCDX", "1h", 3)["warnings"],
+                         [self.WARNING.format("bybit:spot/MCDX", "1.02614")])
+
+    def test_so_does_a_ratio_for_each_side(self):
+        warnings = self.t.ratio("MCD", "NVDA", "1h", 3)["warnings"]
+        for name, units in (("bybit:spot/MCDX", "1.02614"), ("bybit:spot/NVDAX", "1.0028")):
+            self.assertIn(self.WARNING.format(name, units), warnings)
+
+    def test_one_share_per_token_or_a_bundle_that_never_changes_needs_no_warning(self):
+        for name in ("bybit:spot/TSLAX", "PEPE"):
+            self.assertEqual(self.t.history(name, "1h", 3)["warnings"], [], name)

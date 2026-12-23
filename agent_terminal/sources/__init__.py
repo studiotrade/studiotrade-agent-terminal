@@ -1,7 +1,8 @@
 """Where prices come from. One file per source.
 
 To add one, copy `coinbase.py`, change it, and save it here or in your own
-`~/.agent-terminal/sources/` folder. Any file there with a `Source` class is loaded.
+`~/.agent-terminal/sources/` folder. Any file there with a `Source` class is loaded,
+as long as no other source has its name.
 """
 
 import importlib.util
@@ -13,7 +14,8 @@ from .base import Source
 
 def load_sources(config: dict, extra: Path | None = None) -> tuple[dict[str, Source], list[dict]]:
     """Start every source. A broken one is reported and doesn't stop the others."""
-    sources, broken = {}, []
+    sources: dict[str, Source] = {}
+    broken: list[dict] = []
     files = [(m.name, Path(__file__).parent / f"{m.name}.py") for m in pkgutil.iter_modules(__path__) if m.name != "base"]
     if extra and extra.is_dir():
         files += [(path.stem, path) for path in sorted(extra.glob("*.py"))]
@@ -25,7 +27,12 @@ def load_sources(config: dict, extra: Path | None = None) -> tuple[dict[str, Sou
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             source = module.Source(config.get(name) or {})
-            sources[source.name] = source
+            if taken := next((other for other in sources if other.lower() == source.name.lower()), None):
+                broken.append({"source": name, "file": str(path), "problem": (
+                    f"{path} wasn't loaded, because there's already a source called {taken}. "
+                    "Give it another name in that file.")})
+            else:
+                sources[source.name] = source
         except Exception as error:
             broken.append({"source": name, "file": str(path), "problem": f"{type(error).__name__}: {error}"})
     return sources, broken

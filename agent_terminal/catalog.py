@@ -102,7 +102,21 @@ class Catalog:
             else:
                 saved = listed
                 self.terminal.store.save(key, saved, self.terminal.now())
-        return [Market(**row) for row in saved], problem
+        markets = [Market(**row) for row in saved]
+        kept_for_shares = [market.id for market in markets if self._is_a_share_elsewhere(market.id, source)]
+        if kept_for_shares:
+            markets = [market for market in markets if market.id not in kept_for_shares]
+            problem = (f"{problem} These can't be used, because their names are kept for another source's shares: "
+                       f"{', '.join(kept_for_shares)}. Start them with {source.name}: instead.").strip()
+        return markets, problem
+
+    def _is_a_share_elsewhere(self, name: str, source: Source) -> bool:
+        """A source of shares takes any name that starts with its own for a share, so nobody else can use one."""
+        owner = self._source_called(name.partition(":")[0])
+        return owner is not None and owner is not source and _share(owner, "A") is not None
+
+    def _source_called(self, name: str) -> Source | None:
+        return next((source for source in self.terminal.sources.values() if source.name.lower() == name.lower()), None)
 
     def assets(self) -> dict[str, list[Market]]:
         assets: dict[str, list[Market]] = {}
@@ -219,7 +233,7 @@ class Catalog:
     def market(self, target: str) -> Market | None:
         """The one market with this id, such as bybit:TSLAUSDT, or alpaca:HYG from a source that has no list."""
         name, _, symbol = target.strip().partition(":")
-        source = next((source for source in self.terminal.sources.values() if source.name.lower() == name.lower()), None)
+        source = self._source_called(name)
         if not symbol:
             return None
         listed = self._markets_on(source) if source and not source.problem() else []
@@ -278,7 +292,7 @@ class Catalog:
             region = next((m.region for m in markets if m.region), "")
             name = name_of(markets)
             for source in self.terminal.sources.values():
-                real = None if source.problem() else source.market_for(asset, region, name)
+                real = None if source.problem() else _share_on(source, asset, region, name)
                 if real:
                     markets.append(real)
         return markets
@@ -337,7 +351,13 @@ class Catalog:
 
 def _share(source: Source, ticker: str) -> Market | None:
     """The US share with this ticker, from a source that has no list. It may not exist."""
-    return source.market_for(f"stock:{ticker}", "US", "")
+    return _share_on(source, f"stock:{ticker}", "US", "")
+
+
+def _share_on(source: Source, asset: str, region: str, name: str) -> Market | None:
+    """Its name always starts with the source's own, so asking for it by name comes back to the same source."""
+    share = source.market_for(asset, region, name)
+    return share and replace(share, id=f"{source.name}:{share.id.split(':', 1)[-1]}")
 
 
 def _named(target: str, markets: list[Market]) -> Market | None:
