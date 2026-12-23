@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import book, feed, history, odds, options, prices, ratio
 from .catalog import Catalog
-from .errors import TerminalError
+from .errors import SOURCE_TROUBLE, TerminalError
 from .hours import us_session
 from .model import NOT_TRADED, Market, Quote, iso
 from .sources import load_sources
@@ -73,9 +73,10 @@ class Terminal:
         rows = []
         for source in self.sources.values():
             seen = self.store.load(f"health:{source.name}") or {}
-            row = {"source": source.name, "about": source.about, "ready": not source.problem()}
-            if source.problem():
-                row["problem"] = source.problem()
+            row = {"source": source.name, "about": source.about, "ready": True}
+            failing = seen.get("failing") and f"The last time it was asked, at {seen['last_error_time']}: {seen['failing']}"
+            if problem := source.problem() or failing:
+                row |= {"ready": False, "problem": problem}
             row |= {key: seen[key] for key in ("last_answer", "last_error", "last_error_time") if key in seen}
             rows.append(row)
         active = self.store.db.execute("select count(*) from watches where done is null").fetchone()[0]
@@ -104,9 +105,11 @@ class Terminal:
         key = f"health:{source}"
         seen = self.store.load(key) or {}
         if error is None:
-            seen["last_answer"] = iso(self.now())
+            seen |= {"last_answer": iso(self.now()), "failing": None}
         else:
             seen |= {"last_error": say(error), "last_error_time": iso(self.now())}
+            if not isinstance(error, TerminalError) or error.code in SOURCE_TROUBLE:
+                seen["failing"] = say(error)
         self.store.save(key, seen, self.now())
 
     def problems(self) -> list[dict]:

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from . import feed
 from .errors import TerminalError
 from .model import Kind, Link, Market, iso, name_of
-from .names import MARKET_WORDS, asset_name, is_called, to_search
+from .names import MARKET_WORDS, asset_name, is_called, one_option, to_search, with_a_dot
 from .sources.base import Source
 from .text import say
 
@@ -100,9 +100,14 @@ class Catalog:
         Some sources, such as Alpaca, don't publish a list, so they're asked by name. A market whose venue doesn't say
         what it is can't make a plain ticker unclear, though find still shows it.
         """
+        target = with_a_dot(target)
         named = self.market(target)
         if named:
             return named.asset, [named]
+        if option := one_option(target):
+            coin, expiry, strike = option
+            raise TerminalError("use_options", f"{target} is a single option. See it with: options {coin} --expiry {expiry} "
+                                f"--around {strike}")
         found = self.search(target)
         called = [name for name in found if self._is_called(name, target)]
         called = [name for name in called if not name.startswith("other:")] or called
@@ -110,7 +115,9 @@ class Catalog:
         if share:
             return share.asset, [share]
         if not found:
-            raise TerminalError("not_found", f"No market found for {target!r}", problems=self.terminal.problems())
+            silent = ", ".join(problem["source"] for problem in self.problems)
+            unsure = f". It may still exist, because these didn't answer: {silent}" if silent else ""
+            raise TerminalError("not_found", f"No market found for {target!r}{unsure}", problems=self.terminal.problems())
         if len(called) == 1:
             return called[0], self._linked(called[0])
         why = "could be more than one thing" if called else "isn't the name of anything here, but these mention it"
@@ -189,6 +196,7 @@ class Catalog:
 
     def find(self, text: str) -> dict:
         """The asset and every market it trades on."""
+        query, text = text, with_a_dot(text)
         found = self.search(text)
         named = any(self._is_called(asset, text) for asset in found)
         only = None if named else self.market(text) or self._unlisted(text)
@@ -201,7 +209,7 @@ class Catalog:
                  **({"units": m.units} if m.units != 1 else {})} for m in markets]})
         more = {"more": len(found) - 8} if len(found) > 8 and not only else {}
         warnings = [f"Nothing here is called {text!r}. These only mention it."] if found and not named and not only else []
-        return self.terminal.answer({"query": text, "found": results, **more}, warnings)
+        return self.terminal.answer({"query": query, "found": results, **more}, warnings)
 
 
 def _matches(words: list[str], text: str) -> bool:

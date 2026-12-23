@@ -88,7 +88,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | `options` | Every expiry at a glance, or the prices, volatility and Greeks for one |
 | `odds` | The odds of a price touching a level or ending beyond it, next to what options say |
 | `watch` | Wakes your agent when a price crosses a level, or when the data stops |
-| `status` | What's connected, what's broken, and whether the US market is open |
+| `status` | What's set up, what failed the last time it was asked, and whether the US market is open |
 
 | Source | What it covers | Account |
 | --- | --- | --- |

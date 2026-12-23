@@ -1,6 +1,7 @@
 """Venues give the same thing different names. This maps the ones that aren't obvious."""
 
 import re
+from datetime import datetime
 
 COMMODITIES = {
     "XAU": "GOLD", "XAG": "SILVER", "XPT": "PLATINUM", "XPD": "PALLADIUM", "XCU": "COPPER",
@@ -41,3 +42,16 @@ def split_bundle(ticker: str) -> tuple[str, float]:
         return ticker[1:], 1000.0
     match = re.fullmatch(r"(10{2,})([A-Z]\w*)", ticker)
     return (match[2], float(match[1])) if match else (ticker, 1.0)
+
+
+def with_a_dot(ticker: str) -> str:
+    """Some sites write Berkshire's B shares as BRK-B. Exchanges here use BRK.B."""
+    return ticker.replace("-", ".") if re.fullmatch(r"[A-Za-z]{1,5}-[A-Za-z]", ticker.strip()) else ticker
+
+
+def one_option(target: str) -> tuple[str, str, str] | None:
+    """The coin or share, expiry and strike in a name such as deribit:BTC-29JAN27-43000-P."""
+    found = re.fullmatch(r"\w+:(\w+?)(?:_\w+)?-(\d{1,2}[A-Z]{3}\d{2})-([\d.D]+)-[CP](?:-\w+)?", target.strip().upper())
+    if not found:
+        return None
+    return found[1], datetime.strptime(found[2], "%d%b%y").date().isoformat(), found[3].replace("D", ".")
