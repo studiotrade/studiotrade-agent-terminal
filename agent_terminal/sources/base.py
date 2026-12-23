@@ -15,6 +15,7 @@ class Source:
 
     name = ""
     about = ""
+    about_history = ""
 
     def __init__(self, config: dict, fetch: Callable[..., Any] = fetch_json) -> None:
         self.config = config
@@ -65,6 +66,15 @@ class Source:
     def questions(self, asset: str, markets: list[Market]) -> list[Question]:
         """Yes or no markets on where an asset's price will go. `markets` are the ones this source lists for it."""
         return []
+
+    def back_through(self, ask: Callable[[float], list[Rate]], limit: int) -> list[Rate]:
+        """Venues only give a few hundred rates at a time, so ask for older ones until there are enough or none left."""
+        rates: list[Rate] = []
+        end = self.now()
+        while len(rates) < limit and (older := [rate for rate in ask(end) if rate.time <= end]):
+            rates = older + rates
+            end = older[0].time - 1
+        return rates[-limit:]
 
     def keep(self, name: str, ask: Callable[[], Any]) -> Any:
         """For numbers that come for many markets at once: ask one time, and use the answer for two seconds."""

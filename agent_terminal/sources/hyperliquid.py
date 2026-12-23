@@ -30,6 +30,7 @@ SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400
 KINDS = {"stocks": "stock", "stock": "stock", "commodities": "commodity", "indices": "index", "fx": "fx", "rates": "yield",
          "FX": "fx", "crypto": "crypto"}
 SPOT_TRADED_USD = 10_000
+MOST_RATES = 500
 LISTING = re.compile(r"\((?:Nasdaq|NYSE|NYSE Arca|NYSE American|Cboe BZX): ([A-Z.]+)\)")
 
 
@@ -118,9 +119,13 @@ class Source(base.Source):
     def funding(self, market: Market, limit: int) -> list[Rate]:
         if market.kind != Kind.PERP:
             raise self.unsupported("funding")
-        start = int((time.time() - 3600 * min(limit, 500)) * 1000)
-        rows = self._ask("fundingHistory", coin=market.symbol, startTime=start)
-        return [Rate(time=r["time"] / 1000, rate=float(r["fundingRate"])) for r in rows][-limit:]
+
+        def ask(end: float) -> list[Rate]:
+            start = end - 3600 * min(limit, MOST_RATES - 1)
+            rows = self._ask("fundingHistory", coin=market.symbol, startTime=int(start * 1000), endTime=int(end * 1000))
+            return [Rate(time=r["time"] / 1000, rate=float(r["fundingRate"])) for r in rows]
+
+        return self.back_through(ask, limit)
 
     def book(self, market: Market) -> Book:
         answer = self._ask("l2Book", coin=market.symbol)

@@ -31,6 +31,9 @@ class Source(base.Source):
         return (os.environ.get("ALPACA_KEY") or self.config.get("key") or "",
                 os.environ.get("ALPACA_SECRET") or self.config.get("secret") or "")
 
+    about_history = ("These prices are adjusted for splits but not for dividends, so over months they show less than a "
+                     "holder really made.")
+
     def problem(self) -> str | None:
         key, secret = self._keys()
         if not key or not secret:

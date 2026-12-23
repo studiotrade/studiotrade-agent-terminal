@@ -22,6 +22,7 @@ TRADED = {"future": Kind.FUTURE, "spot": Kind.SPOT}
 VOLATILITY = {"BTC": "bitcoin", "ETH": "ether"}
 VOLATILITY_CANDLES = {"1m": ("60", 60), "1h": ("3600", 3600), "1d": ("1D", 86400)}
 HOUR, MINUTE = 3600, 60
+MOST_RATES = 700
 
 
 class Source(base.Source):
@@ -115,10 +116,13 @@ class Source(base.Source):
     def funding(self, market: Market, limit: int) -> list[Rate]:
         if market.kind != Kind.PERP:
             raise self.unsupported("funding")
-        now = time.time()
-        rows = self._get(f"funding_rate_history?instrument_name={market.symbol}&end_timestamp={now * 1000:.0f}"
-                         f"&start_timestamp={(now - HOUR * (min(limit, 700) + 1)) * 1000:.0f}")
-        return [Rate(time=row["timestamp"] / 1000, rate=row["interest_1h"]) for row in rows][-limit:]
+
+        def ask(end: float) -> list[Rate]:
+            rows = self._get(f"funding_rate_history?instrument_name={market.symbol}&end_timestamp={end * 1000:.0f}"
+                             f"&start_timestamp={(end - HOUR * (min(limit, MOST_RATES) + 1)) * 1000:.0f}")
+            return [Rate(time=row["timestamp"] / 1000, rate=row["interest_1h"]) for row in rows]
+
+        return self.back_through(ask, limit)
 
     def book(self, market: Market) -> Book:
         answer = self._get(f"order_book?depth=1000&instrument_name={market.symbol}")

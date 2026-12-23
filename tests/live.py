@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +32,7 @@ LOOKS, SECONDS_BETWEEN_LOOKS = 4, 3
 GREEKS_WITHIN = 0.02
 TOO_SMALL_TO_COMPARE = {"delta": 0.005, "vega_per_iv_point": 0.00002, "theta_per_day": 0.00002}
 DERIBIT_LOOKUPS = 2
-DAY, HALF_HOUR = 86400, 1800
+DAY, HOUR, HALF_HOUR = 86400, 3600, 1800
 SETTLEMENT_WITHIN_PCT = 0.03
 SETTLED = {"bybit:options/BTC", "bybit:options/ETH", "bybit:options/TSLA", "bybit:options/NVDA",
            "deribit:options/BTC", "deribit:options/ETH", "deribit:options/SOL_USDC"}
@@ -115,6 +116,14 @@ def borrowing(terminal: Terminal, market: Market) -> Iterator[str]:
     quote = feed.quote(terminal, market)
     if quote.time is None or abs(terminal.now() - quote.time) > FRESH_SECONDS or not 0 < (quote.price or 0) < 100:
         yield f"it says {quote.price}% a year, from {iso(quote.time)}"
+
+
+def funding(terminal: Terminal, market: Market) -> Iterator[str]:
+    """It takes several questions to get this many, so look for holes and repeats where the answers join."""
+    times = [rate.time for rate in feed.rates(terminal, market, 1000)]
+    gaps = {round((later - earlier) / HOUR, 2) for earlier, later in pairwise(times)}
+    if len(times) != 1000 or len(gaps) != 1 or terminal.now() - times[-1] > 9 * HOUR:
+        yield f"{len(times)} rates, {sorted(gaps)} hours apart, the last at {iso(times[-1]) if times else None}"
 
 
 def shares(terminal: Terminal, market: Market) -> Iterator[str]:
@@ -351,6 +360,7 @@ def main() -> int:
         real = [market for market in named if market]
         checks: list[tuple[Callable[[Terminal, Market], Iterator[str]], Market]] = [
             *((prices, market) for market in everything if market.id in BITCOIN),
+            *((funding, market) for market in everything if market.id in BITCOIN and market.kind == Kind.PERP),
             *((yields, market) for market in everything if market.id in YIELDS),
             *((overnight, market) for market in everything if market.id in OVERNIGHT),
             *((decisions, market) for market in everything if market.id == "nyfed:TARGET"),
