@@ -129,22 +129,25 @@ class Source(base.Source):
         return Book(time=answer["time"] / 1000, bids=bids, asks=asks)
 
     def questions(self, asset: str, markets: list[Market]) -> list[Question]:
-        """Hyperliquid lists each line on its own, so put the ones that share an end and a price together."""
+        """Hyperliquid lists each line on its own, so put the ones that share an end and a price together.
+
+        One that has just ended can still be listed after its orders are gone, and asking for those is an error.
+        """
         ours = {market.symbol: market for market in markets}
         found: dict[tuple, list[tuple[dict, float]]] = {}
         for listed in self._ask("outcomeMeta")["outcomes"] if ours else []:
             terms = dict(part.split(":", 1) for part in listed["description"].split("|") if ":" in part)
             market = ours.get(terms.get("perp") or terms.get("underlying") or "")
             level = number(terms.get("target") or terms.get("threshold") or terms.get("targetPrice"))
-            if market and level:
+            if market and level and (ends := _when(terms.get("time") or terms["expiry"])) > self.now():
                 touch = listed["name"] == "template:priceTouch"
                 price = label(terms.get("priceDescription")) or f"{market.symbol} perp mark"
-                found.setdefault((touch, terms.get("time") or terms["expiry"], price, market.id), []).append((listed, level))
+                found.setdefault((touch, ends, price, market.id), []).append((listed, level))
         with ThreadPoolExecutor(8) as pool:
             return list(pool.map(lambda item: self._question(ours, *item), found.items()))
 
     def _question(self, ours: dict[str, Market], shared: tuple, listed: list[tuple[dict, float]]) -> Question:
-        touch, end, price, market_id = shared
+        touch, ends, price, market_id = shared
         symbol = market_id.split(":", 1)[1]
         mark = number(self._numbers(ours[symbol]).get("markPx")) if touch else None
         if touch and mark is None:
@@ -160,6 +163,11 @@ class Source(base.Source):
                               below=level if below else None, bid=bid, ask=ask, bid_size=bid_size, ask_size=ask_size))
         return Question(source=self.name, title=f"{symbol} {'touches' if touch else 'ends above'}",
                         pays_on=PaysOn.TOUCH if touch else PaysOn.SETTLE,
-                        ends=from_iso(f"{end[:4]}-{end[4:6]}-{end[6:8]}T{end[9:11]}:{end[11:13]}:00Z"),
+                        ends=ends,
                         decided_by=price, lines=lines, time=min(times),
                         rules=passage(listed[0][0]["description"].replace("|", ", ")))
+
+
+def _when(text: str) -> float:
+    """Its times look like 20261225-0800."""
+    return from_iso(f"{text[:4]}-{text[4:6]}-{text[6:8]}T{text[9:11]}:{text[11:13]}:00Z")

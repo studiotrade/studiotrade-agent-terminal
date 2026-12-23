@@ -53,7 +53,8 @@ def _fetch_once(url: str, *, body: dict | None = None, headers: dict | None = No
     except urllib.error.HTTPError as error:
         code = {401: "bad_key", 403: "refused", 404: "not_found", 429: "too_many_requests",
                 451: "refused"}.get(error.code, "source_error")
-        hint = " It may not be available where you are." if code == "refused" else ""
+        hint = {"refused": " It may not be available where you are.",
+                "bad_key": " That means the key or secret in ~/.agent-terminal/config.json is wrong."}.get(code, "")
         raise TerminalError(code, f"{host} answered {error.code}.{hint}") from None
     except OSError as error:
         raise TerminalError("unreachable", f"Couldn't reach {host}: {getattr(error, 'reason', error)}") from None

@@ -26,6 +26,9 @@ class Source:
         """Why this source can't be used yet, such as a missing key."""
         return None
 
+    def now(self) -> float:
+        return time.time()
+
     def markets(self) -> list[Market]:
         """Every market this source lists."""
         return []

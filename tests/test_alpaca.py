@@ -42,7 +42,7 @@ class WholeMarket(unittest.TestCase):
                 raise page
             return page
         made = alpaca.Source({"key": "PKEXAMPLE", "secret": "invented"}, fetch)
-        made._now = lambda: from_iso(now)
+        made.now = lambda: from_iso(now)
         return made
 
     def quote(self, **pages):

@@ -5,7 +5,6 @@ because a live key could place real orders.
 """
 
 import os
-import time
 from typing import Any
 from urllib.parse import quote as escape
 from urllib.parse import urlencode
@@ -71,13 +70,10 @@ class Source(base.Source):
         when, price, note = max(trades)
         return Quote(market=market.id, time=when, time_from=TimeFrom.LAST_TRADE, last=price, note=note)
 
-    def _now(self) -> float:
-        return time.time()
-
     def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         """The whole market, up to 16 minutes ago. Markets are shut most of the week, so this looks back a long way."""
         name, seconds = INTERVALS[interval]
-        end = self._now() - WHOLE_MARKET_DELAY_SECONDS
+        end = self.now() - WHOLE_MARKET_DELAY_SECONDS
         answer = self._get(f"{escape(market.symbol)}/bars", timeframe=name, limit=limit, sort="desc", feed="sip",
                            start=iso(end - max(seconds * limit * 6, 7 * 86400)), end=iso(end), adjustment="split")
         return [Candle(time=(start := from_iso(r["t"])), open=r["o"], high=r["h"], low=r["l"], close=r["c"], volume=r["v"],

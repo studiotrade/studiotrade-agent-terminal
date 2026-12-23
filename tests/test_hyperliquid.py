@@ -4,7 +4,7 @@ import unittest
 from collections import Counter
 
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import iso
+from agent_terminal.model import from_iso, iso
 from agent_terminal.sources import hyperliquid
 
 from .fakes import market
@@ -78,9 +78,10 @@ class Questions(unittest.TestCase):
         self.asked, self.mark = Counter(), "45000"
         listed = [("template:priceTouch", TOUCH.format(50000)), ("template:priceTouch", TOUCH.format(40000)),
                   ("template:binaryPrice", "perp:BTC|priceDescription:the BTC trade|threshold:44000|time:20261225-0800"),
-                  ("Recurring", "class:priceBinary|underlying:BTC|expiry:20261223-0600|targetPrice:45100|period:1d"),
+                  ("Recurring", "class:priceBinary|underlying:BTC|expiry:20261223-0615|targetPrice:45100|period:1d"),
                   ("template:binaryPrice", TOUCH.format(9).replace("BTC", "ETH")), ("Team wins", "sport:Basketball"),
-                  ("template:scalarPrice", "high:46000|low:44000|perp:BTC|time:20261225-0800")]
+                  ("template:scalarPrice", "high:46000|low:44000|perp:BTC|time:20261225-0800"),
+                  ("Recurring", "class:priceBinary|underlying:BTC|expiry:20261222-1200|targetPrice:45100|period:15m")]
 
         def fetch(url, body):
             self.asked[body["type"]] += 1
@@ -90,6 +91,7 @@ class Questions(unittest.TestCase):
                     "l2Book": lambda: {"time": 1000, "levels": [[{"px": p, "sz": s} for p, s in side]
                                                                 for side in BOOKS[body["coin"]]]}}[body["type"]]()
         self.source = hyperliquid.Source({}, fetch)
+        self.source.now = lambda: from_iso("2026-12-22T12:00:00Z")
         self.bitcoin = market("hyperliquid:BTC", "crypto:BTC", unit="USD")
 
     def test_groups_the_lines_and_reads_their_terms(self):
@@ -100,7 +102,14 @@ class Questions(unittest.TestCase):
                          ("touch", "2027-01-01T00:00:00Z", "BTC-USDC perp mark"))
         self.assertEqual((settle.pays_on, iso(settle.ends), settle.lines[0].above, settle.lines[0].bid),
                          ("settle", "2026-12-25T08:00:00Z", 44000, None))
-        self.assertEqual((iso(daily.ends), daily.lines[0].above), ("2026-12-23T06:00:00Z", 45100))
+        self.assertEqual((iso(daily.ends), daily.lines[0].above), ("2026-12-23T06:15:00Z", 45100))
+
+    def test_one_that_has_ended_isnt_asked_about(self):
+        self.assertNotIn("#170", BOOKS, "its orders are gone, so asking would fail")
+        self.assertEqual(len(self.source.questions("crypto:BTC", [self.bitcoin])), 3)
+        self.source.now = lambda: from_iso("2026-12-22T11:59:00Z")
+        with self.assertRaises(KeyError):
+            self.source.questions("crypto:BTC", [self.bitcoin])
 
     def test_without_a_price_it_doesnt_guess_which_side_a_touch_is_on(self):
         self.mark = None
