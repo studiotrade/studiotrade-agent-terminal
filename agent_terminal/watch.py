@@ -102,7 +102,7 @@ class Look:
 
     def leave(self) -> None:
         """Once only, so one that was given up on and answers later doesn't free someone else's place."""
-        if self.left.acquire(blocking=False):
+        if self.asked is not None and self.left.acquire(blocking=False):
             self.places.release()
 
     def still_going(self) -> bool:
@@ -187,13 +187,10 @@ class Looks:
                 self._check(name, None)
         return sorted(late)
 
-    def said(self) -> str:
-        """Every different failure once."""
-        return ". ".join(dict.fromkeys(_in_words(problem) for problem in self.problems))
-
     def raise_problem(self) -> None:
-        said, problems, self.problems = self.said(), self.problems, []
+        problems, self.problems = self.problems, []
         if problems:
+            said = _all_in_words(problems)
             raise problems[0] if said == _in_words(problems[0]) else RuntimeError(said) from problems[0]
 
 
@@ -227,6 +224,11 @@ def background(terminal: "Terminal") -> dict:
 
 def _in_words(problem: Exception) -> str:
     return f"{type(problem).__name__}: {problem}"
+
+
+def _all_in_words(problems: list[Exception]) -> str:
+    """Every different failure once."""
+    return ". ".join(dict.fromkeys(_in_words(problem) for problem in problems))
 
 
 def _old_after(terminal: "Terminal", market: Market) -> float:
@@ -326,8 +328,9 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
             worker.taken = [row["id"] for row in rows]
             return {"events": [{"event": r["id"], "time": iso(r["time"]), **json.loads(r["body"])} for r in rows],
                     "still_watching": _active(terminal, number),
-                    **({"problem": looks.said()} if looks.problems else {})}
-        looks.raise_problem()
+                    **({"problem": _all_in_words(looks.problems)} if looks.problems else {})}
+        if over or not slow:
+            looks.raise_problem()
         if not active:
             raise TerminalError("nothing_to_watch", "There's no active watch to wait for")
         if over:

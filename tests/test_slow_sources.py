@@ -76,9 +76,12 @@ class SlowSource(unittest.TestCase):
         self.assertLess(took, 2)
 
     def test_one_thats_still_being_asked_doesnt_stop_the_program_from_ending(self):
-        for later, what in ((0, "its price"), (7 * 3600, "its list of markets")):
+        watch.add(self.t, QUICK, above=60, below=None)
+        for later, listed, what in ((0, self.quick.rows, "its price"), (7 * 3600, self.quick.rows, "its list of markets"),
+                                    (7 * 3600, [], "its list, while looking for one that's no longer listed")):
             with self.subTest(what):
                 self.t.clock.now += later
+                self.quick.rows = listed
                 self.slow.markets = lambda: self.answers.wait(3) and self.slow.rows
                 watch.wait(self.t, None, 0)
                 self.assertTrue(self.looking())
@@ -198,6 +201,21 @@ class SlowSource(unittest.TestCase):
             self.assertEqual([event["market"] for event in watch.wait(self.t, None, 0)["events"]], [SLOW])
             watch.passed_on(self.t)
             self.assertEqual(watch.wait(self.t, None, 0)["no_answer_yet"], [SLOW, "slow:SOL"])
+
+    def test_a_look_that_cant_start_doesnt_free_a_place_it_never_had(self):
+        self.two_on_one_source()
+        self.slow.prices[SLOW] = 111.0
+        self.t.clock.now += 5
+        looks = watch.Looks(self.t)
+        with mock.patch.object(watch, "AT_ONCE_ON_ONE_SOURCE", 1):
+            looks.start([SLOW])
+            with mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")), \
+                    self.assertRaises(RuntimeError):
+                looks.start()
+        self.answers.set()
+        looks.settle(3, [SLOW])
+        looks.raise_problem()
+        self.assertEqual([event["market"] for event in hear(self.t)["events"]], [SLOW])
 
     def test_the_one_seen_longest_ago_goes_first(self):
         self.two_on_one_source()
@@ -344,6 +362,29 @@ class BrokenChecks(unittest.TestCase):
         with mock.patch.object(watch, "_decide", breaks), self.assertRaises(Exception) as caught:
             watch.wait(self.t, 1, 0)
         self.assertEqual(str(caught.exception), "KeyError: 'price'. KeyError: 'time'")
+
+    def test_a_failure_waits_for_the_others_to_answer(self):
+        two = self.t.sources["two"]
+        two.prices, quote = {"two:ETH": 61.0}, two.quote
+        two.quote = lambda market: time.sleep(0.3) or quote(market)
+        with self.break_the_first(), mock.patch.object(watch, "LOOK_FOR_NEWS_SECONDS", 0.05):
+            answer = watch.wait(self.t, None, 1)
+        self.assertEqual(([event["watch"] for event in answer["events"]], answer["problem"]), ([2], "KeyError: 'price'"))
+
+    def test_a_failure_that_comes_while_another_is_being_raised_isnt_lost(self):
+        looks, words = watch.Looks(self.t), watch._in_words
+        looks.problems.append(KeyError("first"))
+        late = [KeyError("second")]
+
+        def another(problem):
+            if late:
+                looks.problems.append(late.pop())
+            return words(problem)
+
+        with mock.patch.object(watch, "_in_words", another), self.assertRaisesRegex(KeyError, "first"):
+            looks.raise_problem()
+        with self.assertRaisesRegex(KeyError, "second"):
+            looks.raise_problem()
 
     def test_a_locked_database_is_only_waited_for_once(self):
         watch.add(self.t, "one:BTC", above=120, below=None)
