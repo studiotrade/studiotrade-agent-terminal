@@ -171,7 +171,7 @@ class FromAnOlderVersion(unittest.TestCase):
         watch.add(self.t, "BTC", above=105, below=None)
         self.t.clock.now += 5
         self.t.sources["bybit"].prices = {BTC: 111.0}
-        self.assertEqual([event["watch"] for event in watch.wait(self.t, None, 0)["events"]], [1, 2])
+        self.assertEqual([event["watch"] for event in hear(self.t)["events"]], [1, 2])
 
     def test_two_programs_can_start_on_it_at_once(self):
         problems, ready = [], threading.Barrier(8)

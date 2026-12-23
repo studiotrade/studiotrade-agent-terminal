@@ -65,12 +65,12 @@ class PassingOn(unittest.TestCase):
     def test_once_its_written_it_doesnt_come_again_whichever_way_you_ask(self):
         def over_http():
             server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (service.Handler,), {"terminal": self.t}))
-            threading.Thread(target=server.serve_forever, args=(0.001,), daemon=True).start()
+            server.daemon_threads = False
             link = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
             link.request("POST", "/v1/watch", json.dumps(WAIT), {"Content-Type": "application/json"})
+            server.handle_request()
             answer = link.getresponse().read().decode()
             link.close()
-            server.shutdown()
             server.server_close()
             return answer
 
