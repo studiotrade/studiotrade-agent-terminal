@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from itertools import takewhile
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -45,8 +46,9 @@ def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None,
     days = _by_day([replace(question, lines=[line for line in question.lines if line.ends > terminal.now()])
                     for question in found if pays_on in (None, question.pays_on)])
     if not days:
+        kind = f"{pays_on} bets" if pays_on else "bets"
         return terminal.answer({"asset": asset, "questions": []}, [], [*missing, {
-            "what": f"odds on {asset}", "why": "No connected source has any open right now"}])
+            "what": f"odds on {asset}", "why": f"None of the sources that answered has any {kind} open right now"}])
     if by is None:
         return terminal.answer({"asset": asset, "dates": [_overview(day, days[day]) for day in days]}, [], missing)
     if by not in days:
@@ -63,20 +65,15 @@ def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None,
 
 def _everything(terminal: "Terminal", asset: str) -> tuple[list[Question], list[dict]]:
     def one(source: str) -> list[Question] | Exception | None:
-        try:
-            return feed.questions(terminal, source, asset)
-        except Exception as error:
-            return error
+        return feed.attempt(partial(feed.questions, terminal, source, asset))
 
     names = [source.name for source in terminal.sources.values() if not source.problem()]
     found, missing = [], []
     with ThreadPoolExecutor(8) as pool:
         for name, answer in zip(names, pool.map(one, names), strict=True):
             if isinstance(answer, Exception):
-                terminal.note(name, answer)
                 missing.append({"what": f"odds from {name}", "why": say(answer)})
             elif answer is not None:
-                terminal.note(name)
                 found += answer
     return found, missing
 
@@ -173,18 +170,13 @@ def _smiles(terminal: "Terminal", asset: str) -> tuple[list[Smile], list[dict]]:
     smiles, missing = [], []
 
     def one(place: int) -> Chain | Exception:
-        try:
-            return feed.chain(terminal, markets[place])
-        except Exception as error:
-            return error
+        return feed.attempt(partial(feed.chain, terminal, markets[place]))
 
     with ThreadPoolExecutor(8) as pool:
         for market, chain in zip(markets, pool.map(one, range(len(markets))), strict=True):
             if isinstance(chain, Exception):
-                terminal.note(market.source, chain)
                 missing.append({"what": f"options on {market.id}", "why": say(chain)})
                 continue
-            terminal.note(market.source)
             expiries: dict[float, list[Option]] = {}
             for option in chain.options:
                 unlikely_side = Side.CALL if option.strike >= option.forward else Side.PUT

@@ -11,7 +11,7 @@ If you have the terminal's MCP tools, use those instead. If `agent-terminal` isn
 ## Ask it things
 
 ```bash
-agent-terminal status                                   # what's set up, and what failed last time
+agent-terminal status                                   # what's set up, and what's failing
 agent-terminal find tesla
 agent-terminal price TSLA
 agent-terminal price BTC --futures                      # include dated futures
@@ -54,7 +54,7 @@ A failed command returns `error` and `message`, and exits 1.
 
 - **`warnings`**: what could make the numbers misleading. Pass on any that matter.
 - **`missing`**: what it couldn't find out, and why. Say so instead of filling the gap yourself.
-- **`time` and `age_seconds`**: when the price was true. `time_from` says whether that's the exchange's clock or the last trade.
+- **`time` and `age_seconds`**: when the price was true. `time_from` says where that came from. If `time` is null, the venue doesn't say.
 - **`real`**: the actual share, or the official yield. A free Alpaca key adds every US ticker, and the `AGENTS.md` beside the command explains how.
 - **`vs_real_pct` or `vs_median_pct`**: how far a market is from `real`, or the middle of its markets. `vs_official_points` is for yields and rates.
 - **`price`**: halfway between the best buy and sell orders.

@@ -22,7 +22,7 @@ class Dollars:
     def note(self, units: set[str]) -> list[str]:
         parts = []
         if Unit.USDT in units:
-            parts.append(f"USDT is worth ${self.usdt:.4f} right now, and comparisons use that." if self.usdt
+            parts.append(f"USDT was worth ${self.usdt:.4f} in the last minute, and comparisons use that." if self.usdt
                          else "USDT is counted as one dollar, because no source has a price for it right now.")
         if Unit.USDC in units:
             parts.append("USDC is counted as one dollar.")

@@ -4,6 +4,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import TYPE_CHECKING
 
 from . import feed
@@ -92,16 +93,15 @@ class Catalog:
         key, problem = _key("markets", source.name), ""
         saved = self.terminal.store.load(key, LIST_GOOD_FOR_SECONDS, self.terminal.now())
         if saved is None:
-            try:
-                saved = [market.as_dict() for market in source.markets()]
-                self.terminal.store.save(key, saved, self.terminal.now())
-                self.terminal.note(source.name)
-            except Exception as error:
-                self.terminal.note(source.name, error)
+            listed = feed.attempt(partial(feed.listed, self.terminal, source.name))
+            if isinstance(listed, Exception):
                 saved = self.terminal.store.load(key) or []
                 when = iso(self.terminal.store.saved_at(key))
                 age = f"using its list from {when}" if saved else "none of its markets are included"
-                problem = f"{say(error).rstrip('.')}. So {age}."
+                problem = f"{say(listed).rstrip('.')}. So {age}."
+            else:
+                saved = listed
+                self.terminal.store.save(key, saved, self.terminal.now())
         return [Market(**row) for row in saved], problem
 
     def assets(self) -> dict[str, list[Market]]:
@@ -291,13 +291,12 @@ class Catalog:
         saved = self.terminal.store.load(key, 7 * 86400, self.terminal.now())
         if saved is not None:
             return replace(market, **saved)
-        try:
-            market = self.terminal.sources[market.source].confirm(market)
-            learned = {name: value for name, value in market.as_dict().items() if value != before[name]}
-            self.terminal.store.save(key, learned, self.terminal.now())
-        except Exception as error:
-            self.terminal.note(market.source, error)
-        return market
+        confirmed = feed.attempt(partial(feed.confirm, self.terminal, market))
+        if isinstance(confirmed, Exception):
+            return market
+        learned = {name: value for name, value in confirmed.as_dict().items() if value != before[name]}
+        self.terminal.store.save(key, learned, self.terminal.now())
+        return confirmed
 
     @staticmethod
     def _describe(asset: str, markets: list[Market]) -> dict:
@@ -311,10 +310,11 @@ class Catalog:
         query, text = text, with_a_dot(text)
         only, untold = self.market(text), []
         if only and only.link == Link.UNCHECKED and not self.terminal.sources[only.source].problem():
-            try:
-                only = self._with_a_price(only)
-            except Exception as error:
-                untold = [{"what": f"whether {text} exists", "why": say(error)}]
+            priced = feed.attempt(partial(self._with_a_price, only))
+            if isinstance(priced, Exception):
+                untold = [{"what": f"whether {text} exists", "why": say(priced)}]
+            else:
+                only = priced
         found = [] if only else self.search(text)
         called = [asset for asset in found if self._is_called(asset, text)]
         only = only or (None if called else self._unlisted(text))

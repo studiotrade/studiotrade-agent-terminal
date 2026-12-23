@@ -5,10 +5,11 @@ import os
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 from . import book, feed, history, odds, options, prices, ratio, watch
 from .catalog import Catalog
-from .errors import SOURCE_TROUBLE, TerminalError
+from .errors import ANSWERED, NEVER_ASKED, TerminalError
 from .hours import us_session
 from .model import NOT_TRADED, Market, Quote, iso
 from .sources import load_sources
@@ -69,50 +70,58 @@ class Terminal:
 
     def status(self) -> dict:
         """What's connected, and what's old or broken."""
+        try:
+            stock_market = us_session(self.now())
+        except TerminalError as error:
+            stock_market = {"problem": str(error)}
         rows = []
         for source in self.sources.values():
             seen = self.store.load(f"health:{source.name}") or {}
             row = {"source": source.name, "about": source.about, "ready": True}
-            failing = seen.get("failing") and f"The last time it was asked, at {seen['last_error_time']}: {seen['failing']}"
-            if problem := source.problem() or failing:
+            if problem := source.problem() or seen.get("failing"):
                 row |= {"ready": False, "problem": problem}
             row |= {key: seen[key] for key in ("last_answer", "last_error", "last_error_time") if key in seen}
             rows.append(row)
         return {"time": iso(self.now()), "sources": rows, "broken_sources": self.broken,
-                "background": watch.background(self), "us_stock_market": us_session(self.now()), "data_folder": str(home())}
+                "background": watch.background(self), "us_stock_market": stock_market, "data_folder": str(home())}
 
     def quote(self, market: Market) -> Quote | Exception:
-        try:
-            quote = feed.quote(self, market)
-            if quote.price is None or (not quote.price and market.kind not in NOT_TRADED):
-                raise TerminalError("no_price", "The venue has no price for this market right now")
-            self.note(market.source)
-            self.store.save(f"last:{market.id}", {"price": tidy(quote.price), "time": iso(quote.time)}, self.now())
+        quote = feed.attempt(partial(feed.quote, self, market))
+        if isinstance(quote, Exception):
             return quote
-        except Exception as error:
-            self.note(market.source, error)
-            return error
+        if quote.price is None or (not quote.price and market.kind not in NOT_TRADED):
+            return TerminalError("no_price", "The venue has no price for this market right now")
+        self.store.save(f"last:{market.id}", {"price": tidy(quote.price), "time": iso(quote.time)}, self.now())
+        return quote
 
     def quotes(self, markets: list[Market]) -> list[tuple[Market, Quote | Exception]]:
         with ThreadPoolExecutor(8) as pool:
             return list(zip(markets, pool.map(self.quote, markets), strict=True))
 
     def note(self, source: str, error: Exception | None = None) -> None:
-        key = f"health:{source}"
-        seen = self.store.load(key) or {}
-        if error is None:
-            seen |= {"last_answer": iso(self.now()), "failing": None}
-        else:
-            seen |= {"last_error": say(error), "last_error_time": iso(self.now())}
-            if not isinstance(error, TerminalError) or error.code in SOURCE_TROUBLE:
-                seen["failing"] = say(error)
-        self.store.save(key, seen, self.now())
+        """How a request went. A ticker that isn't there is worth a mention, but the source may be fine.
+
+        Requests run at the same time, so each takes its turn. Otherwise one that worked could wipe out one that didn't.
+        """
+        code = error.code if isinstance(error, TerminalError) else None
+        if code in NEVER_ASKED:
+            return
+        key, now = f"health:{source}", iso(self.now())
+        with self.store.db as db:
+            db.execute("begin immediate")
+            seen = self.store.load(key) or {}
+            if error is None or code in ANSWERED:
+                seen |= {"last_answer": now, "failing": None}
+            else:
+                seen |= {"last_error": say(error), "last_error_time": now}
+                if code != "not_found":
+                    seen["failing"] = f"We haven't seen it work since it failed at {now}: {say(error)}"
+            self.store.save(key, seen, self.now())
 
     def problems(self) -> list[dict]:
         waiting = [{"source": s.name, "problem": s.problem()} for s in self.sources.values() if s.problem()]
         return self.catalog.problems + self.broken + waiting
 
-    def answer(self, body: dict, warnings: list[str] | None = None, missing: list[dict] | None = None) -> dict:
-        missing = (missing or []) + [{"what": f"markets on {p['source']}", "why": p["problem"]}
-                                     for p in self.catalog.problems + self.broken]
-        return {"asked": iso(self.now()), **body, "warnings": warnings or [], "missing": missing}
+    def answer(self, body: dict, warnings: list[str], missing: list[dict]) -> dict:
+        silent = [{"what": f"markets on {p['source']}", "why": p["problem"]} for p in self.catalog.problems + self.broken]
+        return {"asked": iso(self.now()), **body, "warnings": warnings, "missing": missing + silent}

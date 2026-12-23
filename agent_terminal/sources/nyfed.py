@@ -47,6 +47,7 @@ FIGURES = {
 class Source(base.Source):
     name = "nyfed"
     about = "The Fed's target rate, overnight dollar rates and reverse repo, once each business day. No account needed."
+    knows_its_own_list = True
 
     def markets(self) -> list[Market]:
         return [Market(id=f"nyfed:{symbol}", source=self.name, symbol=symbol, asset=figure.asset, kind=Kind.OFFICIAL,

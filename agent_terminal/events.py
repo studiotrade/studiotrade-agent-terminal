@@ -1,6 +1,7 @@
 """Splits and dividends that could change what a price or a contract means."""
 
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import TYPE_CHECKING
 
 from . import feed
@@ -17,10 +18,7 @@ def notes(terminal: "Terminal", markets: list[Market], share_traded: float | Non
     warnings, missing = [], []
 
     def one(market: Market) -> list[Event] | Exception:
-        try:
-            return feed.events(terminal, market)
-        except Exception as error:
-            return error
+        return feed.attempt(partial(feed.events, terminal, market))
 
     with ThreadPoolExecutor(8) as pool:
         for market, found in zip(contracts, pool.map(one, contracts), strict=True):
