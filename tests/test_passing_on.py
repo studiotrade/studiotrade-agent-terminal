@@ -69,7 +69,7 @@ class PassingOn(unittest.TestCase):
         self.assertEqual(self.waiting(), [(1, "crossed")])
 
     def test_an_answer_with_nowhere_to_go_doesnt_lose_it(self):
-        self.assertEqual(self.type(None)[0], 1)
+        self.assertEqual(self.type(None)[0], 0)
         self.assertEqual(self.waiting(), [(1, "crossed")])
 
     def test_once_its_written_it_doesnt_come_again_whichever_way_you_ask(self):
@@ -105,17 +105,21 @@ class PassingOn(unittest.TestCase):
 
     def test_an_alert_another_program_makes_mid_look_isnt_answered_with_nothing_to_watch(self):
         """That answer would tell an agent to stop waiting, with its alert still sitting there."""
-        def someone_else_checks(statement):
-            if "from events" in statement and not looked:
-                looked.append(True)
-                other = threading.Thread(target=watch.check, args=(self.t,))
-                other.start()
-                other.join()
+        for moment in ("count(*) from watches", "from events"):
+            with self.subTest(moment):
+                self.setUp()
+                looked = []
 
-        looked = []
-        self.t.store.save("beat", {"time": self.t.now()})
-        self.t.store.db.set_trace_callback(someone_else_checks)
-        self.addCleanup(self.t.store.db.set_trace_callback, None)
-        answer = watch.wait(self.t, None, 0)
-        self.assertEqual(([event["what"] for event in answer["events"]], answer["still_watching"]), (["crossed"], 0))
-        self.assertEqual(looked, [True])
+                def someone_else_checks(statement, moment=moment, looked=looked):
+                    if moment in statement and not looked:
+                        looked.append(True)
+                        other = threading.Thread(target=watch.check, args=(self.t,))
+                        other.start()
+                        other.join()
+
+                self.t.store.save("beat", {"time": self.t.now()})
+                self.t.store.db.set_trace_callback(someone_else_checks)
+                self.addCleanup(self.t.store.db.set_trace_callback, None)
+                answer = watch.wait(self.t, None, 0)
+                self.assertEqual(([event["what"] for event in answer["events"]], answer["still_watching"]), (["crossed"], 0))
+                self.assertEqual(looked, [True])
