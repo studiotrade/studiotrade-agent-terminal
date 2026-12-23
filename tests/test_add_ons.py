@@ -91,6 +91,21 @@ class BorrowedNames(unittest.TestCase):
                 self.assertEqual([row["market"] for row in answer["markets"]], ["mine:SOL"])
                 self.assertIn({"what": "markets on mine", "why": self.why(id)}, answer["missing"])
 
+    def test_spaces_and_small_letters_dont_get_one_in(self):
+        """This source of shares only knows tickers in capitals. Whoever types a name gets those anyway."""
+        for id in (" alpaca:ETH", "alpaca:eth"):
+            t = self.add_on(id)
+            share = t.sources["alpaca"].market_for
+            t.sources["alpaca"].market_for = lambda asset, region, name, share=share: (
+                share(asset, region, name) if asset.partition(":")[2].isupper() else None)
+            self.assertEqual(t.catalog.markets(), [], id)
+
+    def test_leaving_one_out_isnt_called_silence(self):
+        with self.assertRaises(TerminalError) as caught:
+            self.add_on("alpaca:ETH", "mine:SOL").price("ZZZZZZ")
+        self.assertEqual(str(caught.exception), "No market found for 'ZZZZZZ'. It may still exist, because we don't have "
+                                                "the full list from: mine")
+
     def test_every_one_is_named(self):
         t = self.add_on("alpaca:ETH", "alpaca:SOL", "mine:BTC")
         self.assertEqual([market.id for market in t.catalog.markets()], ["mine:BTC"])

@@ -112,7 +112,7 @@ class Catalog:
 
     def _is_a_share_elsewhere(self, name: str, source: Source) -> bool:
         """A source of shares takes any name that starts with its own for a share, so nobody else can use one."""
-        prefix, _, ticker = name.partition(":")
+        prefix, _, ticker = name.strip().upper().partition(":")
         owner = self._source_called(prefix)
         return owner is not None and owner is not source and _share(owner, ticker) is not None
 
@@ -176,8 +176,8 @@ class Catalog:
         if share:
             return share.asset, [share], []
         if not found:
-            silent = ", ".join(problem["source"] for problem in self.problems)
-            maybe = f". It may still exist, because these didn't answer: {silent}" if silent else ""
+            incomplete = ", ".join(problem["source"] for problem in self.problems)
+            maybe = f". It may still exist, because we don't have the full list from: {incomplete}" if incomplete else ""
             for name, why in self._needs_a_key(target).items():
                 maybe += f". {name} might have it. {why}"
             raise TerminalError("not_found", f"No market found for {target!r}{maybe}", problems=self.terminal.problems())

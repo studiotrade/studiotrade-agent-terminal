@@ -120,7 +120,7 @@ class Outages(unittest.TestCase):
         t.sources["bybit"].markets = fail
         with self.assertRaises(TerminalError) as caught:
             t.price("BTC")
-        self.assertIn("It may still exist, because these didn't answer: bybit", str(caught.exception))
+        self.assertIn("It may still exist, because we don't have the full list from: bybit", str(caught.exception))
         with self.assertRaises(TerminalError) as caught:
             one_market().price("NOPE")
         self.assertEqual(str(caught.exception), "No market found for 'NOPE'")
