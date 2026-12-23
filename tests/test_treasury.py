@@ -1,14 +1,16 @@
 import unittest
+from datetime import datetime
 from unittest import mock
 
 from agent_terminal import watch
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import Kind, from_iso, iso
+from agent_terminal.model import Kind, Market, from_iso, iso
+from agent_terminal.sources import treasury
 from agent_terminal.sources.hyperliquid import Source as Hyperliquid
 from agent_terminal.sources.treasury import API, Source
 from tests.fakes import market, terminal
 
-HEADER = 'Date,"1 Mo","1.5 Month","3 Mo","2 Yr","10 Yr","Average"\n'
+HEADER = 'Date,"1 Mo","1.5 Month","3 Mo","2 Yr","10 Yr","10 Yr Real"\n'
 FILES = {2026: HEADER + "12/21/2026,4.31,4.38,4.45,4.86,5.02,9\n12/18/2026,4.30,,4.44,4.85,,9\n",
          2025: HEADER + "12/31/2025,3.74,,3.67,3.47,4.18,9\n12/30/2025,3.73,,3.66,3.46,4.17,9\n"}
 
@@ -23,6 +25,7 @@ class Site:
         assert url.startswith(API)
         year = int(url[len(API):].split("/")[0])
         self.asked.append(year)
+        assert len(self.asked) < 50, "it never stops asking"
         if year not in self.files:
             raise TerminalError("not_found", "home.treasury.gov answered 404.")
         return self.files[year]
@@ -47,6 +50,24 @@ class Treasury(unittest.TestCase):
     def test_lists_each_length_and_skips_columns_it_doesnt_know(self):
         self.assertEqual([m.asset for m in source().markets()],
                          ["yield:US1M", "yield:US6W", "yield:US3M", "yield:US2Y", "yield:US10Y"])
+        same = {"source": "treasury", "kind": "official", "unit": "percent", "link": "confirmed"}
+        self.assertEqual((listed(source(), "treasury:6W"), listed(source(), "treasury:10Y")), (
+            Market(id="treasury:6W", symbol="1.5 Month", asset="yield:US6W", name="US 1.5-month Treasury yield", **same),
+            Market(id="treasury:10Y", symbol="10 Yr", asset="yield:US10Y", name="US 10-year Treasury yield", **same)))
+
+    def test_what_it_asks_for_by_the_year_in_new_york(self):
+        """On New Year's Eve there, it's already next year in London."""
+        class Now(datetime):
+            @classmethod
+            def now(cls, zone):
+                return cls.fromtimestamp(from_iso("2027-01-01T03:00:00Z"), zone)
+
+        fetch = mock.Mock(return_value=FILES[2026])
+        with mock.patch.object(treasury, "datetime", Now):
+            Source({}, fetch).markets()
+        fetch.assert_called_once_with(
+            "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all"
+            "?type=daily_treasury_yield_curve&field_tdr_date_value=2026&_format=csv")
 
     def test_the_newest_yield_has_the_time_it_was_worked_out(self):
         made = source()
@@ -58,6 +79,16 @@ class Treasury(unittest.TestCase):
         days = made.history(listed(made, "treasury:10Y"), "1d", 3)
         self.assertEqual([(iso(day.time)[:10], day.close) for day in days],
                          [("2025-12-30", 4.17), ("2025-12-31", 4.18), ("2026-12-21", 5.02)])
+        self.assertEqual([day.close for day in made.history(listed(made, "treasury:10Y"), "1d", 2)], [4.18, 5.02])
+
+    def test_it_goes_no_further_back_than_it_has_to_or_than_there_are_figures(self):
+        made = source({year: HEADER + f"12/21/{year},1,2,3,4,5,9\n" for year in range(1990, 2027)})
+        ten_years = listed(made, "treasury:10Y")
+        for ask, years in ((lambda: made.quote(ten_years), [2026]),
+                           (lambda: made.history(ten_years, "1d", 1000), list(range(2026, 1989, -1)))):
+            made.fetch.asked.clear()
+            ask()
+            self.assertEqual(made.fetch.asked, years)
 
     def test_new_year_before_the_first_figure(self):
         made = source(year=2027)
@@ -69,14 +100,27 @@ class Treasury(unittest.TestCase):
             made.markets()
         self.assertEqual(made.fetch.asked, [2026, 2025])
 
-    def test_a_page_that_isnt_the_table_is_an_error(self):
-        with self.assertRaisesRegex(TerminalError, "isn't its table"):
-            source({2026: "<html>\nSorry\n</html>"}).markets()
+    def test_a_site_that_cant_be_reached_doesnt_pass_last_years_yield_off_as_new(self):
+        def fetch(url):
+            if "/2027/" in url:
+                raise TerminalError("unreachable", "Couldn't reach home.treasury.gov")
+            return FILES[2026]
+        made = Source({}, fetch)
+        made._this_year = lambda: 2027
+        with self.assertRaises(TerminalError) as caught:
+            made.quote(listed(source(), "treasury:10Y"))
+        self.assertEqual(caught.exception.code, "unreachable")
 
-    def test_only_daily(self):
+    def test_what_it_cant_answer_is_an_error(self):
         made = source()
-        with self.assertRaises(TerminalError):
-            made.history(listed(made, "treasury:10Y"), "1h", 3)
+        ten_years = listed(made, "treasury:10Y")
+        for ask, code, words in ((source({2026: "<html>\nSorry\n</html>"}).markets, "source_error", "isn't its table"),
+                                 (source({2026: ""}).markets, "source_error", "isn't its table"),
+                                 (lambda: made.history(ten_years, "1h", 3), "not_available", "1h history")):
+            with self.assertRaisesRegex(TerminalError, words) as caught:
+                ask()
+            self.assertEqual(caught.exception.code, code)
+        self.assertEqual(caught.exception.details, {"intervals": ["1d"]})
 
 
 class Yields(unittest.TestCase):

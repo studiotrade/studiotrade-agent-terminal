@@ -4,7 +4,8 @@ from unittest import mock
 
 from agent_terminal import watch
 from agent_terminal.errors import TerminalError
-from agent_terminal.model import iso
+from agent_terminal.model import Market, Quote, from_iso, iso
+from agent_terminal.sources import nyfed
 from agent_terminal.sources.nyfed import API, Source
 from tests.fakes import NIGHT, terminal
 
@@ -83,19 +84,53 @@ class NewYorkFed(unittest.TestCase):
         made.history(made.markets()[0], "1d", 20)
         self.assertEqual(made.fetch.asked, ["startDate=2026-11-12"])
 
+    def test_what_it_asks_for_by_the_date_in_new_york(self):
+        """At 8 in the morning there, eleven and a half days back is still the 10th, but in London it's the 11th."""
+        class Now(datetime):
+            @classmethod
+            def now(cls, zone):
+                return cls.fromtimestamp(from_iso("2026-12-22T13:00:00Z"), zone)
+
+        asked = []
+        made = Source({}, lambda url: asked.append(url) or SITE[url[len(API):].split("?")[0]])
+        with mock.patch.object(nyfed, "datetime", Now):
+            for market in made.markets():
+                made.quote(market)
+        self.assertEqual(asked, [f"https://markets.newyorkfed.org/api/{path}/search.json?startDate=2026-12-10" for path in (
+            "rates/unsecured/effr", "rates/unsecured/effr", "rates/secured/sofr", "rp/reverserepo/propositions")])
+
+    def test_each_figure_is_filed_under_its_own_name(self):
+        listed = source().markets()
+        self.assertEqual({market.id: (market.asset, market.unit) for market in listed},
+                         {"nyfed:TARGET": ("rate:FED", "percent"), "nyfed:EFFR": ("rate:EFFR", "percent"),
+                          "nyfed:SOFR": ("rate:SOFR", "percent"), "nyfed:RRP": ("cash:RRP", "USD")})
+        self.assertEqual(listed[2], Market(
+            id="nyfed:SOFR", source="nyfed", symbol="SOFR", asset="rate:SOFR", kind="official", unit="percent",
+            link="confirmed", name="SOFR (overnight loans against Treasuries)"))
+        self.assertEqual(source().quote(listed[2]), Quote(
+            market="nyfed:SOFR", time=from_iso("2026-12-21T22:00:00Z"), time_from="published", last=4.17))
+
+    def test_a_day_with_no_figure_yet_is_left_out(self):
+        made = source({"rates/unsecured/effr/search.json": {"refRates": [
+            rate("2026-12-21", None), {"effectiveDate": "2026-12-18"}, rate("2026-12-17", 4.13)]}})
+        quote = made.quote(made.markets()[1])
+        self.assertEqual((quote.last, iso(quote.time)), (4.13, "2026-12-17T22:00:00Z"))
+
     def test_it_only_gives_the_days_asked_for(self):
         self.assertEqual(self.past("effr", 1), [("2026-12-21", 4.14)])
 
     def test_nothing_recent_is_an_error(self):
         made = source({"rates/secured/sofr/search.json": {"refRates": []}})
-        with self.assertRaisesRegex(TerminalError, "nothing recent"):
+        with self.assertRaisesRegex(TerminalError, "nothing recent") as caught:
             made.quote(next(market for market in made.markets() if market.symbol == "SOFR"))
+        self.assertEqual(caught.exception.code, "no_price")
 
     def test_you_cant_trade_or_watch_it_and_its_only_daily(self):
         for ask in (lambda: self.t.book("sofr"), lambda: watch.add(self.t, "sofr", 9, None),
                     lambda: self.t.history("sofr", "1h")):
-            with self.assertRaises(TerminalError):
+            with self.assertRaises(TerminalError) as caught:
                 ask()
+        self.assertEqual((caught.exception.code, caught.exception.details), ("not_available", {"intervals": ["1d"]}))
 
     def test_the_time_is_right_in_summer_too(self):
         made = source({"rates/secured/sofr/search.json": {"refRates": [rate("2026-07-01", 4.4)]}})
