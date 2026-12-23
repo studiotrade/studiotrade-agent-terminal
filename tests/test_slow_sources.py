@@ -203,7 +203,7 @@ class SlowSource(unittest.TestCase):
                 mock.patch.object(watch, "time", mock.Mock(monotonic=lambda: time.monotonic() + later)):
             for _ in range(3):
                 self.assertEqual(looks.start(), [SLOW, "slow:SOL"])
-                self.assertTrue(looks.settle(3, ["slow:SOL"]))
+                self.assertTrue(looks.settle(2, ["slow:SOL"]), "the other one hangs for three seconds")
                 later += 301
                 self.t.clock.now += 301
         self.answers.set()
