@@ -104,18 +104,24 @@ class OwnRules(unittest.TestCase):
                          [f"Yes if it's below.\n\n{TRIMMED}", f"Not on a holiday.\n\nYes if it's below.\n\n{TRIMMED}"])
 
     def test_each_line_has_its_own_end(self):
-        """Kalshi's lines were all given the latest end, and Polymarket's all got the event's."""
+        """Kalshi's lines were all given the latest end."""
         self.kalshi(on_kalshi(17500, close_time="2026-12-26T04:59:59Z"), on_kalshi(40000))
         self.assertEqual([(question["ends"], [line["below"] for line in question["lines"]])
                           for by in ("2026-12-25", "2026-12-31") for question in self.ask(by=by)],
                          [("2026-12-26T04:59:59Z", [17500]), (YEAR_END, [40000])])
-        self.setUp()
-        self.polymarket(on_polymarket("↑ 60,000", "Yes.", endDate="2027-01-01T04:00:00Z"),
-                        on_polymarket("↓ 40,000", "Yes."))
-        ends = {line["market"]: line.get("ends", question.get("ends"))
-                for question in self.ask() for line in question["lines"]}
-        self.assertEqual(ends, {"polymarket:↑ 60,000": "2027-01-01T04:00:00Z",
-                                "polymarket:↓ 40,000": "2027-01-01T05:00:00Z"})
+
+    def test_a_line_polymarket_gives_two_ends_stays_until_the_later_one_and_says_so(self):
+        """One market said 30 December while its rules and its event said the 31st. It mustn't vanish while it's open."""
+        self.polymarket(on_polymarket("↑ 60,000", "Yes until 31 December, 23:59 ET.", endDate="2026-12-31T05:00:00Z"),
+                        on_polymarket("↓ 40,000", "Yes.", endDate="2027-01-01T04:59:00Z"),
+                        on_polymarket("↓ 30,000", "Yes.", endDate="2027-01-02T04:59:00Z"),
+                        on_polymarket("↓ 20,000", "Yes.", endDate="2026-12-31T00:00:00Z"))
+        shown = {line["market"].split()[-1]: (line.get("ends", question.get("ends")), line.get("may_end_earlier"))
+                 for day in ("2026-12-31", "2027-01-01") for question in self.ask(by=day) for line in question["lines"]}
+        self.assertEqual(shown, {"60,000": ("2027-01-01T05:00:00Z", "2026-12-31T05:00:00Z"),
+                                 "40,000": ("2027-01-01T05:00:00Z", None),
+                                 "30,000": ("2027-01-02T04:59:00Z", "2027-01-01T05:00:00Z"),
+                                 "20,000": ("2027-01-01T05:00:00Z", None)})
 
     def test_each_line_has_its_own_age(self):
         """An hour-old price used to look two seconds old beside a newer one."""

@@ -19,6 +19,7 @@ TOUCHES, SETTLES, RATES = "hit-price", "multi-strikes", "fed-rates"
 COIN = re.compile(r"/([A-Z0-9]+?)[_/]?USD[TC]$")
 UP, DOWN = re.compile(r"↑|\breach\b|\(HIGH\)|How high"), re.compile(r"↓|\bdip\b|\(LOW\)|How low")
 FROM_CREATION = re.compile(r"creation of this market|market('s)? creation", re.I)
+HOUR = 3600
 DAY = 86400
 
 
@@ -90,7 +91,8 @@ def _line(event: dict, market: dict, pays_on: PaysOn) -> Line | None:
         return None
     fresh = pays_on == PaysOn.TOUCH and FROM_CREATION.search(market["description"])
     since = max(from_iso(market["createdAt"]), _first_day(event["title"])) if fresh else None
-    return Line(market=f"polymarket:{market['slug']}", ends=_end(market.get("endDate") or event["endDate"]),
+    first, last = sorted((_end(event["endDate"]), _end(market.get("endDate") or event["endDate"])))
+    return Line(market=f"polymarket:{market['slug']}", ends=last, may_end_earlier=first if last - first > HOUR else None,
                 decided_by=as_written(_decided_by(event, market)), rules=as_written(market["description"]),
                 time=from_iso(market["updatedAt"]), bid=number(market.get("bestBid")) or None,
                 ask=number(market.get("bestAsk")) or None, volume_24h_usd=number(market.get("volume24hr")),

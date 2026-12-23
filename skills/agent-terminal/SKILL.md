@@ -46,7 +46,7 @@ Read `terms` before you compare venues. The same name can be a different contrac
 
 ## Odds
 
-`pays_on` is `touch` if any moment counts, and `settle` if only the end does. Read `decided_by`, `rules`, `rest_of_rules` and `counting_since` before you compare two. Earlier moves don't count.
+`pays_on` is `touch` if any moment counts, and `settle` if only the end does. Read `decided_by`, `rules` and `rest_of_rules` before you compare two. A move before `counting_since` doesn't count.
 
 ## Read the answer properly
 

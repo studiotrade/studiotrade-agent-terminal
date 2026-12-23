@@ -236,8 +236,8 @@ class Line:
     """One yes or no you can buy, which pays 1 if it's yes. So a price of 0.25 is a 25% chance.
 
     Yes needs a price above `above`, below `below`, or between the two. A decision has an `outcome` instead.
-    `decided_by` is whose price or word settles it, and `rules` is what the venue says a yes needs. `time` is when
-    the prices were true. `counting_since` is when a touch starts to count, if the venue says.
+    `decided_by` is whose price or word settles it, and `rules` is what a yes needs. `time` is when the prices were
+    true. `counting_since` is when a touch starts to count, if known. Given two ends, `ends` is the later one.
     """
 
     market: str
@@ -254,6 +254,7 @@ class Line:
     ask_size: float | None = None
     volume_24h_usd: float | None = None
     counting_since: float | None = None
+    may_end_earlier: float | None = None
 
 
 @dataclass(kw_only=True)

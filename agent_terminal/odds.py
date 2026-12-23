@@ -52,7 +52,8 @@ def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None,
         raise TerminalError("which_date", f"Nothing ends on {by} in New York. Ask again with one of these.",
                             choices=list(days))
     smiles, unknown = _smiles(terminal, asset)
-    rows = [_row(terminal, question, smiles, lines, around) for question in days[by]]
+    now = terminal.now()
+    rows = [_row(question, smiles, lines, around, now) for question in days[by]]
     if smiles and any("options_used" not in {**row, **line} for row in rows for line in row["lines"]):
         unknown.append({"what": "options_chance on some of these", "why": "No options expire close enough to when they end"})
     return terminal.answer({"asset": asset, "by": by, "questions": rows}, _warnings(rows),
@@ -100,9 +101,9 @@ def _overview(day: str, questions: list[Question]) -> dict:
             "sources": sorted({question.source for question in questions})}
 
 
-def _row(terminal: "Terminal", question: Question, smiles: list[Smile], count: int, around: float | None) -> dict:
+def _row(question: Question, smiles: list[Smile], count: int, around: float | None, now: float) -> dict:
     kept = sorted(question.lines, key=lambda line: _closeness(line, around))[:count]
-    shown = [_line(terminal, line, question.pays_on, smiles) for line in sorted(kept, key=lambda line: _level(line) or 0)]
+    shown = [_line(line, question.pays_on, smiles, now) for line in sorted(kept, key=lambda line: _level(line) or 0)]
     left_out = len(question.lines) - len(kept)
     return {"source": question.source, "question": question.title, "pays_on": question.pays_on, **_say_once(shown),
             "lines": shown, **({"lines_left_out": left_out} if left_out else {})}
@@ -125,14 +126,15 @@ def _say_once(lines: list[dict]) -> dict:
     return same
 
 
-def _line(terminal: "Terminal", line: Line, pays_on: PaysOn, smiles: list[Smile]) -> dict:
-    now, left = terminal.now(), line.ends - terminal.now()
+def _line(line: Line, pays_on: PaysOn, smiles: list[Smile], now: float) -> dict:
+    left = line.ends - now
     smile = min(smiles, key=lambda smile: abs(smile.expiry - line.ends), default=None)
     if smile and abs(smile.expiry - line.ends) > left * FURTHEST_EXPIRY:
         smile = None
     row = {"market": line.market, "outcome": line.outcome or None, "above": line.above, "below": line.below}
     extras = {"bid_size": line.bid_size, "ask_size": line.ask_size, "volume_24h_usd": line.volume_24h_usd,
-              "counting_since": iso(line.counting_since), "ends": iso(line.ends), "decided_by": line.decided_by,
+              "counting_since": iso(line.counting_since), "ends": iso(line.ends),
+              "may_end_earlier": iso(line.may_end_earlier), "decided_by": line.decided_by,
               "rules": line.rules or None, "age_seconds": None if line.time is None else _age(now, line.time)}
     return {**{name: value for name, value in row.items() if value is not None}, "chance": _chance(line),
             "bid": line.bid, "ask": line.ask,

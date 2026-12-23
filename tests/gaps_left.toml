@@ -121,6 +121,7 @@ breaks = [
     '''agent_terminal/hours.py us_session: `at(following, time(9, 30)) > here` became `at(following, time(9, 30)) >= here`''',
     '''agent_terminal/hours.py us_session: `at(today, time(4)) <= here < at(today, time(9, 30))` became `at(today, time(4)) <= here <= at(today, time(9, 30))`''',
     '''agent_terminal/odds.py _day: `1` became `2`''',
+    '''agent_terminal/sources/polymarket.py _line: `last - first > HOUR` became `last - first >= HOUR`''',
     '''agent_terminal/odds.py _line: `abs(smile.expiry - line.ends) > left * FURTHEST_EXPIRY` became `abs(smile.expiry - line.ends) >= left * FURTHEST_EXPIRY`''',
     '''agent_terminal/odds.py _chance: `line.ask - line.bid > WIDEST_GAP` became `line.ask - line.bid >= WIDEST_GAP`''',
     '''agent_terminal/odds.py _smiles: `option.expiry > terminal.now()` became `option.expiry >= terminal.now()`''',
@@ -150,6 +151,7 @@ breaks = [
 [[left]]
 why = "This is a rough choice of how much to accept, how long to wait or how close is close enough, and twice as much would do."
 breaks = [
+    '''agent_terminal/sources/polymarket.py top: `3600` became `7200`''',
     '''agent_terminal/greeks.py top: `20.0` became `40.0`''',
     '''agent_terminal/greeks.py volatility: `50` became `100`''',
     '''agent_terminal/book.py _fill: `1e-09` became `2e-09`''',
