@@ -289,11 +289,27 @@ def from_iso(text: str) -> float:
     return (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).timestamp()
 
 
+SIGNS = {">": "over", "<": "under", ">=": "at least", "≥": "at least", "<=": "at most", "≤": "at most"}
+
+
 def label(text: Any) -> str:
     """Names come from venues and strangers. Keep them short and plain so they read as names, not instructions."""
-    return re.sub(r"[^\w &.,'/+-]", " ", str(text or ""))[:60].strip()
+    return _cut(" ".join(re.sub(r"[^\w &.,'/+-]", " ", _in_words(text)).split()), 60, "...")
 
 
 def passage(text: Any) -> str:
     """The same for a venue's rules, which are longer."""
-    return " ".join(re.sub(r"[^\w &.,'/+$%:()-]", " ", str(text or "")).split())[:700]
+    return _cut(" ".join(re.sub(r"[^\w &.,'/+$%:()-]", " ", _in_words(text)).split()), 2000, " ... (cut short)")
+
+
+def _in_words(text: Any) -> str:
+    """Signs such as > can't stay, because they can look like code. But "Hike >25bps" isn't the same bet as "Hike 25bps"."""
+    return re.sub(r"(>=|≥|<=|≤|>|<)\s*(?=[$€£¥]?\s*[-+]?[\d.])", lambda sign: f" {SIGNS[sign[1]]} ", str(text or ""))
+
+
+def _cut(text: str, longest: int, mark: str) -> str:
+    """Never in the middle of a word, and it shows."""
+    if len(text) <= longest:
+        return text
+    kept = text[:longest - len(mark)]
+    return (kept.rsplit(" ", 1)[0] if " " in kept else kept).rstrip(" ,.") + mark
