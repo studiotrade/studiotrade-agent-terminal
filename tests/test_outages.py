@@ -51,7 +51,7 @@ class Outages(unittest.TestCase):
             "time": "2026-12-22T08:23:20Z", "sources": [{**fresh, "ready": False, "problem": why, **failed}],
             "broken_sources": [], "data_folder": home,
             "background": {"checking": True, "active_watches": 0, "last_checked": "2026-12-22T08:23:00Z"},
-            "us_stock_market": {"open": False, "trading": "closed", "closed": "2026-12-21T21:00:00Z",
+            "us_stock_market": {"open": False, "trading": "overnight", "closed": "2026-12-21T21:00:00Z",
                                 "opens": "2026-12-22T14:30:00Z"}})
         t.clock.now += 10
         self.assertFalse(t.status()["background"]["checking"], "it checks every few seconds, so by now it has stopped")

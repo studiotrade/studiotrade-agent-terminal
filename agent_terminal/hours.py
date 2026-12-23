@@ -85,13 +85,15 @@ def in_words(session: dict) -> str:
     """What's going on in New York when the regular session isn't open."""
     return {"pre_market": "Regular US trading hasn't started, but early trading is on, so real shares are moving.",
             "after_hours": "Regular US trading is over, but after-hours trading is on, so real shares are still moving.",
+            "overnight": "Regular US trading is closed, but overnight trading is on, so some real shares are moving.",
             }.get(session["trading"], "The US market is closed.")
 
 
 def us_session(now: float) -> dict:
     """Is the regular session open, and when did it last close or next open? Early trading starts at 4 am.
 
-    After-hours trading runs until 8 pm, or 5 pm when the market shuts early.
+    After-hours trading runs until 8 pm, or 5 pm when the market shuts early. Since 6 December 2026, overnight trading
+    runs from 9 pm to 4 am before each trading day.
     """
     here = datetime.fromtimestamp(now, NEW_YORK)
 
@@ -107,8 +109,10 @@ def us_session(now: float) -> dict:
     following = today
     while not (_trading_day(following) and at(following, time(9, 30)) > here):
         following += timedelta(days=1)
-    trading = "closed"
-    if _trading_day(today) and at(today, time(4)) <= here < at(today, time(9, 30)):
+    trading, night = "closed", here + timedelta(hours=3)
+    if _trading_day(night.date()) and night.hour < 7:
+        trading = "overnight"
+    elif _trading_day(today) and here < at(today, time(9, 30)):
         trading = "pre_market"
     elif _trading_day(today) and at(today, _close(today)) <= here < at(today, time(20 if _close(today).hour == 16 else 17)):
         trading = "after_hours"

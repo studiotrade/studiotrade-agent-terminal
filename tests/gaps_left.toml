@@ -115,7 +115,7 @@ breaks = [
     '''agent_terminal/book.py _depth: `abs(p / middle - 1) <= 0.005` became `abs(p / middle - 1) < 0.005`''',
     '''agent_terminal/book.py _fill: `left <= want * 1e-09` became `left < want * 1e-09`''',
     '''agent_terminal/hours.py us_session: `at(following, time(9, 30)) > here` became `at(following, time(9, 30)) >= here`''',
-    '''agent_terminal/hours.py us_session: `at(today, time(4)) <= here < at(today, time(9, 30))` became `at(today, time(4)) <= here <= at(today, time(9, 30))`''',
+    '''agent_terminal/hours.py us_session: `here < at(today, time(9, 30))` became `here <= at(today, time(9, 30))`''',
     '''agent_terminal/odds.py _day: `1` became `2`''',
     '''agent_terminal/sources/polymarket.py _line: `last - first > HOUR` became `last - first >= HOUR`''',
     '''agent_terminal/odds.py _line: `abs(smile.expiry - line.ends) > left * FURTHEST_EXPIRY` became `abs(smile.expiry - line.ends) >= left * FURTHEST_EXPIRY`''',

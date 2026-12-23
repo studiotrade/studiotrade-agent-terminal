@@ -6,7 +6,7 @@ A trading terminal with no screen. Your AI agents ask it for prices, order books
 
 Trading terminals were built for people. They have charts, colors and a lot of windows, and an agent can't use any of that. So agents go and fetch prices themselves, and they get things wrong in ways that are hard to spot.
 
-Here's a real one. Tesla now trades around the clock on crypto exchanges, while the actual shares only trade when New York is open. Ask an agent at 3 am whether the crypto version looks cheap, and it may compare a price from this second with a share price from 12 hours ago. The gap looks like an opportunity. It might just be old news.
+Here's a real one. Tesla now trades around the clock on crypto exchanges, weekends included, while the actual shares stop from Friday evening until Sunday night in New York. Ask an agent on a Sunday morning whether the crypto version looks cheap, and it may compare a price from this second with a share price from Friday. The gap looks like an opportunity. It might just be old news.
 
 Another: STX is a crypto token, and it's also the ticker for Seagate, the hard drive company. An agent that picks the wrong one won't know.
 
@@ -31,18 +31,19 @@ All of these came up while building it.
 
 ## What a question looks like
 
-This is the Tesla question at 3:46 in the morning, New York time, with a few fields left out:
+This is the Tesla question at 3:46 in the morning on a Wednesday, New York time, with a few fields left out. Some US shares trade overnight on weeknights, so the real price here is only as old as the free data always is:
 
 ```text
 $ agent-terminal price tesla
 
-"real":      391.54    last trade 12 hours ago, market closed
+"real":      390.51    last trade 15 minutes ago, overnight trading
 "markets":
-  hyperliquid:xyz:TSLA    385.24    0.7 seconds old    1.6% below the real share
-  bybit:TSLAUSDT          385.87    0.3 seconds old    1.4% below the real share
+  bybit:TSLAUSDT          390.50    0.9 seconds old    0.002% below the real share
+  hyperliquid:xyz:TSLA    390.28    1.1 seconds old    0.06% below the real share
 "warnings":
-  The US market is closed. The real share price is 12 hours old, so gaps
-  against it may be out of date. It reopens at 2026-12-22T14:30:00Z.
+  Regular US trading is closed, but overnight trading is on, so some real
+  shares are moving. The real share price is 15 minutes old, so gaps against
+  it may be out of date. Regular trading opens at 2026-12-23T14:30:00Z.
 ```
 
 The real output is JSON, so any agent can read it.

@@ -220,4 +220,6 @@ class OptionsOnShares(unittest.TestCase):
 
     def test_says_when_the_share_itself_isnt_trading(self):
         self.assertEqual(self.ask(MIDDAY), [])
-        self.assertEqual(self.ask(NIGHT), ["The US market is closed. Regular trading opens at 2026-12-22T14:30:00Z."])
+        self.assertEqual(self.ask(NIGHT), [
+            "Regular US trading is closed, but overnight trading is on, so some real shares are moving. "
+            "Regular trading opens at 2026-12-22T14:30:00Z."])
