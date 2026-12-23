@@ -332,26 +332,31 @@ def main(files: list[str]) -> int:
 
         outcomes = list(zip(everything, pool.map(attempt, everything), strict=True))
     missed, stuck = ([one for one, outcome in outcomes if outcome == kind] for kind in (Outcome.MISSED, Outcome.STUCK))
-    return report(chosen, missed, stuck, len(everything))
+    return report(chosen, everything, missed, stuck)
 
 
-def report(chosen: list[str], missed: list[Break], stuck: list[Break], tried: int) -> int:
+def report(chosen: list[str], tried: list[Break], missed: list[Break], stuck: list[Break]) -> int:
     left = {name for group in tomllib.loads(LEFT.read_text())["left"] for name in group["breaks"]}
     new = [one for one in missed if one.name not in left]
-    gone = sorted(name for name in left - {one.name for one in missed + stuck} if name.split(" ")[0] in chosen)
+    listed = {name for name in left if name.split(" ")[0] in chosen}
+    gone = listed - {one.name for one in tried}
+    noticed = listed - gone - {one.name for one in missed + stuck}
     for word, breaks_like_it in (("STUCK ", stuck), ("MISSED", new)):
         for one in breaks_like_it:
             print(f"{word}  {one.file}:{one.line}  {one.name.split(' ', 1)[1]}")
-    for name in gone:
-        print(f"GONE    {name}")
-    print(f"{tried} breaks: {tried - len(missed) - len(stuck)} noticed, {len(stuck)} stuck, "
+    for word, names in (("GONE   ", gone), ("NOTICED", noticed)):
+        for name in sorted(names):
+            print(f"{word} {name}")
+    print(f"{len(tried)} breaks: {len(tried) - len(missed) - len(stuck)} noticed, {len(stuck)} stuck, "
           f"{len(missed) - len(new)} left on purpose, {len(new)} missed.")
     if stuck:
         print("The ones marked STUCK ran out of time. A test would hang, or this computer was busy, so try them again.")
     if new:
         print("For each one missed, add a test of what a user would see, or list it in gaps_left.toml with the reason.")
     if gone:
-        print("The ones marked GONE are noticed now, or that code has changed. Take them out of gaps_left.toml.")
+        print("The ones marked GONE are for code that has changed. Take them out of gaps_left.toml.")
+    if noticed:
+        print("The ones marked NOTICED are in gaps_left.toml, but a test caught them. If one does every time, take it out.")
     return int(bool(new or gone))
 
 

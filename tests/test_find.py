@@ -309,8 +309,8 @@ class HowFreshTheListsAre(unittest.TestCase):
 
     def test_other_terminals_changes_are_seen_after_ten_minutes(self):
         self.later(0)
-        self.t.store.db.execute("delete from notes where key like 'markets:%'")
-        self.t.store.db.commit()
+        with self.t.store.db as notes:
+            notes.execute("delete from notes where key like 'markets:%'")
         self.venue.rows = []
         self.assertEqual(len(self.later(599)[0]), 1)
         self.assertEqual(len(self.later(600)[0]), 0)
