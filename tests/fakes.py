@@ -34,8 +34,6 @@ class Clock:
 class Venue(Source):
     """Markets and prices are whatever the test says they are."""
 
-    trades_usdt_for_dollars = True
-
     def __init__(self, name, clock, markets):
         super().__init__({})
         self.name, self.clock, self.rows, self.down = name, clock, markets, False

@@ -3,7 +3,6 @@
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -51,7 +50,7 @@ class Catalog:
         return self._markets_from(list(self.terminal.sources.values()))
 
     def markets_for_usdt(self) -> list[Market]:
-        """Every market from the sources that can say what USDT is worth."""
+        """Every market from the sources that say they trade USDT for dollars."""
         return self._markets_from([source for source in self.terminal.sources.values() if source.trades_usdt_for_dollars])
 
     def _markets_from(self, sources: list[Source]) -> list[Market]:
@@ -155,35 +154,35 @@ class Catalog:
                             + [self._describe(*share) for share in namesake.items()])
 
     def _namesake(self, target: str, called: list[str]) -> tuple[dict[str, list[Market]], list[dict]]:
-        """A US share with the ticker that was typed, when only a coin was found, or a note that we couldn't find out.
+        """A US share with the ticker that was typed, when a coin was found and no share, or a note that we can't tell.
 
         The biggest coins are what people mean by their tickers, even though some share one with a fund. The name of a
         market, such as FUSDT, isn't a ticker.
         """
         ticker = target.strip().upper()
-        kind, _, coin = called[0].partition(":") if len(called) == 1 else ("", "", "")
-        if kind != "crypto" or coin in COINS_FIRST or not TICKER.fullmatch(ticker) or (
-                ticker != coin and any(ticker == market.symbol.upper() for market in self.assets()[called[0]])):
+        asset, coins = f"stock:{ticker}", [name.partition(":")[2] for name in called if name.startswith("crypto:")]
+        symbols = {market.symbol.upper() for name in called for market in self.assets()[name]}
+        if not coins or asset in called or COINS_FIRST & {*coins} or not TICKER.fullmatch(ticker) or (
+                ticker in symbols and ticker not in coins):
             return {}, []
-        asset = f"stock:{ticker}"
         shares = [share for source in self.terminal.sources.values()
                   if not source.problem() and (share := source.market_for(asset, "US", ""))]
         checked = self._exists(asset) if shares else None
-        if checked:
-            shares = [replace(share, link=Link.CONFIRMED) for share in shares]
+        shares = [replace(share, link=Link.CONFIRMED) if share.source == checked else share for share in shares]
         exists = ticker in KNOWN_SHARES or checked
         if exists is None:
             return {}, [{"what": f"whether {ticker} is also a US share",
-                         "why": f"This is {called[0]}. If you meant a share, ask for {asset}."}]
+                         "why": f"This is {' or '.join(called)}. If you meant a share, ask for {asset}."}]
         return {asset: shares} if exists else {}, []
 
-    def _exists(self, asset: str) -> bool | None:
-        """Whether a share has a price, or None if nobody could say. That's asked again after a minute."""
+    def _exists(self, asset: str) -> str | None:
+        """The source that has a price for a share. Empty if none does, or None if we can't tell, asked again in a minute."""
         now, store = self.terminal.now(), self.terminal.store
         saved = store.load(f"exists:{asset}", ASK_ABOUT_A_SHARE_AGAIN_SECONDS, now)
         if saved is None and not store.load(f"unanswered:{asset}", LOOK_AGAIN_AFTER_A_PROBLEM_SECONDS, now):
             try:
-                saved = self._unlisted(asset) is not None
+                share = self._unlisted(asset)
+                saved = share.source if share else ""
                 store.save(f"exists:{asset}", saved, now)
             except Exception:
                 store.save(f"unanswered:{asset}", True, now)
@@ -202,19 +201,28 @@ class Catalog:
         source = next((source for source in self.terminal.sources.values() if source.name.lower() == name.lower()), None)
         if not symbol:
             return None
-        listed = self._markets_from([source]) if source else self.markets()
-        found = next((market for market in listed if market.id.upper() == target.strip().upper()), None)
-        return found or (source.market_for(f"stock:{symbol.upper()}", "US", "") if source else None)
+        found = _named(target, self._markets_from([source])) if source else None
+        share = source.market_for(f"stock:{symbol.upper()}", "US", "") if source and not found else None
+        return found or share or _named(target, self.markets())
 
     def _unlisted(self, target: str) -> Market | None:
-        """A share nobody lists here but a source knows. It has to have a price, so a typo doesn't pass for a share."""
+        """A share nobody lists here but a source knows. It has to have a price, so a typo doesn't pass for a share.
+
+        If one source fails, the others are still asked. It's only raised if none of them has the share.
+        """
         ticker = target.strip().upper()
         if ticker in MARKET_WORDS or not TICKER.fullmatch(ticker := ticker.removeprefix("STOCK:")):
             return None
+        problems = []
         for source in self.terminal.sources.values():
             share = None if source.problem() else source.market_for(f"stock:{ticker}", "US", "")
-            if share and self._has_a_price(share):
-                return replace(share, link=Link.CONFIRMED)
+            try:
+                if share and self._has_a_price(share):
+                    return replace(share, link=Link.CONFIRMED)
+            except TerminalError as error:
+                problems.append(error)
+        if problems:
+            raise problems[0]
         return None
 
     def _has_a_price(self, share: Market) -> bool:
@@ -279,14 +287,17 @@ class Catalog:
     def find(self, text: str) -> dict:
         """The asset and every market it trades on."""
         query, text = text, with_a_dot(text)
-        only = self.market(text)
+        only, untold = self.market(text), []
         if only and only.link == Link.UNCHECKED and not self.terminal.sources[only.source].problem():
-            with suppress(Exception):
+            try:
                 only = replace(only, link=Link.CONFIRMED) if self._has_a_price(only) else None
+            except Exception as error:
+                untold = [{"what": f"whether {text} exists", "why": say(error)}]
         found = [] if only else self.search(text)
         called = [asset for asset in found if self._is_called(asset, text)]
         only = only or (None if called else self._unlisted(text))
         namesake, unsure = self._namesake(text, called)
+        unsure += untold
         if not found and not only:
             unsure += [{"what": f"{text} on {name}", "why": why} for name, why in self._needs_a_key(text).items()]
         groups = [(only.asset, [only])] if only else [
@@ -300,6 +311,10 @@ class Catalog:
         more = {"more": len(found) - 8} if len(found) > 8 and not only else {}
         warnings = [f"Nothing here is called {text!r}. These only mention it."] if found and not called and not only else []
         return self.terminal.answer({"query": query, "found": results, **more}, warnings, unsure)
+
+
+def _named(target: str, markets: list[Market]) -> Market | None:
+    return next((market for market in markets if market.id.upper() == target.strip().upper()), None)
 
 
 def _matches(words: list[str], text: str) -> bool:

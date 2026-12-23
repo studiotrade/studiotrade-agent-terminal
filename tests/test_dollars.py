@@ -49,6 +49,10 @@ class Dollars(unittest.TestCase):
         self.assertEqual([row["vs_real_pct"] for row in answer["markets"]], [1.01, 0.0])
         self.assertIn("USDT is counted as one dollar, because no source has a price for it right now.", answer["warnings"])
 
+    def test_any_source_can_say_what_its_worth_when_the_usual_ones_cant(self):
+        self.t.sources["bybit"].trades_usdt_for_dollars = True
+        self.assertIn("USDT is worth $0.9900 right now, and comparisons use that.", self.t.price("TSLA")["warnings"])
+
     def test_it_isnt_asked_about_when_nothing_is_priced_in_it(self):
         self.assertNotIn("USDT", " ".join(self.t.book("coins:BTC", size=1)["warnings"]))
         self.assertIsNone(self.t.store.load("usdt"))
