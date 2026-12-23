@@ -127,8 +127,7 @@ class Polymarket(unittest.TestCase):
         """One is 23 hours long and the other is 25."""
         for ends, expected in (("2026-03-08T00:00:00Z", "2026-03-09T04:00:00Z"),
                                ("2026-11-01T00:00:00Z", "2026-11-02T05:00:00Z")):
-            asked = self.ask("crypto:BTC", "hit-price", event("", bet("↑ 1"), ends=ends))
-            self.assertEqual(iso(asked[0].ends), expected)
+            self.assertEqual(iso(polymarket._end(ends)), expected)
 
     def test_what_the_fed_might_do(self):
         meeting = event("Fed Decision in January?", bet("50+ bps decrease"), bet("No change"),
