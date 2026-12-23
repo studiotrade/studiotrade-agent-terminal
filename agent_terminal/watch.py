@@ -3,7 +3,9 @@
 import json
 import threading
 import time
+from collections.abc import Callable
 from contextlib import suppress
+from functools import partial
 from sqlite3 import Error, Row
 from typing import TYPE_CHECKING
 
@@ -90,10 +92,10 @@ def remove(terminal: "Terminal", number: int) -> dict:
 class Look:
     """One market being asked. It has a place among the few its source is asked at once, or waits for one."""
 
-    def __init__(self, places: threading.BoundedSemaphore) -> None:
+    def __init__(self, places: threading.BoundedSemaphore, ask: Callable[["Look"], None]) -> None:
         self.places, self.began, self.left = places, time.monotonic(), threading.Lock()
         self.asked = self.began if places.acquire(blocking=False) else None
-        self.thread: threading.Thread | None = None
+        self.thread = threading.Thread(target=ask, args=(self,), daemon=True)
 
     def wait_for_a_place(self) -> None:
         if self.asked is None:
@@ -104,9 +106,6 @@ class Look:
         """Once only, so one that was given up on and answers later doesn't free someone else's place."""
         if self.asked is not None and self.left.acquire(blocking=False):
             self.places.release()
-
-    def still_going(self) -> bool:
-        return self.thread is not None and self.thread.is_alive()
 
     def asked_for(self, seconds: float) -> bool:
         return self.asked is not None and time.monotonic() - self.asked >= seconds
@@ -124,21 +123,20 @@ class Looks:
     def start(self, only: list[str] | None = None) -> list[str]:
         """Returns the markets it asked. One that hasn't answered yet isn't asked again for five minutes."""
         for name, look in list(self.asking.items()):
-            if look.still_going() and look.asked_for(QUIET_AFTER_SECONDS):
+            if look.asked_for(QUIET_AFTER_SECONDS):
                 look.leave()
                 del self.asking[name]
         asked = [name for name in _watched(self.terminal) if (only is None or name in only)
-                 and not (name in self.asking and self.asking[name].still_going())]
+                 and not (name in self.asking and self.asking[name].thread.is_alive())]
         for name in asked:
             places = self.places.setdefault(name.split(":")[0], threading.BoundedSemaphore(AT_ONCE_ON_ONE_SOURCE))
-            look = self.asking[name] = Look(places)
-            look.thread = threading.Thread(target=self._look, args=(name, look), daemon=True)
+            look = Look(places, partial(self._look, name))
             try:
                 look.thread.start()
             except RuntimeError:
                 look.leave()
-                del self.asking[name]
                 raise
+            self.asking[name] = look
         return asked
 
     def _look(self, name: str, look: Look) -> None:
@@ -166,14 +164,13 @@ class Looks:
             except Exception as error:
                 self.problems.append(error)
 
-    def settle(self, seconds: float, names: list[str]) -> list[str]:
-        """Give these this long to answer. Returns the ones that haven't."""
+    def settle(self, seconds: float, names: list[str]) -> bool:
+        """Give these this long to answer. Returns whether they all have."""
         end = time.monotonic() + seconds
-        looks = {name: self.asking[name] for name in names if name in self.asking}
-        for look in looks.values():
-            if look.thread:
-                look.thread.join(max(end - time.monotonic(), 0))
-        return sorted(name for name, look in looks.items() if look.still_going())
+        threads = [self.asking[name].thread for name in names if name in self.asking]
+        for thread in threads:
+            thread.join(max(end - time.monotonic(), 0))
+        return not any(thread.is_alive() for thread in threads)
 
     def give_up(self) -> list[str]:
         """No answer in five seconds counts as no price, though one that comes later still counts.
@@ -181,7 +178,7 @@ class Looks:
         One still waiting for its turn is returned too, but we know nothing about it yet.
         """
         late = {name: look for name, look in self.asking.items()
-                if look.still_going() and time.monotonic() - look.began >= FIRST_LOOK_SECONDS}
+                if look.thread.is_alive() and time.monotonic() - look.began >= FIRST_LOOK_SECONDS}
         for name, look in late.items():
             if look.asked_for(FIRST_LOOK_SECONDS):
                 self._check(name, None)
@@ -313,12 +310,11 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
     next_look, latest = began + CHECK_EVERY_SECONDS, max(end, began + FIRST_LOOK_SECONDS)
     while True:
         if next_look <= time.monotonic() < end:
-            looks.give_up()
             next_look = look() + CHECK_EVERY_SECONDS
         ours = _watched(terminal, number)
-        slow = looks.settle(min(LOOK_FOR_NEWS_SECONDS, latest - time.monotonic()), ours)
-        over = time.monotonic() >= (latest if slow else end)
-        silent = [name for name in looks.give_up() if name in ours] if over else []
+        settled = looks.settle(min(LOOK_FOR_NEWS_SECONDS, latest - time.monotonic()), ours)
+        over = time.monotonic() >= (end if settled else latest)
+        silent = [name for name in looks.give_up() if name in ours]
         if stop.is_set():
             return {"events": [], "message": "Cancelled"}
         active = _active(terminal, number)
@@ -329,14 +325,14 @@ def wait(terminal: "Terminal", number: int | None, seconds: float) -> dict:
             return {"events": [{"event": r["id"], "time": iso(r["time"]), **json.loads(r["body"])} for r in rows],
                     "still_watching": _active(terminal, number),
                     **({"problem": _all_in_words(looks.problems)} if looks.problems else {})}
-        if over or not slow:
+        if over or settled:
             looks.raise_problem()
         if not active:
             raise TerminalError("nothing_to_watch", "There's no active watch to wait for")
         if over:
             return {"events": [], "still_watching": active, **({"no_answer_yet": silent} if silent else {}),
                     "message": "Nothing yet. Call wait again to keep waiting."}
-        if not slow:
+        if settled:
             stop.wait(min(next_look, end) - time.monotonic())
 
 

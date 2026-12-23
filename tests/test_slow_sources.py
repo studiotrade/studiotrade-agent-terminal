@@ -66,6 +66,13 @@ class SlowSource(unittest.TestCase):
         self.assertEqual([event["market"] for event in answer["events"]], [QUICK])
         self.assertLess(took, 2)
 
+    def test_however_short_the_wait_theres_time_for_an_answer(self):
+        self.t.clock.now += 5
+        self.slow.prices = {SLOW: 111.0}
+        threading.Timer(0.2, self.answers.set).start()
+        with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 3):
+            self.assertEqual([event["what"] for event in watch.wait(self.t, None, 0)["events"]], ["crossed"])
+
     def test_an_answer_that_comes_late_still_ends_the_wait(self):
         self.t.clock.now += 5
         self.slow.prices = {SLOW: 111.0}
@@ -98,6 +105,7 @@ class SlowSource(unittest.TestCase):
         self.t.sources["slow"] = self.slow
         self.answers.set()
         for name in reversed(names):
+            self.t.clock.now += 1
             watch.add(self.t, name, above=110, below=None)
         self.answers.clear()
         self.assertEqual(watch.wait(self.t, None, 0)["no_answer_yet"], names)
@@ -149,9 +157,9 @@ class SlowSource(unittest.TestCase):
 
     def test_one_that_never_answers_is_asked_again_after_five_minutes(self):
         looks = watch.Looks(self.t)
-        for later, asked in ((0, [SLOW]), (299, []), (301, [SLOW])):
-            with mock.patch.object(watch, "time", mock.Mock(monotonic=lambda later=later: time.monotonic() + later)):
-                self.assertEqual(looks.start(), asked, later)
+        for now, asked, silent in ((0, [SLOW], []), (0.1, [], []), (0.2, [], [SLOW]), (299, [], [SLOW]), (300, [SLOW], [])):
+            with mock.patch.object(watch, "time", mock.Mock(monotonic=lambda now=now: now)):
+                self.assertEqual((looks.start(), looks.give_up()), (asked, silent), now)
 
     def test_a_watch_added_while_its_being_asked_isnt_forgotten(self):
         looks = watch.Looks(self.t)
@@ -169,9 +177,10 @@ class SlowSource(unittest.TestCase):
         with mock.patch.object(watch, "FIRST_LOOK_SECONDS", 2.5):
             answer, took = self.timed(2, 0)
         self.assertNotIn("no_answer_yet", answer)
+        self.assertNotIn("no_answer_yet", watch.wait(self.t, 2, 0.3))
         self.assertLess(took, 2)
         self.finish()
-        self.assertEqual(self.asked, [SLOW], "the other one is still looked at")
+        self.assertEqual(self.asked, [SLOW] * 2, "the other one is still looked at")
 
     def test_only_eight_are_asked_at_once_on_one_source(self):
         names = [f"slow:{n}" for n in range(10)]
@@ -193,6 +202,10 @@ class SlowSource(unittest.TestCase):
                 self.assertEqual(watch.check(self.t, looks), [SLOW])
                 later += 301
                 self.t.clock.now += 301
+        self.answers.set()
+        self.finish()
+        self.assertEqual(self.looking(), set())
+        looks.raise_problem()
 
     def test_one_that_hasnt_had_its_turn_is_named_but_isnt_called_blind(self):
         self.two_on_one_source()
@@ -201,6 +214,18 @@ class SlowSource(unittest.TestCase):
             self.assertEqual([event["market"] for event in watch.wait(self.t, None, 0)["events"]], [SLOW])
             watch.passed_on(self.t)
             self.assertEqual(watch.wait(self.t, None, 0)["no_answer_yet"], [SLOW, "slow:SOL"])
+
+    def test_one_that_waited_for_its_turn_is_called_blind_too_if_it_never_answers(self):
+        self.two_on_one_source()
+        with self.t.store.db as db:
+            db.execute("update watches set last_seen=last_seen-1 where market='slow:SOL'")
+        self.t.clock.now += 400
+        looks = watch.Looks(self.t)
+        with mock.patch.object(watch, "AT_ONCE_ON_ONE_SOURCE", 1):
+            self.assertEqual(looks.start(), ["slow:SOL", SLOW])
+            time.sleep(0.5)
+            looks.give_up()
+        self.assertEqual([event["what"] for event in hear(self.t)["events"] if event["market"] == SLOW], ["no_data"])
 
     def test_a_look_that_cant_start_doesnt_free_a_place_it_never_had(self):
         self.two_on_one_source()
@@ -280,11 +305,30 @@ class HealthySource(unittest.TestCase):
             return quote(market)
 
         venue.quote = takes_a_moment
-        for seconds, times in ((0.4, 2), (0.45, 3)):
+        for seconds, times in ((0.1, 1), (0.4, 2), (0.45, 3)):
             looks.clear()
             with self.subTest(seconds), mock.patch.object(watch, "CHECK_EVERY_SECONDS", 0.2):
                 self.assertNotIn("no_answer_yet", watch.wait(t, None, seconds))
                 self.assertEqual(len(looks), times)
+
+
+    def test_a_new_look_that_has_only_just_begun_isnt_named(self):
+        t = terminal(quick=[market(QUICK, "crypto:ETH")])
+        t.sources["quick"].prices = {QUICK: 50.0}
+        watch.add(t, QUICK, above=60, below=None)
+        quote, answers, looks = t.sources["quick"].quote, threading.Event(), []
+        self.addCleanup(answers.set)
+
+        def slow_the_second_time(market):
+            looks.append(market)
+            if len(looks) > 1:
+                answers.wait(3)
+            return quote(market)
+
+        t.sources["quick"].quote = slow_the_second_time
+        with mock.patch.object(watch, "CHECK_EVERY_SECONDS", 0.5), mock.patch.object(watch, "FIRST_LOOK_SECONDS", 0.4):
+            self.assertNotIn("no_answer_yet", watch.wait(t, None, 0.7))
+        self.assertEqual(len(looks), 2)
 
 
 class BrokenChecks(unittest.TestCase):
@@ -344,6 +388,7 @@ class BrokenChecks(unittest.TestCase):
             self.assertEqual([event["watch"] for event in hear(self.t)["events"]], [3])
 
     def test_a_look_that_cant_start_is_tried_again(self):
+        self.enterContext(mock.patch.object(watch, "AT_ONCE_ON_ONE_SOURCE", 1))
         looks = watch.Looks(self.t)
         with mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")), \
                 self.assertRaises(RuntimeError):
