@@ -32,6 +32,10 @@ def candles(terminal: "Terminal", market: Market, interval: str, limit: int) -> 
             for raw in terminal.sources[market.source].history(market, interval, limit)]
 
 
+def about_history(terminal: "Terminal", market: Market) -> str:
+    return terminal.sources[market.source].about_history
+
+
 def rates(terminal: "Terminal", market: Market, limit: int) -> list[Rate]:
     return terminal.sources[market.source].funding(market, limit)
 

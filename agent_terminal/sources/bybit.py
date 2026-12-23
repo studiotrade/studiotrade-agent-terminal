@@ -33,6 +33,7 @@ API = "https://api.bybit.com/v5/market/"
 BORROWING = "https://api.bybit.com/v5/spot-margin-trade/data"
 EVERYONE = "No VIP"
 HOURS_A_YEAR = 24 * 365
+MOST_RATES = 200
 INTERVALS = {"1m": "1", "5m": "5", "15m": "15", "1h": "60", "4h": "240", "1d": "D"}
 KINDS = {"stock": "stock", "ETF": "stock", "commodity": "commodity", "forex": "fx"}
 DOLLARS = set(Unit)
@@ -149,8 +150,13 @@ class Source(base.Source):
     def funding(self, market: Market, limit: int) -> list[Rate]:
         if market.kind != Kind.PERP:
             raise self.unsupported("funding")
-        rows = self._get("funding/history", limit=min(limit, 200), **self._where(market))["result"]["list"]
-        return [Rate(time=int(r["fundingRateTimestamp"]) / 1000, rate=float(r["fundingRate"])) for r in reversed(rows)]
+
+        def ask(end: float) -> list[Rate]:
+            rows = self._get("funding/history", limit=min(limit, MOST_RATES), endTime=int(end * 1000),
+                             **self._where(market))["result"]["list"]
+            return [Rate(time=int(r["fundingRateTimestamp"]) / 1000, rate=float(r["fundingRate"])) for r in reversed(rows)]
+
+        return self.back_through(ask, limit)
 
     def book(self, market: Market) -> Book:
         result = self._get("orderbook", limit=1000, **self._where(market))["result"]

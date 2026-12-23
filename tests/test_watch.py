@@ -4,7 +4,7 @@ from agent_terminal import watch
 from agent_terminal.errors import TerminalError
 from agent_terminal.model import from_iso
 
-from .fakes import CLOSED_AT, market, terminal
+from .fakes import CLOSED_AT, TESLA, market, terminal
 
 
 class Watch(unittest.TestCase):
@@ -103,6 +103,13 @@ class SharesWatched(unittest.TestCase):
     def test_it_fires_and_says_it_can_be_late(self):
         self.assertIn("15 minutes late", " ".join(self.added["warnings"]))
         self.assertEqual(self.events(price=111.0), ["crossed"])
+
+    def test_watching_the_crypto_version_points_to_the_real_share(self):
+        t = terminal(shares=(400.0, CLOSED_AT), **TESLA)
+        t.sources["bybit"].prices = {"bybit:TSLAUSDT": 396.0}
+        said = " ".join(watch.add(t, "TSLA", above=500, below=None)["warnings"])
+        self.assertIn("For the share itself, add alpaca:TSLA.", said)
+        self.assertNotIn("For the share itself", " ".join(self.added["warnings"]))
 
     def test_a_shut_market_isnt_a_blind_one(self):
         self.assertEqual(self.events(now="2026-12-22T14:00:00Z"), [])

@@ -33,6 +33,7 @@ class Venue(Source):
         super().__init__({})
         self.name, self.clock, self.rows, self.down = name, clock, markets, False
         self.prices, self.ages, self.books, self.contracts, self.happened, self.asked = {}, {}, {}, {}, {}, {}
+        self.rates: list = []
         self.open_interest, self.half_gap = {}, 0.0001
 
     def markets(self):
@@ -55,7 +56,7 @@ class Venue(Source):
                 for n in range(limit, 0, -1)]
 
     def funding(self, market, limit):
-        return [Rate(time=self.clock() - 8 * 3600 * n, rate=0.0001) for n in range(limit, 0, -1)]
+        return self.rates or [Rate(time=self.clock() - 8 * 3600 * n, rate=0.0001) for n in range(limit, 0, -1)]
 
     def book(self, market):
         return Book(time=self.clock(), **self.books[market.id])

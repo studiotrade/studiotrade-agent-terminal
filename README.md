@@ -27,7 +27,7 @@ All of these came up while building it.
 - **Counting everything twice.** Open interest is how much is still open in a market. Bybit and Hyperliquid count the buyer and the seller, so their number is double. Hyperliquid's documentation doesn't mention it. We found out by adding up its public accounts, and a check repeats that sum.
 - **Mixing up dollars and coins.** On Deribit's main bitcoin contract, an order for 30,000 means $30,000. Read it as coins and it looks like more than a billion dollars.
 - **Trusting a name.** Anyone can list a token on Hyperliquid. One called PUMP trades at about a thirtieth of the real one's price, and the real one is listed as UPUMP.
-- **Assuming the same bet has the same rules.** Polymarket and Kalshi both take bets on bitcoin touching a price. Kalshi uses an average that drops the highest and lowest fifth, so a quick spike may not count there. Every answer includes the rules.
+- **Assuming the same bet has the same rules.** Polymarket and Kalshi both take bets on bitcoin touching a price. Kalshi uses an average that drops the highest and lowest fifth, so a quick spike may not count there. Every `odds` answer includes the rules, word for word.
 
 ## What a question looks like
 
@@ -82,7 +82,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | --- | --- |
 | `find` | An asset and every market it trades on |
 | `price` | The price everywhere it trades, compared with the real thing |
-| `history` | Past prices or funding rates |
+| `history` | Past prices, or past funding rates and what they add up to in a year |
 | `book` | The order book, and what a trade of a given size would cost |
 | `ratio` | One price divided by another, now and over time |
 | `options` | Every expiry at a glance, or the prices, volatility and Greeks for one |

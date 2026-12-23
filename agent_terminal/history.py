@@ -7,12 +7,13 @@ from . import feed
 from .errors import TerminalError
 from .model import REAL, Candle, Kind, Market, iso
 from .prices import busiest
-from .text import tidy
+from .text import tidy, yearly_pct
 
 if TYPE_CHECKING:
     from .terminal import Terminal
 
 INTERVALS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
+LONG_ENOUGH_FOR_DIVIDENDS = 30 * 86400
 
 
 def history(terminal: "Terminal", target: str, interval: str = "1d", limit: int = 30, funding: bool = False) -> dict:
@@ -46,6 +47,9 @@ def history(terminal: "Terminal", target: str, interval: str = "1d", limit: int 
              "complete": market.kind == Kind.OFFICIAL or finished(candle, every, terminal.now())} for candle in candles]
     if len(rows) < limit:
         warnings.append(f"Asked for {limit} rows and got {len(rows)}.")
+    span = candles[-1].time - candles[0].time if candles else 0
+    if span > LONG_ENOUGH_FOR_DIVIDENDS and (note := feed.about_history(terminal, market)):
+        warnings.append(note)
     if rows and not rows[-1]["complete"]:
         warnings.append("The last row is still in progress.")
     return terminal.answer({"asset": asset, "market": market.id, "unit": market.unit, "interval": interval, "rows": rows},
@@ -59,7 +63,16 @@ def finished(candle: Candle, every: float, now: float) -> bool:
 def _funding(terminal: "Terminal", asset: str, markets: list[Market], limit: int) -> dict:
     market = busiest(terminal, asset, [m for m in markets if m.kind == Kind.PERP] or markets)
     rates = feed.rates(terminal, market, limit)
-    every = {"funding_hours": round(min(b.time - a.time for a, b in pairwise(rates)) / 3600, 2)} if len(rates) > 1 else {}
-    return terminal.answer({"asset": asset, "market": market.id, "unit": "rate", **every,
+    summary = {}
+    if len(rates) > 1:
+        hours = round(min(b.time - a.time for a, b in pairwise(rates)) / 3600, 2)
+        paid = [rate.rate for rate in rates]
+        covered = (rates[-1].time - rates[0].time) / 3600 + hours
+        summary = {"funding_hours": hours, "average": tidy(sum(paid) / len(paid)),
+                   "average_yearly_pct": yearly_pct(sum(paid), covered),
+                   "highest": max(paid), "lowest": min(paid), "times_buyers_paid": sum(rate > 0 for rate in paid),
+                   "times_sellers_paid": sum(rate < 0 for rate in paid)}
+    return terminal.answer({"asset": asset, "market": market.id, "unit": "rate", **summary,
                             "rows": [{"time": iso(rate.time), "rate": rate.rate} for rate in rates]},
-                           [f"Asked for {limit} rows and got {len(rates)}."] if len(rates) < limit else [])
+                           [f"Asked for {limit} rows and got {len(rates)}. That's all {market.source} has for it."]
+                           if len(rates) < limit else [])

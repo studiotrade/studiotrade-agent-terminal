@@ -53,6 +53,9 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
     warnings = [] if terminal.status()["background"]["running"] else [
         "Nothing is checking this in the background. Start `agent-terminal serve`, or use watch wait, which checks while "
         "it waits."]
+    real = next((other for other in markets if other.kind == Kind.STOCK), None)
+    if real and market != real:
+        warnings.append(f"This watches {market.id}, which trades around the clock. For the share itself, add {real.id}.")
     if market.kind == Kind.STOCK:
         warnings.append("Real share prices can reach us 15 minutes late, and so can this alert.")
     return {"watch": number, "market": market.id, "kind": market.kind, "rule": f"{rule} {level}", "price_now": price,

@@ -8,7 +8,7 @@ from .dollars import dollars
 from .errors import TerminalError
 from .hours import in_words, us_session
 from .model import NOT_TRADED, REAL, Kind, Link, Market, Quote, Unit, from_iso, iso, name_of
-from .text import say, span, tidy
+from .text import say, span, tidy, yearly_pct
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -58,6 +58,8 @@ def _row(terminal: "Terminal", market: Market, quote: Quote) -> dict:
             "age_seconds": None if age is None else round(max(age, 0), 1), "link": market.link}
     if quote.funding_rate is not None:
         row |= {"funding_rate": quote.funding_rate, "funding_hours": quote.funding_hours}
+        if quote.funding_hours:
+            row["funding_yearly_pct"] = yearly_pct(quote.funding_rate, quote.funding_hours)
     for name in ("volume_24h_usd", "open_interest_usd"):
         if (dollars := getattr(quote, name)) is not None:
             row[name] = round(dollars)
