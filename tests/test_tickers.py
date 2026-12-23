@@ -98,6 +98,15 @@ class CoinOrShare(unittest.TestCase):
         t.sources["alpaca"].down = False
         self.assertEqual(self.refused(t, "ZORA").code, "which_one")
 
+    def test_a_name_too_long_for_a_share_needs_no_note(self):
+        self.assertEqual(coins().price("NOTAUS")["missing"], [])
+
+    def test_a_key_that_isnt_set_up_is_the_same_as_none(self):
+        t = coins(shares=(76.1, NIGHT))
+        t.sources["alpaca"].key = False
+        self.assertEqual(self.refused(t, "F").details["choices"][1], {"asset": "stock:F", "name": "Ford", "markets": 0})
+        self.assertEqual([entry["what"] for entry in t.price("ZORA")["missing"]], ["whether ZORA is also a US share"])
+
     def test_find_shows_the_share_as_well(self):
         self.assertEqual([(row["asset"], row.get("name")) for row in coins().find("F")["found"]],
                          [("crypto:F", "SynFutures"), ("stock:F", "Ford")])
@@ -114,6 +123,8 @@ class OnlyWhatWasChecked(unittest.TestCase):
         t = terminal(shares=(76.1, NIGHT))
         t.sources["alpaca"].key = False
         self.assertEqual(self.link(t, "alpaca:MADE_UP"), ["unchecked"])
+        self.assertEqual(t.find("alpaca:hyg")["found"], [{"asset": "stock:HYG", "example": "alpaca:HYG", "markets": [
+            {"market": "alpaca:HYG", "kind": "stock", "unit": "USD", "link": "unchecked"}]}])
 
     def test_a_share_with_a_price_is_and_a_made_up_one_isnt_there(self):
         t = terminal(shares=(76.1, NIGHT))
@@ -143,6 +154,20 @@ class OneMarketOneSource(unittest.TestCase):
         self.t.sources["two"].down = True
         self.assertEqual(self.t.price("one:BTC")["missing"], [])
         self.assertEqual([entry["what"] for entry in self.t.price("BTC")["missing"]], ["markets on two"])
+
+
+    def test_a_source_that_needs_a_key_isnt_asked_for_its_market(self):
+        self.t.sources["one"].problem = lambda: "Needs a key"
+        with self.assertRaises(TerminalError):
+            self.t.price("one:BTC")
+        self.assertNotIn("one", self.asked)
+
+    def test_the_ones_that_didnt_answer_are_in_order(self):
+        for source in self.t.sources.values():
+            source.down = True
+        with self.assertRaises(TerminalError) as caught:
+            self.t.price("BTC")
+        self.assertIn("these didn't answer: one, three, two", str(caught.exception))
 
 
 class SameMultiplierEitherWay(unittest.TestCase):
