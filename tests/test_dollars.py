@@ -2,7 +2,9 @@
 
 import unittest
 
-from .fakes import CLOSED_AT, TESLA, market, terminal
+from agent_terminal.model import Quote
+
+from .fakes import CLOSED_AT, NIGHT, TESLA, market, terminal
 
 
 class Dollars(unittest.TestCase):
@@ -53,3 +55,34 @@ class Dollars(unittest.TestCase):
     def test_what_is_waiting_in_the_book_is_in_dollars(self):
         rows = {row["market"]: row["buy_within_half_pct_usd"] for row in self.t.book("BTC")["books"]}
         self.assertEqual((rows["coins:BTC-T"], rows["coins:BTC-C"]), (99990, 102000))
+
+    def test_prices_in_different_coins_are_compared_in_dollars_without_a_real_price_too(self):
+        self.coins.prices |= {"coins:BTC": 99.0, "coins:BTC-T": 100.0, "coins:BTC-C": 99.0}
+        answer = self.t.price("BTC")
+        self.assertEqual({row["market"]: row["vs_median_pct"] for row in answer["markets"]},
+                         {"coins:BTC": 0, "coins:BTC-T": 0, "coins:BTC-C": 0})
+        self.assertEqual(answer["warnings"], [
+            "USDT is worth $0.9900 right now, and comparisons use that. USDC is counted as one dollar."])
+
+    def test_one_market_beside_the_real_share_is_compared_in_dollars_too(self):
+        self.t.sources["other"].rows = []
+        self.assertEqual([row["price_usd"] for row in self.t.price("TSLA")["markets"]], [396.0])
+
+    def test_its_price_is_kept_for_a_minute(self):
+        def rate():
+            return self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"]
+        self.assertEqual(rate(), 99.99)
+        self.coins.prices["coins:USDT"] = 0.98
+        self.t.clock.now += 60
+        self.assertEqual(rate(), 99.99)
+        self.t.clock.now += 1
+        self.assertEqual(rate(), 98.98)
+
+    def test_only_a_two_sided_spot_market_says_what_its_worth(self):
+        usual, odd = self.coins.quote, {"coins:PERP": {"bid": 0.4, "ask": 0.4}, "coins:BUYERS": {"bid": 0.4},
+                                        "coins:SELLERS": {"ask": 0.4}}
+        self.coins.rows += [market(name, "crypto:USDT", "perp" if name == "coins:PERP" else "spot", "USD")
+                            for name in [*odd, "coins:BROKEN"]]
+        self.coins.quote = lambda asked: Quote(market=asked.id, time=NIGHT, last=0.4, volume_24h_usd=9e9, **odd[asked.id]) \
+            if asked.id in odd else usual(asked)
+        self.assertEqual(self.t.book("BTC", size=1)["books"][0]["buy"]["average_usd"], 99.99)

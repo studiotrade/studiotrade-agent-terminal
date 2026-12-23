@@ -1,9 +1,12 @@
 import unittest
 
-from agent_terminal.model import Rate
+from agent_terminal.errors import TerminalError
+from agent_terminal.model import Candle, Rate
 from agent_terminal.sources.base import Source
 
-from .fakes import CLOSED_AT, TESLA, market, one_market, terminal
+from .fakes import CLOSED_AT, NIGHT, TESLA, market, one_market, terminal
+
+HOUR = 3600
 
 
 class History(unittest.TestCase):
@@ -35,6 +38,70 @@ class History(unittest.TestCase):
         t.sources["bybit"].about_history = "No dividends."
         self.assertEqual(["No dividends." in t.history("BTC", limit=rows)["warnings"] for rows in (24, 24 * 31 + 2)],
                          [False, True])
+
+    def test_every_field_oldest_first(self):
+        """Every number is different, so none can be mistaken for another."""
+        t = one_market()
+        t.sources["bybit"].history = lambda asked, interval, limit: [
+            Candle(time=NIGHT - HOUR, open=1.0, high=4.0, low=0.5, close=3.0, volume=10.0),
+            Candle(time=NIGHT - 60, close=3.5)]
+        self.assertEqual(t.history("BTC", "1h", 2), {
+            "asked": "2026-12-22T08:22:00Z", "asset": "crypto:BTC", "market": "bybit:BTCUSDT", "unit": "USDT",
+            "interval": "1h", "rows": [
+                {"time": "2026-12-22T07:22:00Z", "open": 1.0, "high": 4.0, "low": 0.5, "close": 3.0, "volume": 10.0,
+                 "complete": True}, {"time": "2026-12-22T08:21:00Z", "close": 3.5, "complete": False}],
+            "warnings": ["The last row is still in progress."], "missing": []})
+
+    def test_when_a_row_is_complete_depends_on_its_length(self):
+        t = one_market()
+        for interval, seconds in (("1m", 60), ("5m", 300), ("15m", 900), ("1h", 3600), ("4h", 14400), ("1d", 86400)):
+            t.sources["bybit"].history = lambda asked, interval, limit, seconds=seconds: [
+                Candle(time=NIGHT - seconds, close=1.0), Candle(time=NIGHT - seconds + 1, close=1.0)]
+            self.assertEqual([row["complete"] for row in t.history("BTC", interval, 2)["rows"]], [True, False], interval)
+
+    def test_says_when_there_are_fewer_rows_than_asked_for(self):
+        t = one_market()
+        t.sources["bybit"].history = lambda asked, interval, limit: [Candle(time=NIGHT - HOUR, close=1.0)] * (limit > 5)
+        self.assertEqual(t.history("BTC", "1h", 9)["warnings"], ["Asked for 9 rows and got 1."])
+        self.assertEqual(t.history("BTC", "1h", 1)["warnings"], ["Asked for 1 rows and got 0."])
+
+    def test_refuses_what_it_cant_give(self):
+        for given, code, says in (({"interval": "2h"}, "bad_interval", "1m, 5m, 15m, 1h, 4h, 1d"),
+                                  ({"limit": 0}, "bad_limit", "between 1 and 1000"),
+                                  ({"limit": 1001}, "bad_limit", "between 1 and 1000")):
+            with self.assertRaisesRegex(TerminalError, says) as caught:
+                one_market().history("BTC", **given)
+            self.assertEqual(caught.exception.code, code)
+        self.assertEqual(len(one_market().history("BTC", limit=1000)["rows"]), 1000)
+
+    def test_a_share_named_on_its_own_isnt_swapped_for_something_else(self):
+        t = terminal(shares=(400.0, CLOSED_AT), **TESLA)
+        with self.assertRaisesRegex(TerminalError, "doesn't offer price history"):
+            t.history("alpaca:TSLA")
+        t.sources["bybit"].prices, t.sources["other"].prices = {"bybit:TSLAUSDT": 396.0}, {"other:TSLA": 398.0}
+        self.assertIn("doesn't offer price history", t.history("TSLA")["missing"][0]["why"])
+
+
+class Funding(unittest.TestCase):
+    def test_every_field(self):
+        t = one_market()
+        t.sources["bybit"].rates = [Rate(time=NIGHT - 8 * HOUR, rate=0.0), Rate(time=NIGHT, rate=0.0002)]
+        self.assertEqual(t.history("BTC", funding=True, limit=2), {
+            "asked": "2026-12-22T08:22:00Z", "asset": "crypto:BTC", "market": "bybit:BTCUSDT", "unit": "rate",
+            "funding_hours": 8.0, "average": 0.0001, "average_yearly_pct": 10.95, "highest": 0.0002, "lowest": 0.0,
+            "times_buyers_paid": 1, "times_sellers_paid": 0, "rows": [
+                {"time": "2026-12-22T00:22:00Z", "rate": 0.0}, {"time": "2026-12-22T08:22:00Z", "rate": 0.0002}],
+            "warnings": [], "missing": []})
+
+    def test_one_rate_isnt_enough_to_say_how_often_its_paid(self):
+        answer = one_market().history("BTC", funding=True, limit=1)
+        self.assertEqual((len(answer["rows"]), "funding_hours" in answer), (1, False))
+
+    def test_it_comes_from_a_perp_even_if_spot_trades_more(self):
+        t = terminal(bybit=[market("bybit:SPOT", "crypto:BTC", "spot"), market("bybit:PERP", "crypto:BTC"),
+                            market("bybit:SMALL", "crypto:BTC")])
+        t.sources["bybit"].prices = {"bybit:SPOT": 100.0, "bybit:PERP": 100.0, "bybit:SMALL": 100.0}
+        self.assertEqual(t.history("BTC", funding=True)["market"], "bybit:PERP")
 
 
 class FurtherBack(unittest.TestCase):
