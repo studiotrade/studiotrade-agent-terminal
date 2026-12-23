@@ -55,7 +55,7 @@ class Source(base.Source):
         if kind != "stock" or region != "US":
             return None
         return Market(id=f"alpaca:{ticker}", source=self.name, symbol=ticker, asset=asset, kind=Kind.STOCK, unit=Unit.USD,
-                      link=Link.CONFIRMED, name=name, region=region)
+                      link=Link.UNCHECKED, name=name, region=region)
 
     def quote(self, market: Market) -> Quote:
         """A free key gets IEX straight away and the whole market 15 minutes late. Use whichever traded last."""

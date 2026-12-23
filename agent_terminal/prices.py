@@ -26,9 +26,9 @@ NOTHING_REAL = {
 
 def price(terminal: "Terminal", target: str, futures: bool) -> dict:
     """What it costs everywhere it trades, next to the real thing."""
-    asset, markets = terminal.catalog.resolve(target)
+    asset, markets, unsure = terminal.catalog.resolve(target)
     skipped = [m for m in markets if m.kind == Kind.FUTURE] if len(markets) > 1 and not futures else []
-    rows, missing, real = [], [], None
+    rows, missing, real = [], unsure, None
     for market, quote in terminal.quotes([m for m in markets if m not in skipped]):
         if isinstance(quote, Exception):
             last = terminal.store.load(f"last:{market.id}")
@@ -55,7 +55,8 @@ def _row(terminal: "Terminal", market: Market, quote: Quote) -> dict:
     row = {"market": market.id, "kind": market.kind,
            **{key: tidy(value) for key, value in numbers.items() if value is not None}}
     row |= {"unit": market.unit, "time": iso(quote.time), "time_from": quote.time_from,
-            "age_seconds": None if age is None else round(max(age, 0), 1), "link": market.link}
+            "age_seconds": None if age is None else round(max(age, 0), 1),
+            "link": Link.CONFIRMED if market.link == Link.UNCHECKED else market.link}
     if quote.funding_rate is not None:
         row |= {"funding_rate": quote.funding_rate, "funding_hours": quote.funding_hours}
         if quote.funding_hours:

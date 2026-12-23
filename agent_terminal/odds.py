@@ -39,8 +39,9 @@ def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None,
     if not 1 <= lines <= 500:
         raise TerminalError("bad_lines", "Ask for between 1 and 500 lines")
     named = ONLY_ODDS.get(target.strip().upper(), target)
-    asset = named if named in ONLY_ODDS.values() else terminal.catalog.resolve(target)[0]
+    asset, _, unsure = (named, [], []) if named in ONLY_ODDS.values() else terminal.catalog.resolve(target)
     found, missing = _everything(terminal, asset)
+    missing = unsure + missing
     days = _by_day([replace(question, lines=[line for line in question.lines if line.ends > terminal.now()])
                     for question in found if pays_on in (None, question.pays_on)])
     if not days:

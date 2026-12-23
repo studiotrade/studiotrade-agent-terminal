@@ -21,7 +21,7 @@ def options(terminal: "Terminal", target: str, expiry: str | None, strikes: int,
     """Without an expiry, a line for each one. With an expiry, the strikes nearest the price."""
     if not 1 <= strikes <= 500:
         raise TerminalError("bad_strikes", "Ask for between 1 and 500 strikes")
-    asset, markets = terminal.catalog.resolve(target, options=True)
+    asset, markets, unsure = terminal.catalog.resolve(target, options=True)
 
     def one(market: Market) -> Chain | Exception:
         try:
@@ -29,7 +29,7 @@ def options(terminal: "Terminal", target: str, expiry: str | None, strikes: int,
         except Exception as error:
             return error
 
-    rows, missing, warnings, dates = [], [], [], set()
+    rows, missing, warnings, dates = [], unsure, [], set()
     with ThreadPoolExecutor(8) as pool:
         for market, chain in zip(markets, pool.map(one, markets), strict=True):
             if not isinstance(chain, Chain):

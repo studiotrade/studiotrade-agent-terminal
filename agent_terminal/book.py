@@ -20,7 +20,7 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
         raise TerminalError("bad_size", "Give a size or a dollar amount, not both")
     if (size is not None and size <= 0) or (usd is not None and usd <= 0):
         raise TerminalError("bad_size", "The size has to be more than zero")
-    asset, markets = terminal.catalog.resolve(target)
+    asset, markets, unsure = terminal.catalog.resolve(target)
     if all(market.kind in NOT_TRADED for market in markets):
         raise TerminalError("not_available", f"{asset} is a published figure, so there's nothing to trade")
     markets = [m for m in markets if m.kind not in REAL and (m.kind != Kind.FUTURE or len(markets) == 1)]
@@ -33,7 +33,7 @@ def book(terminal: "Terminal", target: str, size: float | None = None, usd: floa
         except Exception as error:
             return error
 
-    rows, missing, worth = [], [], dollars(terminal, {market.unit for market in markets})
+    rows, missing, worth = [], unsure, dollars(terminal, {market.unit for market in markets})
     with ThreadPoolExecutor(8) as pool:
         for market, answer in zip(markets, pool.map(one, markets), strict=True):
             if isinstance(answer, Book):

@@ -41,11 +41,15 @@ class Unit(StrEnum):
 
 
 class Link(StrEnum):
-    """How we know which asset a market tracks: the venue says so, or its name matches and maybe its price does too."""
+    """How we know which asset a market tracks: the venue says so, or its name matches and maybe its price does too.
+
+    A share nobody lists is unchecked until it has a price, because it may not exist.
+    """
 
     CONFIRMED = "confirmed"
     TICKER_AND_PRICE = "ticker_and_price"
     TICKER_ONLY = "ticker_only"
+    UNCHECKED = "unchecked"
 
 
 class Side(StrEnum):

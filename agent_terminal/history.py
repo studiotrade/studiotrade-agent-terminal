@@ -22,11 +22,11 @@ def history(terminal: "Terminal", target: str, interval: str, limit: int, fundin
         raise TerminalError("bad_interval", f"Use one of: {', '.join(INTERVALS)}")
     if not 1 <= limit <= 1000:
         raise TerminalError("bad_limit", "Ask for between 1 and 1000 rows")
-    asset, markets = terminal.catalog.resolve(target)
+    asset, markets, unsure = terminal.catalog.resolve(target)
     if funding:
-        return _funding(terminal, asset, markets, limit)
+        return _funding(terminal, asset, markets, limit, unsure)
     real = next((m for m in markets if m.kind in REAL), None)
-    warnings, missing, candles = [], [], None
+    warnings, missing, candles = [], unsure, None
     truth = "official figure" if real and real.kind == Kind.OFFICIAL else "real share"
     if real:
         try:
@@ -61,7 +61,7 @@ def finished(candle: Candle, every: float, now: float) -> bool:
     return candle.time + every <= now if candle.complete is None else candle.complete
 
 
-def _funding(terminal: "Terminal", asset: str, markets: list[Market], limit: int) -> dict:
+def _funding(terminal: "Terminal", asset: str, markets: list[Market], limit: int, unsure: list[dict]) -> dict:
     market = busiest(terminal, asset, [m for m in markets if m.kind == Kind.PERP] or markets)
     rates = feed.rates(terminal, market, limit)
     terminal.note(market.source)
@@ -77,4 +77,4 @@ def _funding(terminal: "Terminal", asset: str, markets: list[Market], limit: int
     return terminal.answer({"asset": asset, "market": market.id, "unit": "rate", **summary,
                             "rows": [{"time": iso(rate.time), "rate": rate.rate} for rate in rates]},
                            [f"Asked for {limit} rows and got {len(rates)}. That's all {market.source} has for it."]
-                           if len(rates) < limit else [])
+                           if len(rates) < limit else [], unsure)

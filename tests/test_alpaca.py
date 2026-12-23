@@ -56,7 +56,7 @@ class Alpaca(unittest.TestCase):
         source = alpaca.Source(KEYS)
         self.assertEqual(source.market_for("stock:COIN", "US", "Coinbase"),
                          Market(id="alpaca:COIN", source="alpaca", symbol="COIN", asset="stock:COIN", kind="stock",
-                                unit="USD", link="confirmed", name="Coinbase", region="US"))
+                                unit="USD", link="unchecked", name="Coinbase", region="US"))
         self.assertIsNone(source.market_for("stock:SONY", "JP", "Sony"))
         self.assertIsNone(source.market_for("crypto:COIN", "US", ""))
 
