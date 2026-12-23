@@ -1,12 +1,14 @@
 """What every way in shares: what each command takes, and what it refuses instead of guessing."""
 
+import inspect
 import unittest
+from unittest import mock
 
-from agent_terminal import watch
+from agent_terminal import Terminal, watch
 from agent_terminal.commands import COMMANDS
 from agent_terminal.errors import TerminalError
 
-from .fakes import one_market
+from .fakes import market, one_market, terminal
 
 
 class Refuses(unittest.TestCase):
@@ -32,3 +34,82 @@ class Refuses(unittest.TestCase):
                             ({"action": "add", "target": "BTC", "above": 110, "id": 1}, "watch add doesn't take id")):
             self.refused("watch", given, says)
         self.assertEqual(COMMANDS["watch"](self.t, {"action": "list", "target": None})["watches"], [])
+
+    def test_what_isnt_a_proper_value_is_refused_not_guessed(self):
+        for command, given, says in (
+                ("price", {}, "target is missing"), ("price", {"target": True}, "target should be a str"),
+                ("price", {"target": "BTC", "futures": "yes"}, "futures should be a bool"),
+                ("price", {"target": "BTC", "futures": 1}, "futures should be a bool"),
+                ("price", {"target": "BTC", "zebra": 1, "colour": 2, "apple": 3}, "price doesn't take apple, colour, zebra"),
+                ("history", {"target": "BTC", "limit": True}, "limit should be a int"),
+                ("history", {"target": "BTC", "limit": "ten"}, "limit should be a int"),
+                ("history", {"target": "BTC", "interval": "2h"}, "interval should be one of: 1m, 5m, 15m, 1h, 4h, 1d"),
+                ("ratio", {"top": "BTC", "bottom": "QQQ", "interval": "2h"}, "interval should be one of"),
+                ("book", {"target": "BTC", "usd": [5]}, "usd should be a float"),
+                *(("watch", {"action": "add", "target": "BTC", "above": odd}, "above should be a float")
+                  for odd in ("50,000", "nan", float("inf"), "-inf")),
+                ("watch", {"action": "buy"}, "action should be one of: add, list, wait, remove"),
+                ("watch", {"action": "add", "above": 110}, "what to watch"),
+                ("watch", {"action": "remove"}, "which watch")):
+            self.refused(command, given, says)
+
+
+class Takes(unittest.TestCase):
+    def test_each_command_asks_for_exactly_what_it_was_given(self):
+        for command, given, asked in (
+                ("find", {"query": "gold"}, mock.call.find("gold")),
+                ("price", {"target": "BTC"}, mock.call.price("BTC", False)),
+                ("price", {"target": "BTC", "futures": "true"}, mock.call.price("BTC", True)),
+                ("price", {"target": "BTC", "futures": "false"}, mock.call.price("BTC", False)),
+                ("history", {"target": "BTC"}, mock.call.history("BTC", "1d", 30, False)),
+                ("history", {"target": "BTC", "interval": "1h", "limit": "7", "funding": True},
+                 mock.call.history("BTC", "1h", 7, True)),
+                ("book", {"target": "BTC"}, mock.call.book("BTC", None, None)),
+                ("book", {"target": "BTC", "size": "2.5", "usd": 900}, mock.call.book("BTC", 2.5, 900.0)),
+                ("ratio", {"top": "BTC", "bottom": "QQQ"}, mock.call.ratio("BTC", "QQQ", "1d", 30)),
+                ("ratio", {"top": "BTC", "bottom": "QQQ", "interval": "4h", "limit": 9},
+                 mock.call.ratio("BTC", "QQQ", "4h", 9)),
+                ("options", {"target": "BTC"}, mock.call.options("BTC", None, 10, None)),
+                ("options", {"target": "BTC", "expiry": "2027-01-29", "strikes": 5, "around": 60000},
+                 mock.call.options("BTC", "2027-01-29", 5, 60000.0)),
+                ("odds", {"target": "BTC"}, mock.call.odds("BTC", None, None, 10, None)),
+                ("odds", {"target": "BTC", "by": "2026-12-31", "pays_on": "touch", "lines": 4, "around": 60000},
+                 mock.call.odds("BTC", "2026-12-31", "touch", 4, 60000.0)),
+                ("status", {}, mock.call.status())):
+            t = mock.Mock()
+            self.assertIs(COMMANDS[command](t, given), getattr(t, command).return_value)
+            self.assertEqual(t.mock_calls, [asked], given)
+
+    def test_python_uses_the_same_defaults(self):
+        for name, command in COMMANDS.items():
+            if name != "watch":
+                ours = {arg.name: arg.default for arg in command.args if not arg.required}
+                theirs = inspect.signature(getattr(Terminal, name)).parameters.values()
+                self.assertEqual(ours, {arg.name: arg.default for arg in theirs if arg.default is not arg.empty}, name)
+
+    def test_dated_futures_are_shown_only_when_asked_for(self):
+        t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC"), market("bybit:BTC-26MAR27", "crypto:BTC", kind="future")])
+        t.sources["bybit"].prices = {"bybit:BTCUSDT": 100.0, "bybit:BTC-26MAR27": 103.0}
+        for futures, prices in ((False, [100.0]), (True, [100.0, 103.0])):
+            answer = COMMANDS["price"](t, {"target": "BTC", "futures": futures})
+            self.assertEqual([round(row["price"], 6) for row in answer["markets"]], prices)
+
+    def test_each_watch_action_does_its_own_job(self):
+        t = one_market()
+
+        def do(action, **given):
+            return COMMANDS["watch"](t, {"action": action, **given})
+
+        self.assertEqual(do("add", target="BTC", above="110")["rule"], "above 110.0")
+        self.assertEqual(do("add", target="BTC", below=90)["rule"], "below 90.0")
+        self.assertEqual([row["watch"] for row in do("list")["watches"]], [1, 2])
+        self.assertEqual(do("remove", id="1"), {"removed": 1})
+        t.sources["bybit"].prices = {"bybit:BTCUSDT": 80.0}
+        self.assertEqual([event["watch"] for event in do("wait", id=2, seconds=0)["events"]], [2])
+
+    def test_a_wait_is_never_longer_than_an_hour(self):
+        t = one_market()
+        with mock.patch.object(watch, "wait") as wait:
+            for given in ({}, {"seconds": 7.5}, {"seconds": -5}, {"seconds": 99999}):
+                COMMANDS["watch"](t, {"action": "wait", "id": 4, **given})
+        self.assertEqual(wait.mock_calls, [mock.call(t, 4, seconds) for seconds in (50.0, 7.5, 0, 3600)])

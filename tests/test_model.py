@@ -1,8 +1,8 @@
 import unittest
 
-from agent_terminal.model import Kind, Quote
+from agent_terminal.model import Happening, Kind, Quote, TimeFrom, from_iso, iso
 
-from .fakes import market
+from .fakes import NIGHT, market
 
 
 class Model(unittest.TestCase):
@@ -15,3 +15,19 @@ class Model(unittest.TestCase):
         for wrong in ({"kind": "option"}, {"unit": "EUR"}, {"link": "probably"}):
             with self.assertRaises(ValueError, msg=wrong):
                 market("bybit:BTCUSDT", "crypto:BTC", **wrong)
+
+    def test_the_price_is_the_middle_and_failing_that_the_last_trade_then_the_mark(self):
+        for price, given in ((100.0, {"bid": 98.0, "ask": 102.0, "last": 7.0, "mark": 8.0}),
+                             (7.0, {"bid": 98.0, "last": 7.0, "mark": 8.0}), (7.0, {"ask": 102.0, "last": 7.0, "mark": 8.0}),
+                             (8.0, {"mark": 8.0}), (8.0, {"last": 0.0, "mark": 8.0}), (0.0, {"last": 0.0}), (None, {})):
+            self.assertEqual(Quote(market="bybit:BTCUSDT", time=NIGHT, **given).price, price, given)
+
+    def test_times_are_in_utc_to_the_second(self):
+        self.assertEqual((iso(NIGHT + 0.75), iso(None)), ("2026-12-22T08:22:00Z", None))
+        for text in ("2026-12-22T08:22:00", "2026-12-22T08:22:00Z", "2026-12-22T03:22:00-05:00"):
+            self.assertEqual(from_iso(text), NIGHT, text)
+
+    def test_the_words_agents_look_for_stay_the_same(self):
+        self.assertEqual([*Happening], ["split", "reverse_split", "dividend"])
+        self.assertEqual([*TimeFrom], ["exchange", "last_trade", "published"])
+        self.assertEqual([*Kind], ["perp", "future", "spot", "token", "stock", "options", "official", "index", "loan"])

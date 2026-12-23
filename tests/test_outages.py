@@ -3,8 +3,9 @@
 import unittest
 
 from agent_terminal.errors import TerminalError
+from agent_terminal.model import Quote
 
-from .fakes import market, one_market, terminal
+from .fakes import NIGHT, market, one_market, terminal
 
 
 class Outages(unittest.TestCase):
@@ -22,6 +23,82 @@ class Outages(unittest.TestCase):
         t.sources["bybit"].down = False
         t.price("BTC")
         self.assertEqual((self.state(t)["ready"], "problem" in self.state(t)), (True, False))
+
+    def test_status_tells_the_whole_story(self):
+        t = one_market()
+        venue, home = t.sources["bybit"], t.status()["data_folder"]
+        venue.about = "An invented exchange"
+        fresh = {"source": "bybit", "about": "An invented exchange", "ready": True}
+        self.assertEqual(self.state(t), fresh)
+        t.price("BTC")
+        t.clock.now += 60
+        venue.down = True
+        t.price("BTC")
+        t.store.save("beat", {"time": t.now()})
+        t.clock.now += 45
+        failed = {"last_answer": "2026-12-22T08:22:00Z", "last_error": "Couldn't reach bybit",
+                  "last_error_time": "2026-12-22T08:23:00Z"}
+        why = "The last time it was asked, at 2026-12-22T08:23:00Z: Couldn't reach bybit"
+        self.assertEqual(t.status(), {
+            "time": "2026-12-22T08:23:45Z", "sources": [{**fresh, "ready": False, "problem": why, **failed}],
+            "broken_sources": [], "data_folder": home,
+            "background": {"running": True, "active_watches": 0, "last_seen": "2026-12-22T08:23:00Z"},
+            "us_stock_market": {"open": False, "trading": "closed", "closed": "2026-12-21T21:00:00Z",
+                                "opens": "2026-12-22T14:30:00Z"}})
+        t.clock.now += 30
+        self.assertEqual(t.status()["background"]["running"], False, "it checks every few seconds, so by now it has stopped")
+
+    def test_nothing_is_running_until_something_has_checked(self):
+        self.assertEqual(one_market().status()["background"], {"running": False, "active_watches": 0, "last_seen": None})
+
+    def test_only_trouble_with_the_source_makes_it_look_broken(self):
+        for code in ("bad_key", "refused", "source_error", "too_many_requests", "unreachable"):
+            t = one_market()
+            t.note("bybit", TerminalError(code, "Invented"))
+            self.assertFalse(self.state(t)["ready"], code)
+
+    def test_an_answer_it_cant_read_is_described_not_shown_raw(self):
+        t = one_market()
+        t.sources["bybit"].prices = {}
+        self.assertEqual(t.price("BTC")["missing"][0]["why"], "It sent something unexpected (KeyError).")
+        self.assertFalse(self.state(t)["ready"])
+
+    def test_no_price_is_missing_and_never_zero(self):
+        t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC")],
+                     official=[market("official:US10Y", "yield:US10Y", kind="official", unit="percent")])
+        for source, name in (("bybit", "BTC"), ("official", "US10Y")):
+            t.sources[source].quote = lambda market: Quote(market=market.id, time=NIGHT)
+            row = t.price(name)["missing"][0]
+            self.assertIn("no price for this market right now", row["why"])
+        self.assertEqual(t.quote(t.catalog.market("bybit:BTCUSDT")).code, "no_price")
+
+    def test_what_was_last_seen_comes_with_its_time(self):
+        t = one_market()
+        t.price("BTC")
+        t.clock.now += 60
+        t.sources["bybit"].down = True
+        answer = t.price("BTC")
+        self.assertEqual((answer["asked"], answer["missing"]), ("2026-12-22T08:23:00Z", [
+            {"what": "price on bybit:BTCUSDT", "why": "Couldn't reach bybit",
+             "last_seen": {"price": 100.0, "time": "2026-12-22T08:22:00Z"}}]))
+
+    def test_a_source_that_needs_a_key_says_so_everywhere(self):
+        t = terminal(shares=(400.0, NIGHT, False), bybit=[market("bybit:BTCUSDT", "crypto:BTC")])
+        needs = {"source": "alpaca", "problem": "Needs a key"}
+        row = next(row for row in t.status()["sources"] if row["source"] == "alpaca")
+        self.assertEqual(row, {**needs, "about": "", "ready": False})
+        with self.assertRaises(TerminalError) as caught:
+            t.price("NOPE")
+        self.assertEqual(caught.exception.as_dict()["problems"], [needs])
+
+    def test_every_answer_says_which_markets_it_couldnt_look_at(self):
+        t = one_market()
+        t.broken = [{"source": "mine", "file": "mine.py", "problem": "KeyError: 'mine'"}]
+        answer = t.history("BTC", "1h", 1)
+        self.assertEqual((answer["warnings"], answer["missing"]),
+                         ([], [{"what": "markets on mine", "why": "KeyError: 'mine'"}]))
+        self.assertEqual(t.find("BTC")["found"], [{"asset": "crypto:BTC", "example": "bybit:BTCUSDT", "markets": [
+            {"market": "bybit:BTCUSDT", "kind": "perp", "unit": "USDT", "link": "ticker_only"}]}])
 
     def test_a_market_that_doesnt_exist_isnt_an_outage(self):
         t = one_market()

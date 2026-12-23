@@ -3,6 +3,7 @@ import json
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
+from unittest import mock
 
 from agent_terminal import service, watch
 
@@ -24,7 +25,16 @@ class Web(unittest.TestCase):
         link = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=5)
         link.request(method, path, body, headers)
         reply = link.getresponse()
-        return reply.status, json.loads(reply.read())
+        raw = reply.read()
+        link.close()
+        self.assertEqual(reply.headers["Content-Type"], "application/json")
+        self.assertEqual(reply.headers["Content-Length"], str(len(raw)))
+        return reply.status, json.loads(raw)
+
+    def refused(self, *args, says="", **headers):
+        code, body = self.ask(*args, **headers)
+        self.assertIn(says, body["message"])
+        return code, body["error"]
 
     def test_answers(self):
         code, body = self.ask("GET", "/v1/price?target=BTC")
@@ -39,6 +49,31 @@ class Web(unittest.TestCase):
     def test_changes_need_a_json_post(self):
         self.assertEqual(self.ask("GET", "/v1/watch?action=list")[0], 405)
         self.assertEqual(self.ask("POST", "/v1/watch", '{"action":"list"}', **{"Content-Type": "text/plain"})[0], 400)
+
+    def test_a_command_can_be_posted_with_or_without_details(self):
+        as_json = {"Content-Type": "application/json"}
+        self.assertEqual(self.ask("POST", "/v1/watch", '{"action": "list"}', **as_json), (200, {"watches": []}))
+        self.assertEqual(self.ask("POST", "/v1/status", "", **as_json)[0], 200)
+        port = self.server.server_address[1]
+        self.assertEqual(self.ask("GET", "/v1/status", Host=f"localhost:{port}")[0], 200)
+        link = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        link.putrequest("POST", "/v1/status")
+        link.putheader("Content-Type", "application/json")
+        link.endheaders()
+        self.assertEqual(link.getresponse().status, 200)
+        link.close()
+
+    def test_every_refusal_has_a_code_and_a_reason(self):
+        as_json = {"Content-Type": "application/json"}
+        for body, more in (("[1]", {}), ("{oops", {}), ("", {"Content-Length": "65537"}), ("", {"Content-Length": "-1"})):
+            self.assertEqual(self.refused("POST", "/v1/status", body, says="JSON object", **as_json, **more),
+                             (400, "bad_request"), body)
+        self.assertEqual(self.refused("GET", "/v1/status", says="this computer", Origin="null"), (403, "refused"))
+        self.assertEqual(self.refused("GET", "/v1/buy", says="find, price, "), (404, "not_found"))
+        self.assertEqual(self.refused("GET", "/v1/watch?action=list", says="POST"), (405, "use_post"))
+        self.assertEqual(self.refused("GET", "/v1/price?target=NOPE", says="NOPE"), (400, "not_found"))
+        with mock.patch.object(self.server.RequestHandlerClass.terminal, "price", side_effect=KeyError("price")):
+            self.assertEqual(self.refused("GET", "/v1/price?target=BTC", says="KeyError: 'price'"), (500, "bug"))
 
     def test_bad_requests_say_why(self):
         self.assertIn("target is missing", self.ask("GET", "/v1/price")[1]["message"])
