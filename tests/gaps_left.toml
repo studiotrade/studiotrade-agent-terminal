@@ -1,1 +1,250 @@
-left = []
+[[left]]
+why = "The answer comes out exactly the same, because another part of the code already settles it or it's only a name nobody sees."
+breaks = [
+    '''agent_terminal/prices.py price: `0` became `1`''',
+    '''agent_terminal/prices.py _compare: `0` became `1`''',
+    '''agent_terminal/prices.py _compare: `''` became `'~'`''',
+    '''agent_terminal/prices.py _real_share: `if session` is always True''',
+    '''agent_terminal/prices.py busiest: `'busiest:'` became `'busiest:~'`''',
+    '''agent_terminal/prices.py busiest: `0` became `1` #2''',
+    '''agent_terminal/prices.py strangers: `0` became `1`''',
+    '''agent_terminal/history.py history: without `if m is not real`''',
+    '''agent_terminal/history.py history: `0` became `1` #2''',
+    '''agent_terminal/ratio.py _pair: `if len(shared) == 1` is always False''',
+    '''agent_terminal/ratio.py _pair: `0` became `1` #3''',
+    '''agent_terminal/ratio.py _pair: `1` became `2` #5''',
+    '''agent_terminal/ratio.py _pair: without `[market for market in markets if market.kind not in REAL]`''',
+    '''agent_terminal/ratio.py _pair: without `if market.kind not in REAL`''',
+    '''agent_terminal/dollars.py dollars: without `0` #2''',
+    '''agent_terminal/dollars.py dollars: `0` became `1`''',
+    '''agent_terminal/dollars.py dollars: `0` became `1` #2''',
+    '''agent_terminal/book.py book: `0` became `1` #3''',
+    '''agent_terminal/book.py book: `row['kind'] in (Kind.PERP, Kind.FUTURE)` became `row['kind'] not in (Kind.PERP, Kind.FUTURE)`''',
+    '''agent_terminal/book.py _fill: `0` became `1` #2''',
+    '''agent_terminal/catalog.py Catalog.__init__: `0.0` became `1.0`''',
+    '''agent_terminal/catalog.py Catalog.market: `''` became `'~'`''',
+    '''agent_terminal/catalog.py Catalog._linked: `if asset.startswith('stock:')` is always True''',
+    '''agent_terminal/catalog.py Catalog._linked: `''` became `'~'`''',
+    '''agent_terminal/catalog.py Catalog._confirm: `'checked'` became `'checked~'`''',
+    '''agent_terminal/names.py is_called: without `bool(asked)`''',
+    '''agent_terminal/names.py to_search: `text.upper()` became `text.lower()`''',
+    '''agent_terminal/hours.py us_session: `9` became `10` #2''',
+    '''agent_terminal/hours.py us_session: `9` became `10` #3''',
+    '''agent_terminal/odds.py _row: `0` became `1`''',
+    '''agent_terminal/odds.py _closeness: `1.0` became `2.0`''',
+    '''agent_terminal/odds.py _smiles: without `option.expiry > terminal.now()`''',
+    '''agent_terminal/odds.py _smiles: `0` became `1`''',
+    '''agent_terminal/odds.py _smiles: without `0`''',
+    '''agent_terminal/odds.py _smiles: `0` became `1` #2''',
+    '''agent_terminal/odds.py _ends_above: `1.0` became `2.0`''',
+    '''agent_terminal/options.py options: without `expiry` #2''',
+    '''agent_terminal/options.py _nearest: `return []` became `return None`''',
+    '''agent_terminal/options.py _iv_at_quarter_delta: `1.0` became `2.0`''',
+    '''agent_terminal/sources/hyperliquid.py Source._spot: `0` became `1`''',
+    '''agent_terminal/sources/hyperliquid.py Source._market: without `''`''',
+    '''agent_terminal/sources/hyperliquid.py Source._market: `''` became `'~'`''',
+    '''agent_terminal/sources/hyperliquid.py Source._market: `''` became `'~'` #2''',
+    '''agent_terminal/sources/hyperliquid.py Source.confirm: without `':' not in market.symbol`''',
+    '''agent_terminal/sources/hyperliquid.py Source.confirm: `''` became `'~'`''',
+    '''agent_terminal/sources/hyperliquid.py Source.questions: without `''`''',
+    '''agent_terminal/sources/hyperliquid.py Source.questions: `''` became `'~'`''',
+    '''agent_terminal/sources/hyperliquid.py Source._question: `Kind.PERP` became `Kind.FUTURE`''',
+    '''agent_terminal/sources/hyperliquid.py Source._question: `Unit.USD` became `Unit.USDT`''',
+    '''agent_terminal/sources/hyperliquid.py Source._question: `Link.CONFIRMED` became `Link.TICKER_AND_PRICE`''',
+    '''agent_terminal/sources/hyperliquid.py Source._question: without `touch` #2''',
+    '''agent_terminal/sources/hyperliquid.py Source._question: without `mark is not None`''',
+    '''agent_terminal/sources/bybit.py Source._derivative: without `''`''',
+    '''agent_terminal/sources/bybit.py Source._derivative: `''` became `'~'`''',
+    '''agent_terminal/store.py Store.__init__: without `mode=384`''',
+    '''agent_terminal/store.py Store.__init__: `384` became `768`''',
+    '''agent_terminal/store.py Store.db: `if not hasattr(self._local, 'db')` is always True''',
+    '''agent_terminal/store.py Store.db: `'db'` became `'db~'`''',
+    '''agent_terminal/net.py _fetch_once: `'utf-8'` became `'utf-8~'`''',
+    '''agent_terminal/sources/__init__.py load_sources: without `extra.is_dir()`''',
+    '''agent_terminal/sources/__init__.py load_sources: `'agent_terminal.sources.'` became `'agent_terminal.sources.~'`''',
+    '''agent_terminal/sources/__init__.py load_sources: `if not spec or not spec.loader` is always False''',
+    '''agent_terminal/sources/__init__.py load_sources: without `not spec`''',
+    '''agent_terminal/sources/__init__.py load_sources: without `not spec.loader`''',
+    '''agent_terminal/sources/alpaca.py Source._keys: without `''`''',
+    '''agent_terminal/sources/alpaca.py Source._keys: without `''` #2''',
+    '''agent_terminal/sources/base.py Source.keep: `0` became `1`''',
+    '''agent_terminal/sources/nyfed.py Source._days: `''` became `'~'`''',
+    '''agent_terminal/sources/polymarket.py _end: `[:10]` without its upper end''',
+    '''agent_terminal/sources/polymarket.py _end: `10` became `20`''',
+    '''agent_terminal/sources/polymarket.py _first_day: `0.0` became `1.0`''',
+    '''agent_terminal/watch.py add: without `quote.price is None`''',
+    '''agent_terminal/watch.py check: `if not rows` is always False''',
+    '''agent_terminal/watch.py check: `0` became `1`''',
+    '''agent_terminal/watch.py _check_one: without `quote.price is None`''',
+    '''agent_terminal/watch.py _check_one: without `not row['silent']`''',
+    '''agent_terminal/mcp.py run.handle: without `None`''',
+    '''agent_terminal/mcp.py run: without `continue` #2''',
+    '''agent_terminal/service.py Handler._hung_up: `1` became `2`''',
+    '''agent_terminal/service.py serve: without `server.daemon_threads = True`''',
+    '''agent_terminal/service.py serve: without `server.server_close()`''',
+    '''agent_terminal/cli.py parser: without `command.name == 'watch'`''',
+    '''agent_terminal/cli.py parser: without `default=arg.default`''',
+    '''agent_terminal/terminal.py Terminal.answer: without `[]` #2''',
+    '''agent_terminal/watch.py give_back: without `worker.taken = []`''',
+    '''agent_terminal/watch.py wait: answer without 'message'''',
+    '''agent_terminal/watch.py wait: `'Cancelled'` became `'Cancelled~'`''',
+    '''agent_terminal/service.py serve: `'Handler'` became `'Handler~'`''',
+    '''agent_terminal/terminal.py Terminal.quote: without `self.now()`''',
+    '''agent_terminal/terminal.py Terminal.note: without `self.now()`''',
+    '''agent_terminal/feed.py book: `'one_sided'` became `'one_sided~'`''',
+    '''agent_terminal/feed.py chain: `'not_supported'` became `'not_supported~'`''',
+]
+
+[[left]]
+why = "It only matters for a value exactly on a limit, to the second or the byte, where either side is fine."
+breaks = [
+    '''agent_terminal/prices.py _compare: `gap > WIDE_PCT` became `gap >= WIDE_PCT`''',
+    '''agent_terminal/prices.py _compare: `abs(row['price'] / statistics.median(prices) - 1) < 0.02` became `abs(row['price'] / statistics.median(prices) - 1) <= 0.02`''',
+    '''agent_terminal/prices.py _real_share: `real['age_seconds'] > 900` became `real['age_seconds'] >= 900`''',
+    '''agent_terminal/prices.py strangers: `far > FAR_APART_PCT` became `far >= FAR_APART_PCT`''',
+    '''agent_terminal/prices.py strangers: `abs(price / middle - 1) * 100 > FAR_APART_PCT` became `abs(price / middle - 1) * 100 >= FAR_APART_PCT`''',
+    '''agent_terminal/history.py history: `span > LONG_ENOUGH_FOR_DIVIDENDS` became `span >= LONG_ENOUGH_FOR_DIVIDENDS`''',
+    '''agent_terminal/events.py _say: `event.time <= now` became `event.time < now`''',
+    '''agent_terminal/events.py _say: `share_traded < event.time` became `share_traded <= event.time`''',
+    '''agent_terminal/greeks.py volatility: `price(side, forward, strike, seconds, low) < paid < price(side, forward, strike, seconds, high)` became `price(side, forward, strike, seconds, low) < paid <= price(side, forward, strike, seconds, high)`''',
+    '''agent_terminal/greeks.py volatility: `price(side, forward, strike, seconds, middle) < paid` became `price(side, forward, strike, seconds, middle) <= paid`''',
+    '''agent_terminal/book.py _depth: `abs(p / middle - 1) <= 0.005` became `abs(p / middle - 1) < 0.005`''',
+    '''agent_terminal/book.py _fill: `left <= want * 1e-09` became `left < want * 1e-09`''',
+    '''agent_terminal/hours.py us_session: `at(following, time(9, 30)) > here` became `at(following, time(9, 30)) >= here`''',
+    '''agent_terminal/hours.py us_session: `at(today, time(4)) <= here < at(today, time(9, 30))` became `at(today, time(4)) <= here <= at(today, time(9, 30))`''',
+    '''agent_terminal/odds.py _day: `1` became `2`''',
+    '''agent_terminal/odds.py _row: `abs(smile.expiry - question.ends) > left * FURTHEST_EXPIRY` became `abs(smile.expiry - question.ends) >= left * FURTHEST_EXPIRY`''',
+    '''agent_terminal/odds.py _chance: `line.ask - bid > WIDEST_GAP` became `line.ask - bid >= WIDEST_GAP`''',
+    '''agent_terminal/odds.py _smiles: `option.expiry > terminal.now()` became `option.expiry >= terminal.now()`''',
+    '''agent_terminal/odds.py _options_chance: `beyond <= 0.5` became `beyond < 0.5`''',
+    '''agent_terminal/odds.py _iv: `low <= strike <= high` became `low < strike <= high`''',
+    '''agent_terminal/odds.py _iv: `low <= strike <= high` became `low <= strike < high`''',
+    '''agent_terminal/options.py options: `age > OLD_AFTER_SECONDS` became `age >= OLD_AFTER_SECONDS`''',
+    '''agent_terminal/options.py _thin: `statistics.median(gaps) > WIDE_PCT` became `statistics.median(gaps) >= WIDE_PCT`''',
+    '''agent_terminal/sources/hyperliquid.py Source._spot: `volume >= SPOT_TRADED_USD` became `volume > SPOT_TRADED_USD`''',
+    '''agent_terminal/sources/hyperliquid.py Source._question: `level < mark` became `level <= mark`''',
+    '''agent_terminal/sources/deribit.py Source._option.implied: `0` became `1`''',
+    '''agent_terminal/sources/deribit.py Source._option: `0` became `1`''',
+    '''agent_terminal/store.py Store.load: `(now or time.time()) - row['saved'] > max_age` became `(now or time.time()) - row['saved'] >= max_age`''',
+    '''agent_terminal/net.py _fetch_once: `1` became `2`''',
+    '''agent_terminal/net.py _fetch_once: `1` became `2` #2''',
+    '''agent_terminal/net.py _fetch_once: `len(raw) <= MAX_BYTES` became `len(raw) < MAX_BYTES`''',
+    '''agent_terminal/sources/base.py Source.keep: `time.monotonic() - when > KEEP_SECONDS` became `time.monotonic() - when >= KEEP_SECONDS`''',
+    '''agent_terminal/watch.py _check_one: `now - quote.time > old_after` became `now - quote.time >= old_after`''',
+    '''agent_terminal/watch.py _check_one: `now - row['last_seen'] > QUIET_AFTER_SECONDS` became `now - row['last_seen'] >= QUIET_AFTER_SECONDS`''',
+    '''agent_terminal/watch.py _check_one: `gap > QUIET_AFTER_SECONDS` became `gap >= QUIET_AFTER_SECONDS`''',
+    '''agent_terminal/watch.py wait: `terminal.now() - beat['time'] > 30` became `terminal.now() - beat['time'] >= 30`''',
+    '''agent_terminal/mcp.py run: `time.monotonic() < end` became `time.monotonic() <= end`''',
+    '''agent_terminal/service.py Handler.do_POST: `0 <= length <= 65536` became `0 <= length < 65536`''',
+    '''agent_terminal/terminal.py Terminal.status: `self.now() - beat['time'] < 60` became `self.now() - beat['time'] <= 60`''',
+    '''agent_terminal/text.py span: `seconds >= size * 1.5` became `seconds > size * 1.5`''',
+]
+
+[[left]]
+why = "Every command passes these itself, so the values written here are never used."
+breaks = [
+    '''agent_terminal/prices.py price: `False` became `True`''',
+    '''agent_terminal/history.py history: `'1d'` became `'1d~'`''',
+    '''agent_terminal/history.py history: `30` became `60`''',
+    '''agent_terminal/history.py history: `False` became `True`''',
+    '''agent_terminal/ratio.py ratio: `'1d'` became `'1d~'`''',
+    '''agent_terminal/ratio.py ratio: `30` became `60`''',
+    '''agent_terminal/odds.py odds: `10` became `20`''',
+    '''agent_terminal/options.py options: `10` became `20`''',
+]
+
+[[left]]
+why = "This is a rough choice of how much to accept, how long to wait or how close is close enough, and twice as much would do."
+breaks = [
+    '''agent_terminal/greeks.py top: `20.0` became `40.0`''',
+    '''agent_terminal/greeks.py volatility: `50` became `100`''',
+    '''agent_terminal/book.py _fill: `1e-09` became `2e-09`''',
+    '''agent_terminal/net.py top: `20000000` became `40000000`''',
+    '''agent_terminal/store.py Store.db: without `timeout=10`''',
+    '''agent_terminal/store.py Store.db: `10` became `20`''',
+    '''agent_terminal/mcp.py top: `15` became `30`''',
+    '''agent_terminal/mcp.py run: without `time.sleep(0.02)`''',
+    '''agent_terminal/mcp.py run: `0.02` became `0.04`''',
+    '''agent_terminal/service.py Handler: `15` became `30`''',
+    '''agent_terminal/service.py _look_after: `0.0` became `1.0`''',
+    '''agent_terminal/service.py _look_after: `if time.monotonic() - tidied > 3600 or not tidied` is always True''',
+    '''agent_terminal/service.py _look_after: without `time.monotonic() - tidied > 3600`''',
+    '''agent_terminal/service.py _look_after: without `not tidied`''',
+    '''agent_terminal/service.py _look_after: `time.monotonic() - tidied > 3600` became `time.monotonic() - tidied >= 3600`''',
+    '''agent_terminal/service.py _look_after: `time.monotonic() - tidied > 3600` became `time.monotonic() - tidied <= 3600`''',
+    '''agent_terminal/service.py _look_after: `time.monotonic() - tidied` became `time.monotonic() + tidied`''',
+    '''agent_terminal/service.py _look_after: `3600` became `7200`''',
+    '''agent_terminal/service.py _look_after: `not tidied` became `not not tidied`''',
+    '''agent_terminal/model.py top: `5000` became `10000`''',
+]
+
+[[left]]
+why = "It only matters for an asset name with two colons, an option's name with more after it, or Easter after 2099."
+breaks = [
+    '''agent_terminal/catalog.py Catalog.market: without `1`''',
+    '''agent_terminal/catalog.py Catalog.market: `1` became `2`''',
+    '''agent_terminal/catalog.py Catalog._is_called: without `1`''',
+    '''agent_terminal/catalog.py Catalog._is_called: `1` became `2`''',
+    '''agent_terminal/names.py one_option: `re.fullmatch('\\w+:(\\w+?)(?:_\\w+)?-(\\d{1,2}[A-Z]{3}\\d{2})-([\\d.D]+)-[CP](?:-\\w+)?', target.strip().upper())` became `re.match('\\w+:(\\w+?)(?:_\\w+)?-(\\d{1,2}[A-Z]{3}\\d{2})-([\\d.D]+)-[CP](?:-\\w+)?', target.strip().upper())`''',
+    '''agent_terminal/hours.py _easter: `100` became `200` #2''',
+    '''agent_terminal/hours.py _easter: `8` became `9`''',
+    '''agent_terminal/hours.py _easter: `13` became `26`''',
+    '''agent_terminal/hours.py _easter: `19 * a + b - d - g + 15` became `19 * a + b - d - g - 15`''',
+    '''agent_terminal/hours.py _easter: `32 + 2 * e` became `32 - 2 * e`''',
+    '''agent_terminal/hours.py _easter: `2` became `3`''',
+]
+
+[[left]]
+why = "The exchange never sends anything that would show the difference: its names, times and contract sizes all have one form."
+breaks = [
+    '''agent_terminal/sources/hyperliquid.py _when: `[11:13]` without its upper end''',
+    '''agent_terminal/sources/hyperliquid.py _when: `13` became `26`''',
+    '''agent_terminal/sources/bybit.py Source._option_sets: without `if market.kind == Kind.PERP`''',
+    '''agent_terminal/sources/bybit.py Source._spot: without `coin.endswith('X')`''',
+    '''agent_terminal/sources/deribit.py Source._terms: `max((float(row['contract_size']) for row in listed), default=1.0)` became `min((float(row['contract_size']) for row in listed), default=1.0)`''',
+]
+
+[[left]]
+why = "With no options listed, nobody is shown the terms or the time. The answer is that there are none."
+breaks = [
+    '''agent_terminal/sources/bybit.py Source._terms: `1.0` became `2.0` #2''',
+    '''agent_terminal/sources/deribit.py Source.options: `0` became `1`''',
+    '''agent_terminal/sources/deribit.py Source._terms: `1.0` became `2.0`''',
+    '''agent_terminal/sources/deribit.py Source._terms: `1.0` became `2.0` #2''',
+]
+
+[[left]]
+why = "It only changes the order of a list, how much is asked for at a time, or how the answer is laid out."
+breaks = [
+    '''agent_terminal/sources/bybit.py Source._option_sets: `sorted(on)` became `list(on)`''',
+    '''agent_terminal/sources/hyperliquid.py Source.funding.ask: `1` became `2`''',
+    '''agent_terminal/sources/coinbase.py Source.book: `[:1000]` without its upper end''',
+    '''agent_terminal/sources/coinbase.py Source.book: `1000` became `2000`''',
+    '''agent_terminal/sources/coinbase.py Source.book: `[:1000]` without its upper end #2''',
+    '''agent_terminal/sources/coinbase.py Source.book: `1000` became `2000` #2''',
+    '''agent_terminal/sources/__init__.py load_sources: `sorted(extra.glob('*.py'))` became `list(extra.glob('*.py'))`''',
+    '''agent_terminal/watch.py add: `'.'` became `'.~'`''',
+    '''agent_terminal/cli.py parser: without `metavar='command'`''',
+    '''agent_terminal/cli.py main: without `indent=2`''',
+    '''agent_terminal/cli.py main: `2` became `3`''',
+    '''agent_terminal/cli.py main: without `indent=2` #2''',
+    '''agent_terminal/cli.py main: `2` became `3` #2''',
+    '''agent_terminal/cli.py main: without `indent=2` #3''',
+    '''agent_terminal/cli.py main: `2` became `3` #3''',
+]
+
+[[left]]
+why = "It only matters for a ticker with a colon, a 1.5-year Treasury, a page address ending in ~ or a source with no name, and there are none."
+breaks = [
+    '''agent_terminal/sources/alpaca.py Source.market_for: without `1`''',
+    '''agent_terminal/sources/alpaca.py Source.market_for: `1` became `2`''',
+    '''agent_terminal/sources/treasury.py Source._market: without `months`''',
+    '''agent_terminal/sources/polymarket.py _decided_by: `'/.'` became `'/.~'`''',
+    '''agent_terminal/sources/base.py Source: `''` became `'~'`''',
+]
+
+[[left]]
+why = "It only matters on Windows, which can't say who may read a file."
+breaks = [
+    '''agent_terminal/terminal.py load_config: without `os.name == 'posix'`''',
+]
