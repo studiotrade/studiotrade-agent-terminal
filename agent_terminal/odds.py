@@ -58,7 +58,7 @@ def odds(terminal: "Terminal", target: str, by: str | None, pays_on: str | None,
 
 
 def _everything(terminal: "Terminal", asset: str) -> tuple[list[Question], list[dict]]:
-    def one(source: str) -> list[Question] | Exception:
+    def one(source: str) -> list[Question] | Exception | None:
         try:
             return feed.questions(terminal, source, asset)
         except Exception as error:
@@ -71,7 +71,7 @@ def _everything(terminal: "Terminal", asset: str) -> tuple[list[Question], list[
             if isinstance(answer, Exception):
                 terminal.note(name, answer)
                 missing.append({"what": f"odds from {name}", "why": say(answer)})
-            elif answer:
+            elif answer is not None:
                 terminal.note(name)
                 found += answer
     return found, missing

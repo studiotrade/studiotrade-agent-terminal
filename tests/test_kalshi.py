@@ -129,4 +129,4 @@ class Kalshi(unittest.TestCase):
         self.assertEqual(asked.rules, rules + "\n\nA quick spike may not count.")
 
     def test_only_asks_about_what_it_lists(self):
-        self.assertEqual((self.ask("stock:F", ""), self.asked), ([], []))
+        self.assertEqual((self.ask("stock:F", ""), self.asked), (None, []))

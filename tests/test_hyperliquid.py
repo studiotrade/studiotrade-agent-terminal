@@ -158,7 +158,7 @@ class Questions(unittest.TestCase):
         self.assertEqual(caught.exception.code, "no_price")
 
     def test_doesnt_ask_about_things_it_doesnt_list(self):
-        self.assertEqual((self.source.questions("stock:F", []), self.asked), ([], {}))
+        self.assertEqual((self.source.questions("stock:F", []), self.asked), (None, {}))
 
 
 class WhatItSends(unittest.TestCase):

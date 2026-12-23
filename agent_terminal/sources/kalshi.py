@@ -44,8 +44,10 @@ class Source(base.Source):
     name = "kalshi"
     about = "Odds on prices and central bank decisions. No account needed. It's a US exchange."
 
-    def questions(self, asset: str, markets: list[Market]) -> list[Question]:
-        wanted = [(ticker, PaysOn(kind)) for kind, tickers in SERIES.get(asset, Series())._asdict().items()
+    def questions(self, asset: str, markets: list[Market]) -> list[Question] | None:
+        if asset not in SERIES:
+            return None
+        wanted = [(ticker, PaysOn(kind)) for kind, tickers in SERIES[asset]._asdict().items()
                   for ticker in tickers]
         with ThreadPoolExecutor(4) as pool:
             found = pool.map(lambda series: self._series(*series), wanted)

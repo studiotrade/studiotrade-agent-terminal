@@ -98,6 +98,7 @@ breaks = [
     '''agent_terminal/catalog.py _key: `':'` became `':~'`''',
     '''agent_terminal/catalog.py _key: `':'` became `':~'` #2''',
     '''agent_terminal/catalog.py _key: `'-'` became `'-~'`''',
+    '''agent_terminal/watch.py check: `done is null` in SQL is always true''',
 ]
 
 [[left]]

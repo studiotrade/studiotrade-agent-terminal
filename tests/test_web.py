@@ -1,5 +1,6 @@
 import http.client
 import json
+import socket
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
@@ -86,6 +87,30 @@ class Web(unittest.TestCase):
 
 
 class HungUp(unittest.TestCase):
+    def test_a_program_that_says_its_done_asking_still_gets_its_answer(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (service.Handler,), {"terminal": one_market()}))
+        port = server.server_address[1]
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as link:
+            link.sendall(f"GET /v1/status HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+            link.shutdown(socket.SHUT_WR)
+            server.handle_request()
+            self.assertIn(b"200 OK", link.makefile("rb").readline())
+        server.server_close()
+
+    def test_months_of_alerts_nobody_asked_for_arrive_whole(self):
+        t = one_market()
+        with t.store.db as db:
+            db.executemany("insert into events (watch, time, body) values (1,0,?)", [('{"what": "no_data"}',)] * 50_000)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), type("H", (service.Handler,), {"terminal": t}))
+        link = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+        link.connect()
+        link.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        link.request("POST", "/v1/watch", '{"action": "wait", "seconds": 0}', {"Content-Type": "application/json"})
+        server.handle_request()
+        self.assertEqual(len(json.load(link.getresponse())["events"]), 50_000)
+        link.close()
+        server.server_close()
+
     def test_an_alert_is_kept_when_whoever_was_waiting_has_gone(self):
         t, gone = one_market(), threading.Event()
         watch.add(t, "BTC", above=110, below=None)

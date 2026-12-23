@@ -223,6 +223,80 @@ class Watch(unittest.TestCase):
         self.assertEqual(len(self.events()), 1)
 
 
+class SeveralWatches(unittest.TestCase):
+    """What happens to one leaves the others alone."""
+
+    def setUp(self):
+        self.t = terminal(bybit=[market(BTC, "crypto:BTC")], other=[market("other:ETH", "crypto:ETH")])
+        self.bybit, self.other = self.t.sources["bybit"], self.t.sources["other"]
+        self.set(100, 50)
+        watch.add(self.t, "BTC", above=110, below=None)
+        watch.add(self.t, "ETH", above=60, below=None)
+
+    def set(self, bitcoin, ether):
+        self.bybit.prices, self.other.prices = {BTC: bitcoin}, {"other:ETH": ether}
+
+    def happened(self, number=None):
+        return [(event["watch"], event["what"]) for event in watch.wait(self.t, number, 0)["events"]]
+
+    def test_waiting_for_one_leaves_the_others_alert_for_whoever_waits_for_it(self):
+        self.set(100, 61)
+        self.assertEqual(watch.wait(self.t, 1, 0)["still_watching"], 1)
+        self.assertEqual(self.happened(1), [])
+        self.assertEqual(self.happened(2), [(2, "crossed")])
+
+    def test_waiting_for_one_thats_over_is_refused_while_another_is_active(self):
+        watch.remove(self.t, 2)
+        with self.assertRaises(TerminalError) as caught:
+            watch.wait(self.t, 2, 0)
+        self.assertEqual(caught.exception.code, "nothing_to_watch")
+        self.assertEqual(self.t.status()["background"]["active_watches"], 1)
+
+    def test_giving_back_an_alert_doesnt_repeat_the_ones_already_handed_over(self):
+        self.set(100, 61)
+        self.assertEqual(self.happened(), [(2, "crossed")])
+        self.set(111, 61)
+        self.assertEqual(self.happened(), [(1, "crossed")])
+        watch.give_back(self.t)
+        self.assertEqual(self.happened(), [(1, "crossed")])
+
+    def test_only_the_one_that_cant_see_its_market_says_so(self):
+        self.other.down = True
+        self.t.clock.now += 400
+        self.assertEqual(self.happened(), [(2, "no_data")])
+        self.bybit.down = True
+        self.t.clock.now += 400
+        self.assertEqual(self.happened(), [(1, "no_data")])
+        self.other.down = False
+        self.assertEqual(self.happened(), [(2, "data_back")])
+        self.bybit.down = False
+        self.assertEqual(self.happened(), [(1, "data_back")])
+
+    def test_each_shows_its_own_last_price(self):
+        self.set(101, 51)
+        watch.check(self.t)
+        self.assertEqual([row["last_price"] for row in watch.show(self.t)["watches"]], [101, 51])
+
+    def test_a_slow_checker_doesnt_repeat_or_contradict_a_quicker_one(self):
+        def slow_checker():
+            return self.t.store.db.execute("select * from watches where id=1").fetchone()
+
+        self.t.clock.now += 400
+        before = slow_checker()
+        watch.check(self.t)
+        watch._check_one(self.t, before, None)
+        self.assertEqual(self.happened(), [], "the quicker one has just seen a price")
+        self.t.clock.now += 400
+        before, self.bybit.down = slow_checker(), True
+        watch.check(self.t)
+        watch._check_one(self.t, before, None)
+        self.assertEqual(self.happened(1), [(1, "no_data")])
+        before, self.bybit.down = slow_checker(), False
+        watch.remove(self.t, 1)
+        watch._check_one(self.t, before, self.bybit.quote(self.t.catalog.market(BTC)))
+        self.assertEqual(self.happened(), [], "it was removed before its price came back")
+
+
 class SharesWatched(unittest.TestCase):
     """A real share, which no list has, last traded at 100 when New York shut."""
 

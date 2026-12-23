@@ -55,7 +55,7 @@ def chain(terminal: "Terminal", market: Market) -> Chain:
     return terminal.sources[market.source].options(market)
 
 
-def questions(terminal: "Terminal", source: str, asset: str) -> list[Question]:
+def questions(terminal: "Terminal", source: str, asset: str) -> list[Question] | None:
     """These are about the price of one, so a venue that asks about a bundle isn't comparable and is left out."""
     listed = [market for market in terminal.catalog.assets().get(asset, []) if market.source == source and market.units == 1]
     return terminal.sources[source].questions(asset, listed)

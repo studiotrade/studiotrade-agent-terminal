@@ -132,14 +132,16 @@ class Source(base.Source):
         bids, asks = ([(float(x["px"]), float(x["sz"])) for x in side] for side in answer["levels"])
         return Book(time=answer["time"] / 1000, bids=bids, asks=asks)
 
-    def questions(self, asset: str, markets: list[Market]) -> list[Question]:
+    def questions(self, asset: str, markets: list[Market]) -> list[Question] | None:
         """Hyperliquid lists each line on its own, so put the ones that share an end and a price together.
 
         One that has just ended can still be listed after its orders are gone, and asking for those is an error.
         """
+        if not markets:
+            return None
         ours = {market.symbol: market for market in markets}
         found: dict[tuple, list[tuple[dict, float]]] = {}
-        for listed in self._ask("outcomeMeta")["outcomes"] if ours else []:
+        for listed in self._ask("outcomeMeta")["outcomes"]:
             terms = dict(part.split(":", 1) for part in listed["description"].split("|") if ":" in part)
             market = ours.get(terms.get("perp") or terms.get("underlying") or "")
             level = number(terms.get("target") or terms.get("threshold") or terms.get("targetPrice"))

@@ -62,9 +62,9 @@ class Unanswered(unittest.TestCase):
             self.assertEqual((caught.exception.code, str(caught.exception)),
                              ("not_available", f"mine doesn't offer {what} for this market"))
 
-    def test_nothing_to_list_is_an_empty_list(self):
+    def test_nothing_to_list_is_an_empty_list_and_odds_are_never_asked_for(self):
         self.assertEqual((self.source.markets(), self.source.events(self.market), self.source.questions("crypto:BTC", [])),
-                         ([], [], []))
+                         ([], [], None))
         self.assertEqual((self.source.about, self.source.about_history), ("", ""))
 
     def test_funding_read_page_by_page_has_no_gaps_and_no_repeats(self):

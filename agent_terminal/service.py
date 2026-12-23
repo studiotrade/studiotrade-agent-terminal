@@ -65,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
         """An alert that can't be handed over, because whoever asked has gone, is kept for whoever waits next."""
         raw = json.dumps(body).encode()
         try:
-            if self._hung_up():
+            if watch.worker.taken and self._hung_up():
                 raise ConnectionAbortedError
             self.send_response(code)
             self.send_header("Content-Type", "application/json")

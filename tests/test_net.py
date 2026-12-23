@@ -59,13 +59,14 @@ class Answers(Web):
     def test_an_answer_that_stops_partway_is_never_used(self):
         """Half a table looks like a whole one with a wrong last number: 4.125 becomes 4.12."""
         packed, pieces = gzip.compress(TABLE), b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1c\r\n"
-        for name, cut in (("plain", answer(TABLE[:-2], length=len(TABLE))),
-                          ("packed", answer(packed[:-9], "Content-Encoding: gzip")),
-                          ("in pieces", parsed(pieces + TABLE[:-2]))):
+        partway, unread = "stopped partway through its answer", "Couldn't read an answer"
+        for name, cut, says in (("plain", answer(TABLE[:-2], length=len(TABLE)), partway),
+                                ("packed", answer(packed[:-9], "Content-Encoding: gzip"), partway),
+                                ("in pieces", parsed(pieces + TABLE[:-2]), unread)):
             with self.subTest(name):
                 code, words = self.refused(cut)
                 self.assertEqual(code, "source_error")
-                self.assertRegex(words, "stopped partway|Couldn't read an answer")
+                self.assertIn(says, words)
 
     def test_something_that_isnt_a_web_answer_is_an_error(self):
         self.assertEqual(self.refused(http.client.BadStatusLine("nonsense"))[0], "source_error")

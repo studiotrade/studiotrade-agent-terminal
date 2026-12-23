@@ -151,6 +151,22 @@ class Odds(unittest.TestCase):
         self.ask(question([line(0.3, above=110.0)]))
         self.assertEqual([row["ready"] for row in self.t.status()["sources"]], [True, True])
 
+    def test_a_source_that_answers_about_options_isnt_still_called_broken(self):
+        self.t.catalog.markets()
+        self.t.note("bybit", TerminalError("unreachable", "Couldn't reach bybit"))
+        self.t.sources["bybit"].questions = lambda asset, markets: None
+        self.ask(question([line(0.3, above=110.0)]))
+        self.assertEqual([row["ready"] for row in self.t.status()["sources"]], [True, True])
+
+    def test_having_no_odds_is_an_answer_but_not_being_asked_isnt(self):
+        self.t.catalog.markets()
+        for answer, ready in (([], True), (None, False)):
+            with self.subTest(answer):
+                self.t.note("bybit", TerminalError("unreachable", "Couldn't reach bybit"))
+                self.t.sources["bybit"].questions = lambda asset, markets, answer=answer: answer
+                self.t.odds("BTC")
+                self.assertEqual({row["source"]: row["ready"] for row in self.t.status()["sources"]}["bybit"], ready)
+
     def test_the_whole_answer(self):
         full = line(0.3, above=110.0, counting_since=NIGHT, bid_size=5.0, ask_size=7.0, volume_24h_usd=900.0)
         answer = self.ask(question([full, line(0.5, above=125.0, counting_since=NIGHT)], rules="Any trade counts",
@@ -289,15 +305,6 @@ class Odds(unittest.TestCase):
             option.iv = option.iv if option.strike in (110.0, 115.0) else 2.0
         self.t.sources["bybit"].contracts = {"bybit:options/BTC": wild}
         self.assertEqual(said(), clean)
-
-    def test_having_nothing_to_say_isnt_an_answer(self):
-        """Most sources have no odds, and weren't asked anything over the internet."""
-        self.t.catalog.markets()
-        self.t.clock.now += 100
-        self.t.sources["other"].asked = {"crypto:BTC": [question([line(0.3, above=110.0)], source="bybit")]}
-        self.t.sources["bybit"].contracts = {}
-        self.t.odds("BTC")
-        self.assertEqual([row["last_answer"][-9:] for row in self.t.status()["sources"]], ["08:23:40Z", "08:22:00Z"])
 
     def test_a_decision_shows_its_outcomes_in_the_venues_order(self):
         outcomes = ["No change", "25 bps cut", "50 bps cut"]

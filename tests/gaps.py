@@ -8,6 +8,7 @@ Breaks we chose to live with are in `gaps_left.toml`, with the reason.
 import ast
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -69,6 +70,7 @@ def enum_members() -> dict[str, list[str]]:
 
 
 ENUMS = enum_members()
+SQL_CONDITION = re.compile(r"[\w?]+ is null|\w+[=<][\w?]+")
 
 
 def is_sentence(text: str) -> bool:
@@ -100,6 +102,11 @@ def edits(node: ast.AST) -> Iterator[tuple[str, Any, str]]:
             yield "value", value + 1 if value < 10 else value * 2, ""
         case ast.Constant(value=float(value)):
             yield "value", value * 2 or 1.0, ""
+        case ast.Constant(value=str(value)) if " where " in value:
+            for found in SQL_CONDITION.finditer(value, value.index(" where ")):
+                before, condition, after = value[:found.start()], found[0], value[found.end():]
+                yield "value", f"{before}({condition}) is not null{after}", f"`{condition}` in SQL is always true"
+                yield "value", f"{before}not ({condition}){after}", f"`{condition}` in SQL is reversed"
         case ast.Constant(value=str(value)) if not is_sentence(value):
             yield "value", value + "~", ""
         case ast.Dict(keys=keys, values=values):
@@ -125,8 +132,8 @@ def edits(node: ast.AST) -> Iterator[tuple[str, Any, str]]:
             yield from ((side, None, f"`[{ast.unparse(node)}]` without its {side} end")
                         for side, end in (("lower", lower), ("upper", upper)) if end)
     for field in ("body", "orelse", "finalbody"):
-        found = getattr(node, field, None)
-        steps: list[ast.stmt] = found if isinstance(found, list) else []
+        inside = getattr(node, field, None)
+        steps: list[ast.stmt] = inside if isinstance(inside, list) else []
         for place, step in enumerate(steps):
             alone = isinstance(node, ast.If) and not node.orelse and len(steps) == 1
             if _can_go(step) and not alone:

@@ -4,7 +4,7 @@ To use the terminal, read [the skill](skills/agent-terminal/SKILL.md). This page
 
 ## Set it up
 
-Nothing to install. Check it runs:
+Nothing to install. From this folder:
 
 ```bash
 ./agent-terminal status
