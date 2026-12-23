@@ -9,6 +9,15 @@ from agent_terminal.model import Link
 
 from .fakes import NIGHT, market, terminal
 
+BIG = ("AAVE ADA ALGO APT ARB ATOM AVAX BCH BNB BTC DOGE DOT ENA ETC ETH FIL HBAR HYPE ICP LINK LTC NEAR ONDO OP PEPE SHIB "
+       "SOL SUI TAO TON TRX UNI USDC USDT XLM XMR XRP ZEC").split()
+WELL_KNOWN = {
+    "A": "Agilent", "AMP": "Ameriprise", "AR": "Antero Resources", "B": "Barrick Mining", "C": "Citigroup",
+    "CAKE": "Cheesecake Factory", "CAT": "Caterpillar", "COMP": "Compass", "CVX": "Chevron", "DASH": "DoorDash",
+    "EDU": "New Oriental Education", "F": "Ford", "FLR": "Fluor", "FOX": "Fox", "G": "Genpact", "H": "Hyatt",
+    "M": "Macy's", "MET": "MetLife", "META": "Meta Platforms", "NMR": "Nomura", "O": "Realty Income", "OPEN": "Opendoor",
+    "S": "SentinelOne", "SNX": "TD Synnex", "STX": "Seagate Technology", "SUN": "Sunoco", "T": "AT&T",
+    "TEL": "TE Connectivity", "TREE": "LendingTree", "W": "Wayfair", "WAL": "Western Alliance", "WELL": "Welltower"}
 COINS = {"F": "SynFutures", "T": "Threshold", "BTC": "Bitcoin", "ETH": "Ethereum", "ZORA": "Zora", "NOTAUS": ""}
 
 
@@ -38,6 +47,17 @@ class CoinOrShare(unittest.TestCase):
             for asked in ("BTC", "eth"):
                 answer = coins(shares=shares).price(asked)
                 self.assertEqual((answer["asset"], answer["missing"]), (f"crypto:{asked.upper()}", []))
+
+    def test_every_name_on_the_two_lists(self):
+        t = terminal(bybit=[market(f"bybit:{coin}USDT", f"crypto:{coin}") for coin in (*BIG, *WELL_KNOWN)])
+        for coin in BIG:
+            asset, _, unsure = t.catalog.resolve(coin)
+            self.assertEqual((asset, unsure), (f"crypto:{coin}", []))
+        for ticker, name in WELL_KNOWN.items():
+            with self.subTest(ticker), self.assertRaises(TerminalError) as caught:
+                t.catalog.resolve(ticker)
+            self.assertEqual([(row["asset"], row.get("name")) for row in caught.exception.details["choices"]],
+                             [(f"crypto:{ticker}", None), (f"stock:{ticker}", name)])
 
     def test_with_a_key_it_finds_out_whether_a_share_has_the_ticker(self):
         t = coins(shares=(76.1, NIGHT))

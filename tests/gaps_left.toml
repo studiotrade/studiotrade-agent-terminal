@@ -21,11 +21,10 @@ breaks = [
     '''agent_terminal/book.py book: `0` became `1` #3''',
     '''agent_terminal/book.py book: `row['kind'] in (Kind.PERP, Kind.FUTURE)` became `row['kind'] not in (Kind.PERP, Kind.FUTURE)`''',
     '''agent_terminal/book.py _fill: `0` became `1` #2''',
-    '''agent_terminal/catalog.py Catalog.__init__: `0.0` became `1.0`''',
-    '''agent_terminal/catalog.py Catalog.market: `''` became `'~'`''',
+    '''agent_terminal/catalog.py Listed: `0.0` became `1.0`''',
     '''agent_terminal/catalog.py Catalog._linked: `if asset.startswith('stock:')` is always True''',
     '''agent_terminal/catalog.py Catalog._linked: `''` became `'~'`''',
-    '''agent_terminal/catalog.py Catalog._confirm: `'checked'` became `'checked~'`''',
+    '''agent_terminal/catalog.py Catalog._confirm: `'learned'` became `'learned~'`''',
     '''agent_terminal/names.py is_called: without `bool(asked)`''',
     '''agent_terminal/names.py to_search: `text.upper()` became `text.lower()`''',
     '''agent_terminal/hours.py us_session: `9` became `10` #2''',
@@ -167,8 +166,6 @@ breaks = [
 [[left]]
 why = "It only matters for an asset name with two colons, an option's name with more after it, or Easter after 2099."
 breaks = [
-    '''agent_terminal/catalog.py Catalog.market: without `1`''',
-    '''agent_terminal/catalog.py Catalog.market: `1` became `2`''',
     '''agent_terminal/catalog.py Catalog._is_called: without `1`''',
     '''agent_terminal/catalog.py Catalog._is_called: `1` became `2`''',
     '''agent_terminal/names.py one_option: `re.fullmatch('\\w+:(\\w+?)(?:_\\w+)?-(\\d{1,2}[A-Z]{3}\\d{2})-([\\d.D]+)-[CP](?:-\\w+)?', target.strip().upper())` became `re.match('\\w+:(\\w+?)(?:_\\w+)?-(\\d{1,2}[A-Z]{3}\\d{2})-([\\d.D]+)-[CP](?:-\\w+)?', target.strip().upper())`''',
