@@ -95,6 +95,12 @@ class Polymarket(unittest.TestCase):
         self.assertEqual((asked[0].pays_on, [line.outcome for line in asked[0].lines]),
                          ("decision", ["50+ bps decrease", "No change"]))
 
+    def test_its_words_arrive_untouched(self):
+        rules = "Yes if it's <2.5% & >1%.\nSee https://example.com/?a=b#c"
+        asked = self.ask("rate:FED", "fed-rates", event("Fed Decision in January? (>25)", bet(">25 bps", rules=rules)))[0]
+        self.assertEqual((asked.title, asked.lines[0].outcome, asked.rules),
+                         ("Fed Decision in January? (>25)", ">25 bps", rules))
+
     def test_nobody_buying_isnt_a_price_of_zero(self):
         asked = self.ask("crypto:BTC", "hit-price", event("", bet("↑ 1", bestBid=0, bestAsk=0.01)))
         self.assertEqual((asked[0].lines[0].bid, asked[0].lines[0].ask), (None, 0.01))

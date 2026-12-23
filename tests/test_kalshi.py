@@ -64,5 +64,12 @@ class Kalshi(unittest.TestCase):
         asked = self.ask("rate:BOJ", "KXCBDECISIONJAPAN", bet(yes_sub_title="Hike 1-25bps", floor_strike=None))[0]
         self.assertEqual((asked.pays_on, asked.lines[0].outcome, asked.lines[0].above), ("decision", "Hike 1-25bps", None))
 
+    def test_its_words_arrive_untouched(self):
+        outcomes = ["Hike 25bps", "Hike >25bps"]
+        rules = "If there's a Hike of >25bps, then <Yes>.\n[1] https://example.com/?a=b&c=~d"
+        asked = self.ask("rate:FED", "KXFEDDECISION", *(bet(yes_sub_title=name, rules=rules) for name in outcomes))[0]
+        self.assertEqual([line.outcome for line in asked.lines], outcomes)
+        self.assertEqual(asked.rules, rules + "\n\nA quick spike may not count.")
+
     def test_only_asks_about_what_it_lists(self):
         self.assertEqual((self.ask("stock:F", ""), self.asked), ([], []))

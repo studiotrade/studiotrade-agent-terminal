@@ -43,7 +43,7 @@ Copy `agent_terminal/sources/coinbase.py`, change it, and save it in `~/.agent-t
 
 1. Make a branch, and keep it to one thing.
 2. Run `python3 -m unittest`. If you changed a source, also run `python3 -m tests.live`, which compares it with the real exchange.
-3. Open a pull request. Say what changed in a few plain sentences, and paste real output from running it.
+3. Open a pull request. Say plainly what changed, and paste real output from running it.
 
 GitHub runs the tests and a style check. When they pass, it's merged as one commit.
 
@@ -55,5 +55,6 @@ Comments fail a check. Use a better name, a type or a test.
 
 What needs judgment:
 
+- A source's words stay as written. Put our figures beside them.
 - A missing number stays missing. Never turn it into zero or a guess.
 - Test things that could really go wrong. Delete what nobody uses.

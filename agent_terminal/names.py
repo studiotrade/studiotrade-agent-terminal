@@ -26,8 +26,13 @@ def asset_name(kind: str, ticker: str) -> str:
 
 def is_called(name: str, text: str) -> bool:
     """Seagate Technology is called Seagate. ProShares Ultra VIX Short-Term Futures ETF isn't called VIX."""
-    words, asked = name.upper().split(), text.upper().split()
-    return bool(asked) and words[:len(asked)] == asked
+    asked = to_search(text)
+    return bool(asked) and to_search(name)[:len(asked)] == asked
+
+
+def to_search(text: str) -> list[str]:
+    """Just the words, so brackets and colons don't get in the way of finding something."""
+    return re.sub(r"[^\w&.'/+-]", " ", text.upper()).split()
 
 
 def split_bundle(ticker: str) -> tuple[str, float]:
