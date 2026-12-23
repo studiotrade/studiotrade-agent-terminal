@@ -28,7 +28,7 @@ from typing import Any, cast
 ROOT = Path(__file__).parent.parent
 LEFT = ROOT / "tests/gaps_left.toml"
 NEEDED = ("agent_terminal", "tests", "skills", "agent-terminal", "AGENTS.md", "README.md", "pyproject.toml")
-STUCK_AFTER_SECONDS = 60
+STUCK_AFTER_TIMES_AS_LONG = 5
 AT_ONCE = max((os.cpu_count() or 2) - 2, 1)
 NOBODY_LISTENS_HERE = "http://127.0.0.1:9"
 FEWER_RANDOM_WATCHES = "15"
@@ -148,7 +148,8 @@ def harmless(node: ast.AST) -> list[ast.AST]:
     """Parts that can't mislead anyone: words in a sentence, how many decimals to show, and how much to do at once."""
     match node:
         case ast.JoinedStr(values=values):
-            return [part for part in values if isinstance(part, ast.Constant) and " " in str(part.value)]
+            return [part for part in values if isinstance(part, ast.Constant)
+                    and (" " in str(part.value) or (part is values[-1] and part.value == "."))]
         case ast.Call(func=ast.Name(id="round"), args=[_, decimals]):
             return [decimals]
         case ast.Call(func=ast.Name(id="ThreadPoolExecutor"), args=[size]):
@@ -266,6 +267,8 @@ def tests_for(one: Break, tracer: Tracer) -> list[str]:
 class Copies:
     """Throwaway copies of the project, so that breaks can be tried side by side."""
 
+    longest_wait: float | None = None
+
     def __init__(self, folder: Path) -> None:
         self.free: queue.SimpleQueue[Path] = queue.SimpleQueue()
         for number in range(AT_ONCE):
@@ -282,12 +285,13 @@ class Copies:
         copy = self.free.get()
         home = copy / "home"
         home.mkdir()
+        before = {file: (copy / file).read_text() for file in changed}
         try:
             for file, code in changed.items():
                 (copy / file).write_text(code)
             proxies = dict.fromkeys(("http_proxy", "https_proxy", "all_proxy"), NOBODY_LISTENS_HERE)
             answer = subprocess.run(
-                [sys.executable, "-m", "unittest", "-f", *tests], cwd=copy, timeout=STUCK_AFTER_SECONDS,
+                [sys.executable, "-m", "unittest", "-f", *tests], cwd=copy, timeout=self.longest_wait,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
                 env={"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(home), "PYTHONHASHSEED": "0",
                      "AGENT_TERMINAL_RUNS": FEWER_RANDOM_WATCHES,
@@ -296,8 +300,8 @@ class Copies:
         except subprocess.TimeoutExpired:
             return Outcome.STUCK
         finally:
-            for file in changed:
-                shutil.copy2(ROOT / file, copy / file)
+            for file, code in before.items():
+                (copy / file).write_text(code)
             shutil.rmtree(home, ignore_errors=True)
             self.free.put(copy)
 
@@ -313,9 +317,11 @@ def main(files: list[str]) -> int:
     everything = [one for file in chosen for one in breaks(file)]
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(AT_ONCE) as pool:
         copies = Copies(Path(folder))
+        began = time.monotonic()
         rewritten = {file: ast.unparse(ast.parse((ROOT / file).read_text())) for file in shipped}
         if {*pool.map(lambda _: copies.run(rewritten, list(tracer.took)), range(AT_ONCE))} != {Outcome.MISSED}:
             sys.exit("The tests fail in a copy with nothing broken, so this can't tell you anything. Try them on their own.")
+        copies.longest_wait = (time.monotonic() - began) * STUCK_AFTER_TIMES_AS_LONG
         print(f"Trying {len(everything)} breaks, {AT_ONCE} at a time.", flush=True)
 
         def attempt(one: Break) -> Outcome:
@@ -323,21 +329,23 @@ def main(files: list[str]) -> int:
             return copies.run({one.file: one.code}, tests) if tests else Outcome.MISSED
 
         outcomes = list(zip(everything, pool.map(attempt, everything), strict=True))
-    for one, outcome in outcomes:
-        if outcome == Outcome.STUCK:
-            print(f"STUCK   {one.file}:{one.line}  {one.name.split(' ', 1)[1]}")
-    return report(chosen, [one for one, outcome in outcomes if outcome == Outcome.MISSED], len(everything))
+    missed, stuck = ([one for one, outcome in outcomes if outcome == kind] for kind in (Outcome.MISSED, Outcome.STUCK))
+    return report(chosen, missed, stuck, len(everything))
 
 
-def report(chosen: list[str], missed: list[Break], tried: int) -> int:
+def report(chosen: list[str], missed: list[Break], stuck: list[Break], tried: int) -> int:
     left = {name for group in tomllib.loads(LEFT.read_text())["left"] for name in group["breaks"]}
     new = [one for one in missed if one.name not in left]
-    gone = sorted(name for name in left - {one.name for one in missed} if name.split(" ")[0] in chosen)
-    for one in new:
-        print(f"MISSED  {one.file}:{one.line}  {one.name.split(' ', 1)[1]}")
+    gone = sorted(name for name in left - {one.name for one in missed + stuck} if name.split(" ")[0] in chosen)
+    for word, breaks_like_it in (("STUCK ", stuck), ("MISSED", new)):
+        for one in breaks_like_it:
+            print(f"{word}  {one.file}:{one.line}  {one.name.split(' ', 1)[1]}")
     for name in gone:
         print(f"GONE    {name}")
-    print(f"{tried} breaks: {tried - len(missed)} noticed, {len(missed) - len(new)} left on purpose, {len(new)} missed.")
+    print(f"{tried} breaks: {tried - len(missed) - len(stuck)} noticed, {len(stuck)} stuck, "
+          f"{len(missed) - len(new)} left on purpose, {len(new)} missed.")
+    if stuck:
+        print("The ones marked STUCK never finished, so a test would hang. If that surprises you, try them again.")
     if new:
         print("For each one missed, add a test of what a user would see, or list it in gaps_left.toml with the reason.")
     if gone:

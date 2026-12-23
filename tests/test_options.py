@@ -73,6 +73,10 @@ class Options(unittest.TestCase):
         self.assertIn("1 of the 2 contracts", warnings)
         self.assertIn("typically 40%", warnings)
 
+    def test_a_gap_of_fifteen_percent_is_wide(self):
+        self.list([contract("put", 100.0, -0.5, 0.6, bid=1.0, ask=1.162)])
+        self.assertIn("is typically 15% of the option's price", self.t.options("BTC", expiry="2026-12-25")["warnings"][0])
+
     def test_old_and_unreachable(self):
         self.venue.ages = {"bybit:options/BTC": 600}
         self.assertEqual(self.t.options("BTC")["warnings"], ["bybit:options/BTC is old: 10 minutes"])

@@ -42,6 +42,12 @@ class Finding(unittest.TestCase):
         self.assertEqual([found["asset"] for found in t.find("bitcoin")["found"]], ["crypto:BTC"])
         self.assertEqual([found["asset"] for found in t.find("bitcoin miner")["found"]], ["stock:WULF"])
 
+    def test_a_full_name_on_one_of_its_markets_is_enough(self):
+        t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC"),
+                            market("bybit:BCHUSDT", "crypto:BCH", name="Bitcoin Cash")],
+                     other=[market("other:BTC", "crypto:BTC", name="Bitcoin")])
+        self.assertEqual(t.catalog.resolve("bitcoin")[0], "crypto:BTC")
+
     def test_the_volatility_index_goes_by_its_short_name(self):
         t = terminal(other=[market("other:B", "index:BTCDVOL", "index"), market("other:E", "index:ETHDVOL", "index")])
         self.assertEqual([t.catalog.resolve(asked)[0] for asked in ("DVOL", "ethdvol")], ["index:BTCDVOL", "index:ETHDVOL"])
