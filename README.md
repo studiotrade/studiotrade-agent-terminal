@@ -71,7 +71,7 @@ from agent_terminal import Terminal
 answer = Terminal().price("TSLA")
 ```
 
-While `agent-terminal serve` is running, other programs on your computer can ask it too, at `http://127.0.0.1:8125/v1/price?target=TSLA`.
+While `agent-terminal serve` is running, other programs on your computer can ask it too, at `http://127.0.0.1:8125/v1/price?target=TSLA`. There's no password, so any program or person using that computer can read it and change your watches. Only run it on a computer that's just yours.
 
 ### Real share prices
 
@@ -108,6 +108,8 @@ Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and K
 
 ## Is it safe?
 
+These promises cover the sources that come with it, not ones you add.
+
 - **It can't trade.** There's no code in it that places an order. It also refuses Alpaca keys for real-money accounts.
 - **There are no outside packages.** It only uses what comes with Python, so there's nobody else's code to trust.
 - **It stays on your computer.** There's no Studiotrade server and no tracking. It only talks to the sources above.
@@ -119,7 +121,7 @@ Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and K
 - A small coin can have the same ticker as a US company, such as `F` or `T`. For well-known companies, it asks which one you mean. For the rest, it can only check if you have an Alpaca key, and says so if it couldn't. The biggest coins, such as `BTC` and `ETH`, always mean the coin.
 - Options on crypto exchanges aren't the same contracts as the ones on CME or US stock exchanges. On Bybit, one contract covers one coin or one share and pays out in USDT. Its Tesla options are options on Bybit's Tesla perpetual, and the perpetual can drift from the real share. Deribit has two kinds of Bitcoin option, and one is priced and paid in bitcoin. Every answer states these terms.
 - A free Alpaca key gets live trades from one small exchange, IEX, and the whole US market 15 minutes late. A share's price is whichever traded last, and the answer says which. Its history is the whole market, so it stops 15 minutes ago.
-- Venues price things in dollars, USDT or USDC. USDT is usually worth slightly less than a dollar, so comparisons use its price right now. USDC is counted as one dollar.
+- Venues price things in dollars, USDT or USDC. USDT is usually worth slightly less than a dollar, so comparisons use its price from the last minute. USDC is counted as one dollar.
 - Bybit blocks people in the US and mainland China. Hyperliquid's and Deribit's terms restrict people in the US. Polymarket restricts people in a number of countries. Coinbase works in the US.
 - It's new. If a number looks wrong, please [open an issue](https://github.com/studiotrade/studiotrade-agent-terminal/issues).
 
