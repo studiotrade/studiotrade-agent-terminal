@@ -18,10 +18,9 @@ from ..model import (
     Quote,
     Rate,
     Unit,
+    as_written,
     from_iso,
-    label,
     number,
-    passage,
 )
 from ..names import asset_name, split_bundle
 from . import base
@@ -59,7 +58,7 @@ class Source(base.Source):
             token, paid_in = (tokens[index] for index in pair["tokens"])
             volume = number(traded.get(pair["name"], {}).get("dayNtlVlm")) or 0
             if paid_in["name"] == Unit.USDC and volume >= SPOT_TRADED_USD:
-                name, called = token["name"], label(token.get("fullName"))
+                name, called = token["name"], as_written(token.get("fullName"))
                 coin = name[1:] if name.startswith("U") and called.startswith("Unit ") else name
                 found.append(Market(id=f"hyperliquid:spot/{name}", source=self.name, symbol=pair["name"], words=called,
                                     asset=f"crypto:{coin}", kind=Kind.SPOT, unit=Unit.USDC, link=Link.TICKER_ONLY))
@@ -76,7 +75,7 @@ class Source(base.Source):
         if kind == "stock" and re.fullmatch(r"[A-Z0-9.]+", about.get("displayName") or ""):
             ticker = about["displayName"]
         return Market(id=market_id, source=self.name, symbol=symbol, asset=asset_name(kind, ticker), kind=Kind.PERP,
-                      unit=Unit.USD, words=label(" ".join(about.get("keywords") or [])), link=Link.TICKER_ONLY)
+                      unit=Unit.USD, words=as_written(" ".join(about.get("keywords") or [])), link=Link.TICKER_ONLY)
 
     def confirm(self, market: Market) -> Market:
         if ":" not in market.symbol or not market.asset.startswith("stock:"):
@@ -141,7 +140,7 @@ class Source(base.Source):
             level = number(terms.get("target") or terms.get("threshold") or terms.get("targetPrice"))
             if market and level and (ends := _when(terms.get("time") or terms["expiry"])) > self.now():
                 touch = listed["name"] == "template:priceTouch"
-                price = label(terms.get("priceDescription")) or f"{market.symbol} perp mark"
+                price = as_written(terms.get("priceDescription")) or f"{market.symbol} perp mark"
                 found.setdefault((touch, ends, price, market.id), []).append((listed, level))
         with ThreadPoolExecutor(8) as pool:
             return list(pool.map(lambda item: self._question(ours, *item), found.items()))
@@ -165,7 +164,7 @@ class Source(base.Source):
                         pays_on=PaysOn.TOUCH if touch else PaysOn.SETTLE,
                         ends=ends,
                         decided_by=price, lines=lines, time=min(times),
-                        rules=passage(listed[0][0]["description"].replace("|", ", ")))
+                        rules=as_written(listed[0][0]["description"]))
 
 
 def _when(text: str) -> float:

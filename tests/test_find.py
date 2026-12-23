@@ -39,6 +39,12 @@ class Finding(unittest.TestCase):
             self.assertEqual(t.catalog.resolve(asked)[0], asset, asked)
         self.assertEqual({found["asset"] for found in t.find("SOXL")["found"]}, {"stock:SOXL", "other:SOXL"})
 
+    def test_brackets_in_a_name_dont_hide_it(self):
+        t = terminal(bybit=[market("bybit:GOOGUSDT", "stock:GOOG", name="Alphabet: (Class C) <GOOG>", region="US")])
+        self.assertEqual([t.catalog.resolve(asked)[0] for asked in ("alphabet", "Alphabet Class C")], ["stock:GOOG"] * 2)
+        self.assertEqual([found["asset"] for found in t.find("class")["found"]], ["stock:GOOG"])
+        self.assertEqual(t.find("???")["found"], [])
+
     def test_nothing_found(self):
         with self.assertRaises(TerminalError) as caught:
             self.t.catalog.resolve("NOPE")

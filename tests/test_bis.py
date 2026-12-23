@@ -72,7 +72,7 @@ class CentralBanks(unittest.TestCase):
         self.assertEqual([row["close"] for row in self.t.history("philippines", limit=3)["rows"]], [5.5])
 
     def test_it_says_which_rate_it_is_and_leaves_out_what_it_used_to_be(self):
-        self.assertTrue(self.t.price("pboc")["real"]["note"].endswith("onwards: Loan Prime Rate (1 year)"))
+        self.assertTrue(self.t.price("pboc")["real"]["note"].endswith("onwards: Loan Prime Rate  (1 year)"))
         self.assertTrue(self.t.price("boj")["real"]["note"].endswith("the call rate"))
 
     def test_a_late_figure_says_how_late(self):

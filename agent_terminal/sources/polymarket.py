@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import unquote
 
 from ..hours import NEW_YORK
-from ..model import Line, Market, PaysOn, Question, from_iso, label, number, passage
+from ..model import Line, Market, PaysOn, Question, as_written, from_iso, number
 from ..names import asset_name
 from . import base
 
@@ -81,9 +81,9 @@ def _questions(event: dict) -> list[Question]:
     for group in groups:
         lines = [line for market in group if (line := _line(event, market, pays_on, group is fresh))]
         if lines:
-            found.append(Question(source="polymarket", title=passage(event["title"]), pays_on=pays_on,
-                                  ends=_end(event["endDate"]), decided_by=label(_decided_by(event)), lines=lines,
-                                  rules=passage(group[0]["description"]),
+            found.append(Question(source="polymarket", title=as_written(event["title"]), pays_on=pays_on,
+                                  ends=_end(event["endDate"]), decided_by=as_written(_decided_by(event)), lines=lines,
+                                  rules=as_written(group[0]["description"]),
                                   time=max(from_iso(market["updatedAt"]) for market in group)))
     return found
 
@@ -101,7 +101,7 @@ def _line(event: dict, market: dict, pays_on: PaysOn, fresh: bool) -> Line | Non
 
 
 def _decision(name: str) -> dict[str, Any]:
-    return {"outcome": label(name)} if name else {}
+    return {"outcome": as_written(name)} if name else {}
 
 
 def _levels(words: str, name: str, pays_on: PaysOn) -> dict[str, Any]:

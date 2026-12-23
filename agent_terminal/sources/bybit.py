@@ -23,7 +23,7 @@ from ..model import (
     Side,
     Terms,
     Unit,
-    label,
+    as_written,
     number,
 )
 from ..names import asset_name, split_bundle
@@ -97,7 +97,7 @@ class Source(base.Source):
             link = Link.CONFIRMED if row.get("underlyingTicker") else Link.TICKER_ONLY
         return Market(id=f"bybit:{row['symbol']}", source=self.name, symbol=row["symbol"],
                       asset=asset_name(asset_kind, ticker), kind=kind, unit=Unit(row["quoteCoin"]),
-                      name=label(row.get("fullName")), region=row.get("marketRegion") or "", units=units, link=link)
+                      name=as_written(row.get("fullName")), region=row.get("marketRegion") or "", units=units, link=link)
 
     def _spot(self, row: dict) -> Market:
         """Spot and derivatives share symbols on Bybit, so spot ones get a prefix.
@@ -176,7 +176,7 @@ class Source(base.Source):
         what, details = HAPPENINGS[row["actionType"]], row["details"]
         amount = details["dividendAmountPerShare"] if what == Happening.DIVIDEND else details["splitFactor"]
         return Event(what=what, time=row["effectiveTime"] / 1000, done=row["status"] == "SUCCESS", amount=float(amount),
-                     currency=label(details.get("dividendCurrency")))
+                     currency=as_written(details.get("dividendCurrency")))
 
     @staticmethod
     def _terms(market: Market, listed: dict[str, dict]) -> Terms:

@@ -102,6 +102,7 @@ class Questions(unittest.TestCase):
                          ("touch", "2027-01-01T00:00:00Z", "BTC-USDC perp mark"))
         self.assertEqual((settle.pays_on, iso(settle.ends), settle.lines[0].above, settle.lines[0].bid),
                          ("settle", "2026-12-25T08:00:00Z", 44000, None))
+        self.assertEqual(touch.rules, TOUCH.format(50000))
         self.assertEqual((iso(daily.ends), daily.lines[0].above), ("2026-12-23T06:15:00Z", 45100))
 
     def test_one_that_has_ended_isnt_asked_about(self):

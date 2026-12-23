@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from . import feed
 from .errors import TerminalError
 from .model import Kind, Link, Market, iso, name_of
-from .names import MARKET_WORDS, asset_name, is_called
+from .names import MARKET_WORDS, asset_name, is_called, to_search
 from .sources.base import Source
 from .text import say
 
@@ -78,7 +78,7 @@ class Catalog:
         if not found:
             found = [name for name, markets in assets.items() if any(m.name.upper() == upper for m in markets)]
         if not found and len(text) > 2:
-            words = upper.split()
+            words = to_search(upper)
             found = [name for name, markets in assets.items()
                      if any(_matches(words, f"{m.name} {m.words}") for m in markets)]
         return sorted(found, key=lambda name: -len(assets[name]))
@@ -206,7 +206,7 @@ class Catalog:
 
 def _matches(words: list[str], text: str) -> bool:
     """Each word starts some word of the text."""
-    return all(any(have.startswith(word) for have in text.upper().split()) for word in words)
+    return bool(words) and all(any(have.startswith(word) for have in to_search(text)) for word in words)
 
 
 def _key(what: str, name: str) -> str:

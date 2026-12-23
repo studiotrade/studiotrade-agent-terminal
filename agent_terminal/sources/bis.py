@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ..errors import TerminalError
-from ..model import Candle, Kind, Link, Market, Quote, TimeFrom, Unit, from_iso, label, number, passage
+from ..model import Candle, Kind, Link, Market, Quote, TimeFrom, Unit, as_written, from_iso, number
 from ..names import asset_name
 from ..net import fetch_text
 from . import base
@@ -48,11 +48,11 @@ class Source(base.Source):
 
     def _market(self, area: str, row: dict[str, str]) -> Market:
         """Named after the bank or the country. Codes such as CL and SE already mean oil and a share."""
-        place = label(row["TITLE"].split(" - ")[1])
+        place = as_written(row["TITLE"].split(" - ")[1])
         ticker = BANKS.get(area) or place.upper().replace(" ", "-")
         return Market(id=f"bis:{area}", source=self.name, symbol=ticker, asset=asset_name("rate", ticker),
                       kind=Kind.OFFICIAL, unit=Unit.PERCENT, link=Link.CONFIRMED,
-                      name=" ".join(f"{label(row['SOURCE_REF'])} rate".split()), words=place)
+                      name=f"{as_written(row['SOURCE_REF'])} rate", words=place)
 
     def quote(self, market: Market) -> Quote:
         rows = self._rows(f"{_area(market)}?lastNObservations={ENOUGH_TO_PASS_A_HOLIDAY}")
@@ -61,7 +61,7 @@ class Source(base.Source):
         newest = max(rows, key=lambda row: row["TIME_PERIOD"])
         measures = re.split(r"[;:] from ", newest["COMPILATION"], flags=re.I)[0]
         return Quote(market=market.id, time=from_iso(newest["TIME_PERIOD"]), time_from=TimeFrom.PUBLISHED,
-                     last=float(newest["OBS_VALUE"]), note=f"What it measures, from the BIS: {passage(measures)}")
+                     last=float(newest["OBS_VALUE"]), note=f"What it measures, from the BIS: {as_written(measures)}")
 
     def history(self, market: Market, interval: str, limit: int) -> list[Candle]:
         if interval != "1d":
