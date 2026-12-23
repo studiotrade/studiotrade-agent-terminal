@@ -75,6 +75,19 @@ class ManyBooks(unittest.TestCase):
     def test_without_a_size_nothing_is_called_the_cheapest(self):
         self.assertEqual(self.t.book("BTC")["warnings"], [])
 
+    @staticmethod
+    def priced_at(bid, ask):
+        t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC")])
+        t.sources["bybit"].books = {"bybit:BTCUSDT": {"bids": [[bid, 1.0]], "asks": [[ask, 1.0]]}}
+        return t.book("BTC")
+
+    def test_a_best_price_of_zero_isnt_a_price(self):
+        self.assertEqual(self.priced_at(0.5, 0.5)["books"][0]["bid"], 0.5)
+        for bid, ask in ((0.0, 1.0), (1.0, 0.0), (-1.0, 1.0)):
+            answer = self.priced_at(bid, ask)
+            self.assertEqual((answer["books"], answer["missing"]), ([], [
+                {"what": "order book on bybit:BTCUSDT", "why": "The best price on one side isn't above zero"}]))
+
     def test_a_venue_that_fails_is_named_and_the_others_still_answer(self):
         def fail(asked):
             raise TerminalError("unreachable", "Couldn't reach cheap")

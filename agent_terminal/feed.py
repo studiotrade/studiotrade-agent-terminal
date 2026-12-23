@@ -37,13 +37,16 @@ def about_history(terminal: "Terminal", market: Market) -> str:
 
 
 def rates(terminal: "Terminal", market: Market, limit: int) -> list[Rate]:
-    return terminal.sources[market.source].funding(market, limit)
+    """A source someone added might send the same moment twice."""
+    return list({rate.time: rate for rate in terminal.sources[market.source].funding(market, limit)}.values())
 
 
 def book(terminal: "Terminal", market: Market) -> Book:
     raw = terminal.sources[market.source].book(market)
     if not raw.bids or not raw.asks:
         raise TerminalError("one_sided", "One side is empty")
+    if min(raw.bids[0][0], raw.asks[0][0]) <= 0:
+        raise TerminalError("no_price", "The best price on one side isn't above zero")
     bids, asks = ([(price / market.units, size * market.units) for price, size in side] for side in (raw.bids, raw.asks))
     return Book(time=raw.time, bids=bids, asks=asks)
 

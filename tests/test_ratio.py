@@ -171,8 +171,13 @@ class Ratio(unittest.TestCase):
     def test_nothing_is_divided_by_a_rate_of_zero(self):
         t = terminal(both=[market("both:BTC", "crypto:BTC"), market("both:BOJ", "rate:BOJ", "official", "percent")])
         t.sources["both"].quote = lambda asked: Quote(market=asked.id, time=NIGHT, last=0.0 if "BOJ" in asked.id else 100.0)
-        with self.assertRaisesRegex(TerminalError, "both:BOJ has no price right now. Nobody is quoting one."):
+        t.sources["both"].prices = {"both:BTC": 100.0, "both:BOJ": 0.0}
+        with self.assertRaises(TerminalError) as caught:
             t.ratio("BTC", "both:BOJ")
+        self.assertEqual((caught.exception.code, str(caught.exception)),
+                         ("not_available", "both:BOJ is at zero right now, so nothing can be divided by it"))
+        answer = t.ratio("both:BOJ", "BTC")
+        self.assertEqual((answer["ratio"], answer["top"]["price"]), (0.0, 0.0))
 
     def test_past_rows_where_the_bottom_was_zero_are_left_out_and_it_says_so(self):
         self.closes(BTC=[100.0, 0.0, 100.0], QQQ=[0.0, 50.0, 50.0])

@@ -56,7 +56,7 @@ Every answer is JSON. A failed command returns `error` and `message`, and exits 
 - **`missing`**: what it couldn't find out, and why. Say so instead of filling the gap yourself.
 - **`time` and `age_seconds`**: when the price was true. `time_from` says whether that's the exchange's clock or the last trade.
 - **`real`**: the actual share, or the official yield. A free Alpaca key adds every US ticker, and the `AGENTS.md` beside the command explains how.
-- **`vs_real_pct` or `vs_median_pct`**: how far a market is from `real`, or the middle of all its markets. `vs_official_points` is for yields.
+- **`vs_real_pct` or `vs_median_pct`**: how far a market is from `real`, or the middle of its markets. `vs_official_points` is for yields and rates.
 - **`price`**: halfway between the best buy and sell orders.
 - **`link`**: how sure we are what a market tracks. `confirmed` is the venue's word, `ticker_and_price` means the name matches and the price is within 2% of the others, and `ticker_only` is the name alone.
 - **`units`**: bundles, such as 1000PEPE. Prices are already for one.

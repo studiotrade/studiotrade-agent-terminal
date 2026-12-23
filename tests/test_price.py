@@ -144,24 +144,46 @@ class WholeAnswer(unittest.TestCase):
             "time": "2026-12-22T08:22:00Z", "time_from": "exchange", "age_seconds": 0, "link": "ticker_only",
             "vs_median_pct": -3.0})
 
-    def test_a_rate_of_zero_is_compared_like_any_other(self):
-        """Borrowing can cost nothing, and a percentage of nothing means nothing."""
+    def test_a_figure_of_zero_is_compared_like_any_other(self):
+        """A percentage of nothing means nothing."""
         no_percentage = ["The middle price is zero, so how far apart these are can't be given as a percentage."]
         far = ["venue:A and venue:B are 100% apart. They may not track the same thing."]
         below = ["venue:A and venue:B are 200% apart. They may not track the same thing."]
         for prices, warnings in (([0.0], []), ([1.0, -1.0], below), ([0.0, 0.0], []), ([0.0, 5.0], far), ([5.0, 0.0], far),
                                  ([0.0, 0.0, 0.0], []), ([0.0, 0.0, 5.0], no_percentage)):
             quotes = [last(name, price) for name, price in zip("ABC", prices, strict=False)]
-            kinds = {quote.market: "loan" for quote in quotes}
-            answer = quoted(*quotes, asset="borrow:USDT", kinds=kinds).price("borrow:USDT")
+            kinds = {quote.market: "index" for quote in quotes}
+            answer = quoted(*quotes, asset="index:X", kinds=kinds).price("index:X")
             self.assertEqual(([row["price"] for row in answer["markets"]], answer["warnings"]), (prices, warnings))
             self.assertEqual({row["link"] for row in answer["markets"]}, {"ticker_only"}, prices)
 
-    def test_a_market_at_zero_is_far_from_an_official_rate_that_isnt(self):
-        kinds = {"venue:OFFICIAL": "official", "venue:A": "loan"}
-        answer = quoted(last("OFFICIAL", 4.0), last("A", 0.0), asset="rate:FED", kinds=kinds).price("fed")
+    def test_a_figure_at_zero_is_far_from_an_official_one_that_isnt(self):
+        kinds = {"venue:OFFICIAL": "official", "venue:A": "index"}
+        answer = quoted(last("OFFICIAL", 4.0), last("A", 0.0), asset="index:X", kinds=kinds).price("index:X")
         self.assertEqual(answer["markets"][0]["vs_real_pct"], -100)
-        self.assertIn("venue:A is -100% from the", " ".join(answer["warnings"]))
+        self.assertEqual(answer["warnings"],
+                         ["venue:A is -100% from the official figure. It may not track the same thing."])
+
+    def test_a_figure_is_compared_with_the_others_when_the_official_one_is_zero(self):
+        kinds = {"venue:OFFICIAL": "official", **{f"venue:{name}": "index" for name in "ABC"}}
+        answer = quoted(last("OFFICIAL", 0.0), last("A", 5.0), last("B", 5.0), last("C", 9.0), asset="index:X",
+                        kinds=kinds).price("index:X")
+        self.assertEqual(answer["warnings"], ["venue:C is +80% from the middle price. It may not track the same thing."])
+
+    def test_rates_are_compared_in_points_even_at_zero_or_below(self):
+        """From -0.5% to -0.6% is down a tenth of a point. As a percentage it would look like 20% up."""
+        for asset in ("rate:FED", "borrow:USDT"):
+            for official, rate, points in ((0.0, 0.25, 0.25), (-0.5, -0.6, -0.1), (4.0, 0.0, -4)):
+                kinds = {"venue:OFFICIAL": "official", "venue:A": "loan"}
+                quotes = last("OFFICIAL", official), last("A", rate)
+                answer = quoted(*quotes, asset=asset, kinds=kinds, unit="percent").price(asset)
+                self.assertEqual(answer["markets"][0]["vs_official_points"], points)
+                self.assertEqual((answer["warnings"], "vs_real_pct" in answer["markets"][0]), ([], False))
+        rates = {"A": -0.5, "B": 0.0, "C": 0.1}
+        answer = quoted(*(last(*rate) for rate in rates.items()), asset="borrow:USDT", unit="percent",
+                        kinds={f"venue:{name}": "loan" for name in rates}).price("borrow:USDT")
+        self.assertEqual([row["vs_median_points"] for row in answer["markets"]], [-0.5, 0.0, 0.1])
+        self.assertEqual(answer["warnings"], [])
 
     def test_a_bundle_says_how_many_it_holds(self):
         self.assertEqual(quoted(last("A", 4.0), units=1000.0).price("BTC")["markets"][0]["units"], 1000)

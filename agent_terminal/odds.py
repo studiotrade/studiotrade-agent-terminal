@@ -152,7 +152,7 @@ def _smiles(terminal: "Terminal", asset: str) -> tuple[list[Smile], list[dict]]:
             expiries: dict[float, list[Option]] = {}
             for option in chain.options:
                 unlikely_side = Side.CALL if option.strike >= option.forward else Side.PUT
-                if option.iv and option.expiry > terminal.now() and option.side == unlikely_side:
+                if option.iv and option.forward > 0 and option.expiry > terminal.now() and option.side == unlikely_side:
                     expiries.setdefault(option.expiry, []).append(option)
             smiles += [Smile(market.id, expiry, options[0].forward, sorted((o.strike, o.iv or 0) for o in options))
                        for expiry, options in expiries.items()]
