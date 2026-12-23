@@ -114,7 +114,6 @@ class Terminal:
         waiting = [{"source": s.name, "problem": s.problem()} for s in self.sources.values() if s.problem()]
         return self.catalog.problems + self.broken + waiting
 
-    def answer(self, body: dict, warnings: list[str] | None = None, missing: list[dict] | None = None) -> dict:
-        missing = (missing or []) + [{"what": f"markets on {p['source']}", "why": p["problem"]}
-                                     for p in self.catalog.problems + self.broken]
-        return {"asked": iso(self.now()), **body, "warnings": warnings or [], "missing": missing}
+    def answer(self, body: dict, warnings: list[str], missing: list[dict]) -> dict:
+        silent = [{"what": f"markets on {p['source']}", "why": p["problem"]} for p in self.catalog.problems + self.broken]
+        return {"asked": iso(self.now()), **body, "warnings": warnings, "missing": missing + silent}
