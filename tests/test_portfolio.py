@@ -8,7 +8,7 @@ from tempfile import mkdtemp
 
 from agent_terminal.commands import COMMANDS
 from agent_terminal.errors import TerminalError
-from agent_terminal.sources.bybit_account import BALANCES, KEY_INFO, ORDERS, POSITIONS
+from agent_terminal.sources.bybit_account import BALANCES, FUNDING, KEY_INFO, ORDERS, POSITIONS
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
 
@@ -132,15 +132,31 @@ class WhatIsHeld(Base):
         self.exchange.wallet["coin"] = [coin("PEPE", "1", "5"), coin("BTC", "-1", "-900"), coin("ETH", "1", "70")]
         self.assertEqual([row["asset"] for row in self.ask()["exposure"]], ["crypto:BTC", "crypto:ETH", "crypto:PEPE"])
 
+    def test_an_exposure_we_dont_know_comes_after_the_ones_we_do(self):
+        self.exchange.wallet["coin"] = [coin("BTC", "1", ""), coin("PEPE", "1", "0.5")]
+        self.assertEqual([row["asset"] for row in self.ask()["exposure"]], ["crypto:PEPE", "crypto:BTC"])
+
+    def test_dollar_coins_arent_exposure(self):
+        for name in ("USD", "USDT", "USDC", "DAI", "FDUSD", "PYUSD", "RLUSD", "TUSD", "USD1", "USDE"):
+            self.exchange.wallet["coin"] = [coin(name, "5", "5")]
+            answer = self.ask()
+            self.assertEqual((answer["exposure"], len(answer["warnings"])), ([], 1), name)
+
+    def test_every_option_is_named_beside_its_asset(self):
+        names = [f"BTC-29JAN27-{strike}-C-USDT" for strike in (90000, 80000, 70000, 60000)]
+        self.exchange.positions = {"option": [position(name) for name in names]}
+        self.assertEqual(self.ask()["exposure"], [{"asset": "crypto:BTC", "long_usd": 0, "short_usd": 0, "net_usd": 0,
+                                                   "options_not_counted": sorted(f"bybit:{name}" for name in names)}])
+
 
 class WhatIsUnknown(Base):
     def test_what_cant_be_matched_keeps_its_own_name(self):
-        self.exchange.wallet["coin"] = [coin("ODD", "3", "30")]
+        self.exchange.wallet["coin"] = [coin("ODD", "3", "30"), coin("BTC", "1", "1")]
         self.exchange.positions = {"USDT": [position("NEWUSDT")], "option": [position("SOL-29JAN27-80-C-USDT")]}
         self.exchange.orders = {"USDT": [order("NEWUSDT")]}
         answer = self.ask()
         self.assertEqual([row["asset"] for row in answer["exposure"]],
-                         ["bybit:NEWUSDT", "ODD", "bybit:SOL-29JAN27-80-C-USDT"])
+                         ["bybit:NEWUSDT", "ODD", "crypto:BTC", "bybit:SOL-29JAN27-80-C-USDT"])
         self.assertEqual((answer["positions"][0]["size_in"], answer["orders"][0]["size_in"]), ("contracts", "contracts"))
         self.warned(answer, "We don't know which asset these are on, so they're under their own names and may belong with "
                             "another row: ODD, bybit:NEWUSDT, bybit:SOL-29JAN27-80-C-USDT.")
@@ -159,11 +175,11 @@ class WhatIsUnknown(Base):
                             "isolated margin.")
 
     def test_no_liquidation_price_doesnt_look_like_no_risk(self):
-        self.exchange.positions = {"USDT": [position(liqPrice="")]}
+        self.exchange.positions = {"USDT": [position(liqPrice=""), position("TSLAUSDT", liqPrice="")]}
         answer = self.ask()
         self.assertIsNone(answer["positions"][0]["liquidation"])
-        self.warned(answer, "Bybit gives no liquidation price for bybit:BTCUSDT (main). That doesn't mean it can't be "
-                            "liquidated. Watch maintenance_margin_used_pct.")
+        self.warned(answer, "Bybit gives no liquidation price for bybit:BTCUSDT (main), bybit:TSLAUSDT (main). That doesn't "
+                            "mean it can't be liquidated. Watch maintenance_margin_used_pct.")
         self.not_warned(answer, "can be an estimate")
 
     def test_two_accounts(self):
@@ -194,20 +210,32 @@ class WhatIsUnknown(Base):
         self.warned(answer, "Something couldn't be read, so the lists and exposure may leave things out. See missing.")
 
     def test_a_part_that_couldnt_be_read_is_missing(self):
-        self.exchange.trouble = {BALANCES: TerminalError("unreachable", "x"), ORDERS: ValueError("x")}
-        self.exchange.positions = {"USDT": [position(stopLoss="")]}
+        self.exchange.trouble = {BALANCES: TerminalError("unreachable", "x"), ORDERS: ValueError("x"),
+                                 FUNDING: ValueError("x")}
+        self.exchange.positions = {"USDT": [position(stopLoss=""), position("TSLAUSDT", stopLoss="")]}
         answer = self.ask()
-        self.assertEqual((answer["worth_usd"], answer["accounts"][0]["coins"], len(answer["positions"])), (None, None, 1))
+        self.assertEqual((answer["worth_usd"], answer["accounts"][0]["coins"], answer["accounts"][0]["funding_coins"],
+                          len(answer["positions"])), (None, None, None, 2))
         self.assertIn({"what": "balances on main", "why": "Couldn't reach Bybit."}, answer["missing"])
         self.assertEqual(sum(row["what"].startswith("orders in ") for row in answer["missing"]), 5)
         self.not_warned(answer, "Bybit left out", "No stop was found")
-        self.warned(answer, "No stop is attached to bybit:BTCUSDT (main), and not all of its account's orders could be "
-                            "read, so we don't know whether one is waiting.")
+        self.warned(answer, "No stop is attached to bybit:BTCUSDT (main), bybit:TSLAUSDT (main), and not all of its "
+                            "account's orders could be read, so we don't know whether one is waiting.")
 
     def test_options_that_couldnt_be_read_arent_no_options(self):
         self.exchange.positions = {"USDT": [position()]}
         self.exchange.trouble = {POSITIONS: lambda given: ValueError() if given["category"] == "option" else None}
-        self.assertIsNone(self.ask()["exposure"][0]["options_not_counted"])
+        answer = self.ask()
+        self.assertIsNone(answer["exposure"][0]["options_not_counted"])
+        self.assertEqual([row["what"] for row in answer["missing"]], ["positions in options on main"])
+
+    def test_one_part_of_one_account_is_enough_to_say_so(self):
+        self.exchange.positions = {"USDT": [position()]}
+        self.exchange.trouble = {POSITIONS: lambda given: ValueError() if given["category"] == "option"
+                                 and self.exchange.signed_by == "OTHERKEY" else None}
+        answer = self.ask(TWO_ACCOUNTS)
+        self.assertEqual((answer["worth_usd"], answer["exposure"][0]["options_not_counted"]), (40000, None))
+        self.warned(answer, "Something couldn't be read")
 
     def test_when_bybits_list_of_markets_is_missing(self):
         self.exchange.positions = {"USDT": [position()]}
@@ -277,7 +305,8 @@ class Accounts(Base):
         self.assertEqual(problem["error"], "needs_key")
         self.assertIn("The person has to put the key in the file themselves", problem["message"])
         self.assertIn("read-only", " ".join(problem["steps"]))
-        self.assertEqual(set(problem["looks_like"]["bybit"]["accounts"]["main"]), {"key", "secret", "uid"})
+        self.assertEqual(problem["looks_like"],
+                         {"bybit": {"accounts": {"main": {"key": "...", "secret": "...", "uid": "12345678"}}}})
         self.assertEqual(self.exchange.asked, [])
 
     def test_the_example_it_shows_is_a_shape_it_takes(self):

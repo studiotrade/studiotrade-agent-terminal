@@ -31,9 +31,10 @@ class Base(unittest.TestCase):
     def read(self, settings=None, name="main"):
         return bybit_source(self.exchange, settings).holdings(name)
 
-    def refused(self, says, settings=None):
+    def refused(self, says, settings=None, code=None):
         with self.assertRaises(TerminalError) as caught:
             self.read(settings)
+        self.assertEqual(caught.exception.code, code or caught.exception.code)
         self.assertIn(says, str(caught.exception))
         for secret in PRIVATE:
             self.assertNotIn(secret, str(caught.exception))
@@ -90,12 +91,13 @@ class TheKeyIsCheckedFirst(Base):
             with self.subTest(about):
                 self.exchange.asked.clear()
                 self.exchange.about = about
-                self.refused(says)
-                self.assertEqual([address for address, _ in self.exchange.asked], [KEY_INFO])
+                self.refused(says, code="unsafe_key" if says == "read-only" else "wrong_account")
+                self.assertEqual(self.exchange.urls[-len(self.exchange.asked):], [KEY_INFO])
 
     def test_no_answer_means_the_key_isnt_used(self):
         for trouble, says in ((TerminalError("unreachable", PLANTED), "Couldn't reach Bybit"),
-                              (ValueError(PLANTED), "ValueError"), ({"retCode": 10003, "retMsg": PLANTED}, "know this key"),
+                              (ValueError(PLANTED), "Bybit's answer made no sense. (ValueError)"),
+                              ({"retCode": 10003, "retMsg": PLANTED}, "know this key"),
                               ([PLANTED], "TypeError"), ({"retCode": 0, "time": 1, "result": {}}, "read-only")):
             with self.subTest(says):
                 self.exchange.asked.clear()
@@ -112,7 +114,8 @@ class Settings(Base):
 
     def test_an_account_with_something_missing_isnt_asked_about(self):
         good = SETTINGS["accounts"]["main"]
-        for bad in (KEY, None, {}, {**good, "key": ""}, {**good, "secret": None}, {"key": KEY, "secret": SECRET},
+        for bad in (KEY, None, {}, {**good, "key": ""}, {**good, "secret": None}, {**good, "secret": ""},
+                    {**good, "secret": 5}, {"key": KEY, "secret": SECRET},
                     {**good, "uid": ""}, {**good, "uid": True}, {**good, "uid": f"x{UID}"}, {**good, "key": 5}):
             self.refused("needs a key, a secret and a uid", {"accounts": {"main": bad}})
         self.assertEqual(self.exchange.asked, [])
@@ -125,6 +128,9 @@ class Settings(Base):
         self.assertEqual(self.read(again).worth_usd, 20000)
         with self.assertRaisesRegex(TerminalError, "same uid as main"):
             self.read(again, "copy")
+
+    def test_one_bad_account_doesnt_get_in_the_way_of_the_next(self):
+        self.assertEqual(self.read({"accounts": {"half": {"key": KEY}, **SETTINGS["accounts"]}}).worth_usd, 20000)
 
     def test_prices_dont_need_settings_that_make_sense(self):
         self.assertEqual(bybit.Source(KEY, self.exchange).accounts(), [])
@@ -186,6 +192,7 @@ class Positions(Base):
         self.assertAlmostEqual(found.profit_usd, -8.3017, 4)
         self.assertIn("bybit:spot/BTCUSDT", found.listed_as)
         self.assertEqual(self.one("inverse", symbol="ETHUSDH27", side="Buy", size="20", markPrice="").profit_usd, None)
+        self.assertIsNone(self.one("inverse", symbol="ETHUSD", unrealisedPnl="").profit_usd)
         self.assertIn("bybit:spot/ETHUSDC", self.one("inverse", symbol="ETHUSDH27").listed_as)
 
     def test_an_option(self):
@@ -203,7 +210,8 @@ class Positions(Base):
         self.exchange.positions = {"USDT": [position(side="")], "USDC": [position("BTCPERP")]}
         found = self.read()
         self.assertEqual([p.market for p in found.positions], ["bybit:BTCPERP"])
-        self.assertIn("KeyError", found.unread["positions in USDT perps and futures"])
+        self.assertEqual(found.unread, {
+            "positions in USDT perps and futures": "It sent something unexpected (KeyError)."})
 
     def test_whether_all_options_were_read(self):
         self.assertTrue(self.read().all_options_read)
@@ -307,8 +315,8 @@ class WholeLists(Base):
             return {"retCode": 0, "time": 1, "result": {"list": rows, "nextPageCursor": str(number)}}
         self.exchange.trouble = {ORDERS: endless}
         found = self.read()
-        self.assertEqual((len(found.orders), list(found.unread)), (100, ["orders in spot"]))
-        self.assertIn("too long", found.unread["orders in spot"])
+        self.assertEqual((len(found.orders), found.unread), (100, {
+            "orders in spot": "The list is too long. Only part of the list is shown."}))
 
     def test_the_pages_before_a_failure_are_kept(self):
         self.exchange.page = 1
@@ -325,9 +333,16 @@ class WholeLists(Base):
 
 class WhatBybitSaysIsNeverPassedOn(Base):
     def test_known_problems_are_in_our_own_words(self):
-        for code, says in bybit_account.TURNED_DOWN.items():
+        known = {429: "a problem of its own", 10000: "a problem of its own", 10016: "a problem of its own",
+                 10002: "clock may be wrong", 10003: "doesn't know this key", 10004: "secret probably doesn't belong",
+                 10005: "isn't allowed to read this", 10006: "too many requests at once", 10007: "who the key belongs to",
+                 10009: "from where you are", 10010: "Add this computer's address", 10018: "Wait ten minutes",
+                 10024: "from where you are", 10028: "isn't a Unified Trading account", 33004: "has expired",
+                 -2015: "has expired"}
+        for code, says in known.items():
             self.exchange.trouble = {KEY_INFO: {"retCode": code, "retMsg": PLANTED}}
-            self.assertEqual(str(self.refused(says)), says)
+            self.refused(says, code="source_error")
+        self.assertEqual(set(known), set(bybit_account.TURNED_DOWN))
 
     def test_an_unknown_one_is_only_a_number(self):
         for code, says in ((99999, "Bybit turned it down with code 99999, which we don't know."),
@@ -336,9 +351,11 @@ class WhatBybitSaysIsNeverPassedOn(Base):
             self.assertEqual(str(self.refused(says)), says)
 
     def test_a_failed_request_is_in_our_own_words_too(self):
-        for code in ("bad_key", "refused", "too_many_requests", "unreachable", "source_error"):
+        for code, says in (("bad_key", "didn't accept the key"), ("refused", "Bybit refused"),
+                           ("too_many_requests", "Ask again in a minute"), ("unreachable", "Couldn't reach Bybit"),
+                           ("source_error", "made no sense")):
             self.exchange.trouble = {KEY_INFO: TerminalError(code, PLANTED)}
-            self.assertIn("Bybit", str(self.refused("Bybit")))
+            self.refused(says)
 
     def test_a_problem_carries_no_trace_of_the_one_behind_it(self):
         for trouble in (TerminalError("source_error", PLANTED), ValueError(PLANTED), {"retCode": 1, "retMsg": PLANTED}):

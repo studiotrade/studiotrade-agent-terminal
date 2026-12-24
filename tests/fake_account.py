@@ -53,8 +53,8 @@ class Exchange:
         self.wallet = {"totalEquity": "20000", "totalAvailableBalance": "12000", "accountMMRate": "0.09",
                        "coin": [coin("USDT", "18000", "18000")]}
         self.funding = [{"coin": "USDC", "walletBalance": "50"}, {"coin": "ETH", "walletBalance": "0"}]
-        self.positions, self.orders, self.trouble, self.asked = {}, {}, {}, []
-        self.page = 200
+        self.positions, self.orders, self.trouble, self.asked, self.urls = {}, {}, {}, [], []
+        self.page, self.in_a_row = 200, 0
         self.public = PUBLIC
 
     def __call__(self, url, headers=None):
@@ -65,6 +65,9 @@ class Exchange:
         self._check_signature(query, headers)
         given = dict(parse_qsl(query))
         self.asked.append((address, given))
+        self.urls.append(url)
+        self.in_a_row = 0 if address == bybit_account.KEY_INFO else self.in_a_row + 1
+        assert self.in_a_row < 300, "it never stops asking"
         trouble = self.trouble.get(address)
         if callable(trouble):
             trouble = trouble(given)

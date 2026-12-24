@@ -31,7 +31,7 @@ TROUBLES = (
     *({"retCode": 0, "retMsg": PLANTED, "time": time, "result": result}
       for time in (1000, PLANTED, 1e300)
       for result in (PLANTED, [PLANTED], None, {}, {"list": PLANTED}, {"list": [PLANTED]}, {"balance": [{"coin": PLANTED}]},
-                     {"list": [{"totalEquity": PLANTED, "accountMMRate": PLANTED, "coin": [coin(PLANTED, PLANTED, PLANTED)]}]},
+                     {"list": [{"totalEquity": PLANTED, "accountMMRate": "0", "coin": [coin(PLANTED, PLANTED, PLANTED)]}]},
                      {"list": [position(size=PLANTED)], "nextPageCursor": PLANTED},
                      {"list": [position(PLANTED)], "nextPageCursor": ""},
                      {"list": [order(createdTime=PLANTED, stopOrderType=PLANTED)], "nextPageCursor": ""},
@@ -58,13 +58,14 @@ class Nowhere(unittest.TestCase):
         yield "status", repr(t.status())
         yield "mcp", json.dumps(mcp.answer(t, {"id": 1, "method": "tools/call", "params": {"name": "portfolio"}}))
         with mock.patch.object(cli, "Terminal", return_value=t), mock.patch("sys.argv", ["agent-terminal", "portfolio"]), \
-                contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+                contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
             cli.main()
         self.assertTrue(json.loads(out.getvalue()))
-        yield "command line", out.getvalue()
+        yield "command line", out.getvalue() + err.getvalue()
         for saved in Path(t.store.path).parent.iterdir():
             yield saved.name, saved.read_bytes().decode("latin-1")
         yield "objects", repr([vars(source) for source in t.sources.values()]) + repr(vars(t))
+        t.store.db.close()
 
     def test_whatever_bybit_says(self):
         for address in ADDRESSES:
@@ -92,6 +93,7 @@ class Nowhere(unittest.TestCase):
                 for where, shown in self.everything_shown(account_terminal(self.exchange)):
                     if where in ("mcp", "command line"):
                         self.assertIn("Something broke while reading the accounts: ValueError", shown)
+                        self.assertRegex(shown, r'"error\W+bug\W')
                     self.clean(shown, (where, place))
 
     def test_the_real_way_out_to_the_internet(self):
