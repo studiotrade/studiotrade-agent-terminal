@@ -22,14 +22,15 @@ COINS_FIRST = {"AAVE", "ADA", "ALGO", "APT", "ARB", "ATOM", "AVAX", "BCH", "BNB"
                "FIL", "HBAR", "HYPE", "ICP", "LINK", "LTC", "NEAR", "ONDO", "OP", "PEPE", "SHIB", "SOL", "SUI", "TAO", "TON",
                "TRX", "UNI", "USDC", "USDT", "XLM", "XMR", "XRP", "ZEC"}
 KNOWN_SHARES = {"A": "Agilent", "ABT": "Abbott", "AMP": "Ameriprise", "AR": "Antero Resources", "AXS": "Axis Capital",
-                "B": "Barrick Mining", "BILL": "BILL", "C": "Citigroup", "CAKE": "Cheesecake Factory",
-                "CAT": "Caterpillar", "CC": "Chemours", "CFG": "Citizens Financial", "COMP": "Compass",
-                "CP": "Canadian Pacific", "CVX": "Chevron", "DASH": "DoorDash", "EDU": "New Oriental Education",
-                "F": "Ford", "FLR": "Fluor", "FOX": "Fox", "G": "Genpact", "H": "Hyatt", "M": "Macy's", "MET": "MetLife",
-                "META": "Meta Platforms", "NMR": "Nomura", "O": "Realty Income", "OPEN": "Opendoor", "RARE": "Ultragenyx",
-                "S": "SentinelOne", "SKY": "Champion Homes", "SNX": "TD Synnex", "STX": "Seagate Technology",
-                "SUN": "Sunoco", "T": "AT&T", "TEL": "TE Connectivity", "TREE": "LendingTree", "W": "Wayfair",
-                "WAL": "Western Alliance", "WELL": "Welltower", "ZETA": "Zeta Global"}
+                "B": "Barrick Mining", "BILL": "BILL", "BZ": "Kanzhun", "C": "Citigroup", "CAKE": "Cheesecake Factory",
+                "CAT": "Caterpillar", "CC": "Chemours", "CFG": "Citizens Financial", "CL": "Colgate-Palmolive",
+                "COMP": "Compass", "CP": "Canadian Pacific", "CVX": "Chevron", "DASH": "DoorDash",
+                "EDU": "New Oriental Education", "F": "Ford", "FLR": "Fluor", "FOX": "Fox", "G": "Genpact", "H": "Hyatt",
+                "M": "Macy's", "MET": "MetLife", "META": "Meta Platforms", "NG": "NovaGold", "NMR": "Nomura",
+                "O": "Realty Income", "OPEN": "Opendoor", "RARE": "Ultragenyx", "S": "SentinelOne",
+                "SKY": "Champion Homes", "SNX": "TD Synnex", "STX": "Seagate Technology", "SUN": "Sunoco", "T": "AT&T",
+                "TEL": "TE Connectivity", "TREE": "LendingTree", "W": "Wayfair", "WAL": "Western Alliance",
+                "WELL": "Welltower", "ZETA": "Zeta Global"}
 
 
 def asset_name(kind: str, ticker: str) -> str:

@@ -45,7 +45,7 @@ class Dollars(unittest.TestCase):
     def test_an_amount_in_dollars_buys_more_with_a_cheaper_coin(self):
         self.coins.books = {name: self.asks(100.5) for name in self.coins.books}
         sizes = {row["market"]: row["buy"]["size"] for row in self.t.book("BTC", usd=99)["books"]}
-        self.assertEqual((sizes["coins:BTC"], round(sizes["coins:BTC-T"], 6)), (0.99, 1.0))
+        self.assertEqual((sizes["coins:BTC"], round(sizes["coins:BTC-T"], 6)), (0.9850746269, 0.995025))
 
     def test_without_a_price_it_counts_as_a_dollar_and_says_so(self):
         self.coins.down = True

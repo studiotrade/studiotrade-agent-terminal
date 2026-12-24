@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+WAIT_SECONDS = 10
 SCHEMA = """
 create table if not exists notes (key text primary key, saved real not null, body text not null);
 create table if not exists watches (id integer primary key, target text not null, market text not null,
@@ -39,10 +40,23 @@ class Store:
     @property
     def db(self) -> sqlite3.Connection:
         if not hasattr(self._local, "db"):
-            self._local.db = sqlite3.connect(self.path, timeout=10)
+            self._local.db = sqlite3.connect(self.path, timeout=WAIT_SECONDS)
             self._local.db.row_factory = sqlite3.Row
-            self._local.db.execute("pragma journal_mode=wal")
+            self._let_others_read()
         return self._local.db
+
+    def _let_others_read(self) -> None:
+        """While one program writes. SQLite fails at once if another is busy making the file, so this does the waiting."""
+        give_up = time.monotonic() + WAIT_SECONDS
+        while True:
+            try:
+                self._local.db.execute("pragma journal_mode=wal")
+                return
+            except sqlite3.OperationalError as error:
+                if "locked" not in str(error) or time.monotonic() > give_up:
+                    del self._local.db
+                    raise
+            time.sleep(0.02)
 
     def save(self, key: str, body: Any, now: float | None = None) -> None:
         with self.db as db:

@@ -70,7 +70,7 @@ class NoTimeZones(unittest.TestCase):
 
     def test_status_still_answers(self):
         status = self.t.status()
-        self.assertTrue(status["sources"][0]["ready"])
+        self.assertIsNone(status["sources"][0]["ready"])
         self.assertIn("tzdata", status["us_stock_market"]["problem"])
 
 
@@ -85,6 +85,22 @@ class OldSqlite(unittest.TestCase):
         self.assertEqual([event["what"] for event in hear(t)["events"]], ["crossed"])
         t.store.db.set_trace_callback(None)
         self.assertEqual([statement for statement in said if "returning" in statement], [])
+
+
+class NeverAsked(unittest.TestCase):
+    def test_a_source_nobody_has_asked_isnt_called_ready(self):
+        t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC")], other=[market("other:ETH", "crypto:ETH")])
+        t.sources["bybit"].prices = {"bybit:BTCUSDT": 100.0}
+        self.assertEqual([(row["ready"], row["note"]) for row in t.status()["sources"]],
+                         [(None, "Nothing has been asked of it yet, so we don't know if it works.")] * 2)
+        t.price("bybit:BTCUSDT")
+        asked, other = t.status()["sources"]
+        self.assertEqual((asked["ready"], "note" in asked, other["ready"]), (True, False, None))
+
+    def test_one_that_needs_a_key_still_says_so(self):
+        t = terminal(shares=(76.1, NIGHT, False))
+        row, = t.status()["sources"]
+        self.assertEqual((row["ready"], "problem" in row, "note" in row), (False, True, False))
 
 
 class EveryFailureShows(unittest.TestCase):

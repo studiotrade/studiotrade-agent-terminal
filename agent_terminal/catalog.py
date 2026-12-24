@@ -191,12 +191,15 @@ class Catalog:
                             **({"missing": unsure} if unsure else {}))
 
     def _namesake(self, target: str, called: list[str]) -> tuple[dict[str, list[Market]], list[dict]]:
-        """A US share with the ticker that was typed, when a coin was found and no share, or a note that we can't tell.
+        """A US share with the ticker that was typed, when a coin was found and no share, or a note about it.
 
         The biggest coins are what people mean by their tickers, even though some share one with a fund. The name of a
-        market, such as FUSDT, isn't a ticker.
+        market, such as FUSDT, isn't a ticker. CL means oil to nearly everyone, so its share only gets a note.
         """
         ticker = target.strip().upper()
+        if ticker in KNOWN_SHARES and called == [asset_name("commodity", ticker)]:
+            return {}, [{"what": f"whether you meant {KNOWN_SHARES[ticker]}, the US share called {ticker}",
+                         "why": f"This is {called[0]}. If you meant the share, ask for stock:{ticker}."}]
         asset, coins = f"stock:{ticker}", [name.partition(":")[2] for name in called if name.startswith("crypto:")]
         symbols = {market.symbol.upper() for name in called for market in self.assets()[name]}
         if not coins or asset in called or COINS_FIRST & {*coins} or not TICKER.fullmatch(ticker) or (

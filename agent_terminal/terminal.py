@@ -80,6 +80,8 @@ class Terminal:
             row = {"source": source.name, "about": source.about, "ready": True}
             if problem := source.problem() or seen.get("failing"):
                 row |= {"ready": False, "problem": problem}
+            elif not seen:
+                row |= {"ready": None, "note": "Nothing has been asked of it yet, so we don't know if it works."}
             row |= {key: seen[key] for key in ("last_answer", "last_error", "last_error_time") if key in seen}
             rows.append(row)
         return {"time": iso(self.now()), "sources": rows, "broken_sources": self.broken,

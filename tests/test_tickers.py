@@ -24,7 +24,8 @@ WELL_KNOWN = {
     "ABT": "Abbott", "AXS": "Axis Capital", "BILL": "BILL", "CC": "Chemours", "CFG": "Citizens Financial",
     "CP": "Canadian Pacific", "RARE": "Ultragenyx", "SKY": "Champion Homes", "ZETA": "Zeta Global",
     "S": "SentinelOne", "SNX": "TD Synnex", "STX": "Seagate Technology", "SUN": "Sunoco", "T": "AT&T",
-    "TEL": "TE Connectivity", "TREE": "LendingTree", "W": "Wayfair", "WAL": "Western Alliance", "WELL": "Welltower"}
+    "TEL": "TE Connectivity", "TREE": "LendingTree", "W": "Wayfair", "WAL": "Western Alliance", "WELL": "Welltower",
+    "BZ": "Kanzhun", "CL": "Colgate-Palmolive", "NG": "NovaGold"}
 COINS = {"F": "SynFutures", "T": "Threshold", "BTC": "Bitcoin", "ETH": "Ethereum", "ZORA": "Zora", "NOTAUS": ""}
 
 
@@ -33,6 +34,40 @@ def coins(**more):
     t = terminal(bybit=[market(f"bybit:{coin}USDT", f"crypto:{coin}", name=name) for coin, name in COINS.items()], **more)
     t.sources["bybit"].prices = {f"bybit:{coin}USDT": 0.01 for coin in COINS}
     return t
+
+
+class CommodityOrShare(unittest.TestCase):
+    """People who type CL almost always mean oil, so they get oil. The share is mentioned."""
+
+    def setUp(self):
+        self.t = terminal(bybit=[market(f"bybit:{symbol}", f"commodity:{name}") for symbol, name in
+                                 (("CLUSDT", "WTI"), ("BZUSDT", "BRENT"), ("NGUSDT", "NATGAS"), ("XAUUSDT", "GOLD"))])
+        self.t.sources["bybit"].prices = {row.id: 70.0 for row in self.t.sources["bybit"].rows}
+
+    @staticmethod
+    def shares_mentioned(answer):
+        return [entry for entry in answer["missing"] if "share" in entry["what"]]
+
+    def test_a_futures_code_that_is_also_a_share_says_so(self):
+        for code, asset, share in (("CL", "commodity:WTI", "Colgate-Palmolive"), ("bz", "commodity:BRENT", "Kanzhun"),
+                                   ("NG", "commodity:NATGAS", "NovaGold")):
+            for ask in (self.t.price, self.t.find):
+                with self.subTest(code, ask=ask.__name__):
+                    answer = ask(code)
+                    self.assertEqual(answer.get("asset") or answer["found"][0]["asset"], asset)
+                    self.assertEqual(self.shares_mentioned(answer), [
+                        {"what": f"whether you meant {share}, the US share called {code.upper()}",
+                         "why": f"This is {asset}. If you meant the share, ask for stock:{code.upper()}."}])
+
+    def test_a_watch_says_it_in_a_sentence(self):
+        said = watch.add(self.t, "CL", above=99, below=None)["warnings"]
+        self.assertIn("Couldn't find out whether you meant Colgate-Palmolive, the US share called CL. "
+                      "This is commodity:WTI. If you meant the share, ask for stock:CL.", said)
+
+    def test_a_plain_name_means_the_commodity(self):
+        for asked in ("WTI", "BRENT", "GOLD", "XAU", "commodity:WTI", "bybit:CLUSDT", "CLUSDT"):
+            with self.subTest(asked):
+                self.assertEqual(self.shares_mentioned(self.t.price(asked)), [])
 
 
 class CoinOrShare(unittest.TestCase):
