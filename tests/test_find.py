@@ -168,7 +168,7 @@ class WhatPeopleType(unittest.TestCase):
                                    ("SHIB1000", "SHIB", 1000), ("SHIB10000", "SHIB", 10000)):
             self.assertEqual(split_bundle(ticker), (one, units), ticker)
         for name in ("BTC", "1INCH", "KAVA", "kPEPE2", "1000PEPE-X", "KODEX200", "TOP100", "BANANAS31", "LUNA2", "X21000",
-                     "1000"):
+                     "1000", "SHIB1000X"):
             self.assertEqual(split_bundle(name), (name, 1), name)
 
 

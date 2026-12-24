@@ -288,7 +288,7 @@ class Coin:
     coin: str
     amount: float | None
     worth_usd: float | None = None
-    borrowed: float | None = 0.0
+    borrowed: float | None = None
     listed_as: tuple[str, ...] = ()
     asset: str = ""
 

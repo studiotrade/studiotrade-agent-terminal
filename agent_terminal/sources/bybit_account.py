@@ -36,7 +36,7 @@ KINDS = {"Limit": "limit", "Market": "market"}
 TRIGGERS = {"": None, "UNKNOWN": None, "Stop": "conditional", "StopLoss": "stop_loss", "PartialStopLoss": "stop_loss",
             "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop",
             "MmRateClose": "margin_rate"}
-TRIGGER_PRICES = {"LastPrice": "last", "MarkPrice": "mark", "IndexPrice": "index"}
+TRIGGER_PRICES: dict[Any, str] = {"LastPrice": "last", "MarkPrice": "mark", "IndexPrice": "index"}
 DIRECTIONS = {1: "price_rises", 2: "price_falls"}
 HEDGE_SIDES: dict[Any, str] = {0: "", 1: "long", 2: "short"}
 CLOSED_BY = {"long": "Sell", "short": "Buy"}
@@ -203,7 +203,7 @@ class Reader:
         return list(found.values())
 
 
-def _coin(name: str, amount: float | None, worth: float | None = None, borrowed: float | None = 0.0) -> Coin:
+def _coin(name: str, amount: float | None, worth: float | None = None, borrowed: float | None = None) -> Coin:
     return Coin(coin=_name(name), amount=amount, worth_usd=worth, borrowed=borrowed, listed_as=_spot_markets(name))
 
 
@@ -244,7 +244,7 @@ def _order(category: str, row: dict) -> Order:
                  price=_level(row["price"]), trigger=_level(row["triggerPrice"]),
                  trigger_type=TRIGGERS.get(row["stopOrderType"] or "", "other"),
                  triggers_when=DIRECTIONS.get(row.get("triggerDirection", 0)),
-                 trigger_goes_by=TRIGGER_PRICES.get(row.get("triggerBy") or ""),
+                 trigger_goes_by=TRIGGER_PRICES.get(row.get("triggerBy")),
                  untriggered=row["orderStatus"] == "Untriggered",
                  only_closes=_only_closes(row, hedge_side), hedge_side=hedge_side,
                  stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),

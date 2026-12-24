@@ -324,7 +324,8 @@ class Orders(Base):
                 ("Sell", "Market", "quoteCoin", "BTCUSDT", "USDT"), ("Buy", "Limit", "", "BTCUSDT", ""),
                 ("Buy", "Market", "", "BTCEUR", "EUR"), ("Buy", "Market", "", "BTCXUSD", "quote currency"),
                 ("Buy", "Limit", "", "ETHBTC", "ETH"), ("Sell", "Market", "", "ETHBTC", "ETH"),
-                ("Sell", "Limit", "", "BTCXUSD", "")):
+                ("Sell", "Limit", "", "XRPETH", "XRP"), ("Sell", "Limit", "", "XRPSOL", "XRP"),
+                ("Sell", "Limit", "", "ETHUSDC", ""), ("Sell", "Limit", "", "BTCXUSD", "")):
             found = self.one_order("spot", symbol=symbol, side=side, orderType=kind, marketUnit=unit)
             self.assertEqual((found.market, found.size_in), (f"bybit:spot/{symbol}", spends), (side, kind, unit))
 
