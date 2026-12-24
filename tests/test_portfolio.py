@@ -12,7 +12,7 @@ from agent_terminal.sources.bybit_account import BALANCES, FUNDING, KEY_INFO, OR
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
 
-from .fake_account import PUBLIC, READ_AT, SETTINGS, TWO_ACCOUNTS, Exchange, bybit_source, coin, order, position
+from .fake_account import READ_AT, SETTINGS, TWO_ACCOUNTS, Exchange, bybit_source, coin, order, position
 from .fakes import FOLDER, NIGHT, Clock
 
 
@@ -196,7 +196,6 @@ class WhatIsUnknown(Base):
         self.exchange.positions = {"option": [position(OPTION)]}
         self.exchange.about = {"readOnly": 0}
         answer = self.ask(TWO_ACCOUNTS)
-        self.exchange.about = {"readOnly": 1, "userID": 3}
         self.assertEqual(([row["account"] for row in answer["accounts"]], answer["worth_usd"]), ([], None))
         self.assertEqual([row["what"] for row in answer["missing"]], ["account main on bybit", "account second on bybit"])
 
@@ -544,5 +543,3 @@ class NothingIsSaved(Base):
 class Together(unittest.TestCase):
     def test_a_real_answer_can_be_sent(self):
         json.dumps(account_terminal(Exchange()).portfolio(), allow_nan=False)
-        self.assertEqual(set(PUBLIC), {"linear", "spot"})
-        self.assertEqual(list(SETTINGS["accounts"]), ["main"])

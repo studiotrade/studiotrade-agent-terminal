@@ -49,6 +49,10 @@ class Nowhere(unittest.TestCase):
         for secret in PRIVATE:
             self.assertNotIn(secret, shown, where)
 
+    def fetch_for_real(self, url, headers=None):
+        """Anything about an account goes the real way. Public lists stay invented."""
+        return self.exchange(url) if headers is None else net.fetch_json(url, headers=headers)
+
     def everything_shown(self, t):
         """Each way an answer or an error gets out."""
         try:
@@ -106,22 +110,16 @@ class Nowhere(unittest.TestCase):
         """A venue's own words come back in the body of an error, and Python repeats a header it can't send."""
         refusal = urllib.error.HTTPError("https://api.bybit.com/" + UID, 401, PLANTED, http.client.HTTPMessage(),
                                          io.BytesIO(PLANTED.encode()))
-        for settings, breaks in ((SETTINGS, {"side_effect": refusal}), (SETTINGS, {"side_effect": OSError(PLANTED)}),
-                                 (SETTINGS, {"side_effect": ValueError(PLANTED)})):
-            def fetch(url, headers=None):
-                return self.exchange(url) if headers is None else net.fetch_json(url, headers=headers)
-            with mock.patch.object(net._opener, "open", **breaks):
-                for where, shown in self.everything_shown(account_terminal(fetch, settings)):
-                    self.clean(shown, (where, breaks))
         self.addCleanup(refusal.close)
+        for problem in (refusal, OSError(PLANTED), ValueError(PLANTED)):
+            with mock.patch.object(net._opener, "open", side_effect=problem):
+                for where, shown in self.everything_shown(account_terminal(self.fetch_for_real)):
+                    self.clean(shown, (where, problem))
 
     def test_a_key_that_cant_be_sent(self):
         settings = {"accounts": {"main": {"key": KEY + "\n", "secret": SECRET, "uid": UID}}}
-
-        def fetch(url, headers=None):
-            return self.exchange(url) if headers is None else net.fetch_json(url, headers=headers)
         with mock.patch("socket.create_connection", side_effect=AssertionError("nothing should be sent")):
-            for where, shown in self.everything_shown(account_terminal(fetch, settings)):
+            for where, shown in self.everything_shown(account_terminal(self.fetch_for_real, settings)):
                 self.clean(shown, where)
 
 
