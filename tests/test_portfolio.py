@@ -340,8 +340,8 @@ class Stops(Base):
 
     def test_one_that_trails_may_not_have_started(self):
         trailing = order(**{**STOP, "stopOrderType": "TrailingStop", "triggerPrice": "50000"})
-        says = ("bybit:BTCUSDT short (main) has a trailing stop, but we can't tell whether it has started. Until it does, it "
-                "doesn't stop a loss.")
+        says = ("bybit:BTCUSDT short (main) has a trailing stop, but we can't tell whether it has started. Until it does, "
+                "it doesn't stop a loss.")
         for orders in ([trailing], []):
             self.exchange.positions = {"USDT": [position(stopLoss="", trailingStop="500")]}
             self.exchange.orders = {"USDT": orders}
@@ -481,6 +481,12 @@ class Accounts(Base):
         with self.assertRaises(TerminalError) as caught:
             self.ask(account="")
         self.assertEqual(caught.exception.code, "not_found")
+
+    def test_the_same_account_isnt_counted_twice_whatever_its_called(self):
+        main = SETTINGS["accounts"]["main"]
+        for names in (("", "again"), ("again", ""), ("main", "again")):
+            answer = self.ask({"accounts": dict.fromkeys(names, main)})
+            self.assertEqual(([row["worth_usd"] for row in answer["accounts"]], len(answer["missing"])), ([20000], 1), names)
 
     def test_no_accounts_says_how_to_add_one(self):
         with self.assertRaises(TerminalError) as caught:

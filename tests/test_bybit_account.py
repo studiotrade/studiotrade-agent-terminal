@@ -122,7 +122,7 @@ class Settings(Base):
         for bad in ({}, {**good, "key": ""}, {**good, "secret": None}, {**good, "secret": ""},
                     {**good, "secret": 5}, {"key": KEY, "secret": SECRET},
                     {**good, "uid": ""}, {**good, "uid": True}, {**good, "uid": f"x{UID}"}, {**good, "key": 5}):
-            self.refused("needs a key, a secret and a uid", {"accounts": {"main": bad}}, code="bad_config",
+            self.refused("needs a name, a key, a secret and a uid", {"accounts": {"main": bad}}, code="bad_config",
                          name="number 1 in the settings file")
         self.assertEqual(self.exchange.asked, [])
 
@@ -134,6 +134,13 @@ class Settings(Base):
         self.assertEqual(self.read(again).worth_usd, 20000)
         with self.assertRaisesRegex(TerminalError, "same uid as main"):
             self.read(again, "copy")
+
+    def test_an_account_without_a_name_cant_be_used(self):
+        """Its name would also be taken for no account at all, so the same one could be counted twice."""
+        settings = {"accounts": {"": SETTINGS["accounts"]["main"], "again": SETTINGS["accounts"]["main"]}}
+        self.assertEqual(bybit.Source(settings, self.exchange).accounts(), ["number 1 in the settings file", "again"])
+        self.refused("needs a name, a key, a secret and a uid", settings, "bad_config", "number 1 in the settings file")
+        self.assertEqual(self.read(settings, "again").worth_usd, 20000)
 
     def test_one_bad_account_doesnt_get_in_the_way_of_the_next(self):
         self.assertEqual(self.read({"accounts": {"half": {"key": KEY}, **SETTINGS["accounts"]}}).worth_usd, 20000)
@@ -326,6 +333,19 @@ class WholeLists(Base):
         found = self.read()
         self.assertEqual(([o.size for o in found.orders], found.unread), ([1, 2, 3, 4, 5], {}))
 
+    def test_an_empty_page_in_the_middle_isnt_the_end(self):
+        """The last page can be empty too, with no cursor or with one that was already used."""
+        for last in ("", "third"):
+            pages = {None: ([order(orderId="1")], "second"), "second": ([], "third"),
+                     "third": ([order(orderId="2")], "fourth"), "fourth": ([], last)}
+
+            def page(given, pages=pages):
+                rows, cursor = pages[given.get("cursor")] if given["category"] == "spot" else ([], "")
+                return {"retCode": 0, "time": 1, "result": {"list": rows, "nextPageCursor": cursor}}
+            self.exchange.trouble = {ORDERS: page}
+            found = self.read()
+            self.assertEqual((len(found.orders), found.unread), (2, {}))
+
     def test_a_cursor_is_sent_as_bybit_gave_it(self):
         pages = {None: ([order(orderId="1")], "page_args%3Dab-1%26symbol%3D6%26"),
                  "page_args=ab-1&symbol=6&": ([order(orderId="2")], "")}
@@ -351,8 +371,8 @@ class WholeLists(Base):
     def test_a_list_that_never_ends_is_given_up_on(self):
         def endless(given):
             number = int(given.get("cursor", 0)) + 1
-            rows = [order(orderId=str(number))] if given["category"] == "spot" else []
-            return {"retCode": 0, "time": 1, "result": {"list": rows, "nextPageCursor": str(number)}}
+            rows, cursor = ([order(orderId=str(number))], str(number)) if given["category"] == "spot" else ([], "")
+            return {"retCode": 0, "time": 1, "result": {"list": rows, "nextPageCursor": cursor}}
         self.exchange.trouble = {ORDERS: endless}
         found = self.read()
         self.assertEqual((len(found.orders), found.unread), (100, {

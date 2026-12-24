@@ -94,9 +94,9 @@ def logins(settings: Any) -> dict[str, Login | str]:
     for place, (name, details) in enumerate(accounts.items() if isinstance(accounts, dict) else (), 1):
         key, secret, uid = map(details.get, ("key", "secret", "uid")) if isinstance(details, dict) else (None, None, None)
         same = next((other for other, login in found.items() if isinstance(login, Login) and login.belongs_to(uid)), None)
-        if not (key and isinstance(key, str) and secret and isinstance(secret, str) and str(uid).isdigit()):
-            found[f"number {place} in the settings file"] = "It needs a key, a secret and a uid in the settings file."
-        elif same:
+        if not (name and key and isinstance(key, str) and secret and isinstance(secret, str) and str(uid).isdigit()):
+            found[f"number {place} in the settings file"] = "It needs a name, a key, a secret and a uid."
+        elif same is not None:
             found[name] = f"It has the same uid as {same} in the settings file, so it would be counted twice."
         else:
             found[name] = Login(key, secret, str(uid))
@@ -176,7 +176,7 @@ class Reader:
 
     def _list(self, name: str, address: str, where: dict[str, str],
               make: Callable[[str, dict], Held]) -> list[Held]:
-        """Every page. If it can't get to the end, it says so. A row sent twice counts once."""
+        """Every page, even after an empty one. If it can't get to the end, it says so. A row sent twice counts once."""
         found: dict[tuple, Held] = {}
         cursors: list[str] = []
         try:
@@ -186,7 +186,7 @@ class Reader:
                 found |= {(row["symbol"], row.get("orderId"), row.get("positionIdx")): make(where["category"], row)
                           for row in page["list"]}
                 cursor = page["nextPageCursor"]
-                if not cursor or not page["list"]:
+                if not cursor or (cursor in cursors and not page["list"]):
                     break
                 if cursor in cursors:
                     raise TerminalError("source_error", "Bybit sent the same page again.")
