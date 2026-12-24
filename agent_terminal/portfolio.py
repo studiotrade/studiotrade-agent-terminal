@@ -11,7 +11,8 @@ from .text import say, tidy
 if TYPE_CHECKING:
     from .terminal import Terminal
 
-DOLLAR_COINS = {"USD", "USDT", "USDC", "DAI", "FDUSD", "PYUSD", "RLUSD", "TUSD", "USD1", "USDE"}
+DOLLAR_COINS = {"USD", "USDT", "USDC", "DAI", "FDUSD", "PYUSD", "RLUSD", "TUSD", "USD1", "USDE", "USDS", "USDG",
+                "USDTB"}
 OPTIONS = "positions in options"
 FIGURES = ("worth_usd", "free_usd", "maintenance_margin_used_pct")
 ALL_OF_IT = 1 - 1e-9
@@ -201,6 +202,8 @@ def _about_orders(read: dict[str, Holdings]) -> list[str]:
     warnings = []
     if any(order.trigger_type == "trailing_stop" for order in orders):
         warnings.append("For a trailing stop, trigger is where it starts to trail, not where it closes.")
+    if any(order.only_closes is False for order in orders):
+        warnings.append("An order with only_closes false could open a position, add to one or reverse it.")
     if any(order.whole_position for order in orders):
         warnings.append("Where whole_position is shown, Bybit closes at most its largest order size for that market, so "
                         "part of a very big position could stay open.")
@@ -215,6 +218,8 @@ def _about_names(read: dict[str, Holdings]) -> list[str]:
     warnings = []
     if any(_units(held) for held in contracts):
         warnings.append("Where units is shown, the venue trades in bundles of that many. Sizes and prices here are for one.")
+    if coins:
+        warnings.append("A wrapped or staked coin counts as an asset of its own in exposure, apart from the coin behind it.")
     strangers = {_asset(held) for held in contracts if not held.asset} | {_asset(coin) for coin in coins if not coin.asset}
     if strangers:
         warnings.append("We don't know which asset these are on, so they're under their own names and may belong with "
@@ -276,8 +281,7 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
         warnings.append(f"A stop for {', '.join(not_by_mark)} goes by the last traded price or an index, but liquidation "
                         "goes by the mark price, so the stop may not go off first.")
     if limits:
-        warnings.append(f"A stop for {', '.join(limits)} turns into a limit order when it goes off, so it may not fill if "
-                        "the price moves fast.")
+        warnings.append(f"A stop for {', '.join(limits)} turns into a limit order when it goes off, so it may not fill.")
     if none:
         warnings.append(f"No stop was found for {', '.join(none)}: none is attached, and no waiting order that only closes "
                         "it would act as one. That may be what was wanted.")

@@ -148,6 +148,18 @@ class WhatIsHeld(Base):
         self.assertEqual((waiting["market"], waiting["asset"], waiting["size"], waiting["size_in"], waiting["trigger"]),
                          ("bybit:spot/TSLAXUSDT", "stock:TSLA", 500, "USDT", 320))
 
+    def test_an_order_that_could_open_a_position_is_pointed_out(self):
+        says = "An order with only_closes false could open a position, add to one or reverse it."
+        for reduces, warned in ((False, True), (True, False), (None, False)):
+            self.exchange.orders = {"USDT": [order(reduceOnly=reduces)]}
+            (self.warned if warned else self.not_warned)(self.ask(), says)
+
+    def test_a_wrapped_coin_isnt_added_to_the_one_behind_it(self):
+        says = "A wrapped or staked coin counts as an asset of its own in exposure, apart from the coin behind it."
+        for held, warned in (([coin("BTC", "1", "9")], True), ([coin("USDT", "1", "1")], False), ([], False)):
+            self.exchange.wallet["coin"] = held
+            (self.warned if warned else self.not_warned)(self.ask(), says)
+
     def test_a_spot_order_isnt_sized_in_contracts(self):
         for symbol, size_in in (("ETHBTC", "ETH"), ("BTCXUSD", "base currency"), ("NEWUSDT", "base currency"),
                                 ("BTCUSDT", "BTC")):
@@ -164,7 +176,8 @@ class WhatIsHeld(Base):
         self.assertEqual([row["asset"] for row in self.ask()["exposure"]], ["crypto:PEPE", "crypto:BTC"])
 
     def test_dollar_coins_arent_exposure(self):
-        for name in ("USD", "USDT", "USDC", "DAI", "FDUSD", "PYUSD", "RLUSD", "TUSD", "USD1", "USDE"):
+        for name in ("USD", "USDT", "USDC", "DAI", "FDUSD", "PYUSD", "RLUSD", "TUSD", "USD1", "USDE", "USDS", "USDG",
+                     "USDTB"):
             self.exchange.wallet["coin"] = [coin(name, "5", "5")]
             answer = self.ask()
             self.assertEqual((answer["exposure"], len(answer["warnings"])), ([], 1), name)
@@ -491,7 +504,7 @@ class Stops(Base):
         self.warned(self.ask(), "A stop for bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) goes by the last")
 
     def test_a_stop_with_a_limit_may_not_fill(self):
-        says = "turns into a limit order when it goes off, so it may not fill if the price moves fast"
+        says = "turns into a limit order when it goes off, so it may not fill."
         for kind, attached, price, warned in (("Limit", "", "73100", True), ("Limit", "73000", "73100", True),
                                               ("Market", "", "0", False)):
             self.exchange.positions = {"USDT": [position(stopLoss=attached)]}
