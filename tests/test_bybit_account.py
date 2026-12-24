@@ -141,7 +141,8 @@ class Settings(Base):
                 self.assertEqual(source.accounts(), ["number 1 in the settings file", "copy"], elsewhere)
                 with self.assertRaisesRegex(TerminalError, "^Its name is a key or a secret from the settings file"):
                     source.holdings("number 1 in the settings file")
-                self.assertNotIn("HIDDENq1", repr((vars(source), source.secrets)))
+                self.assertNotIn("HIDDENq1", repr(vars(source)))
+                self.assertEqual(repr(source.secrets), "Secrets(hidden)")
         source = bybit.Source({"accounts": {f" {KEY}": good}}, self.exchange)
         self.assertEqual(source.accounts(), ["number 1 in the settings file"])
 
@@ -150,6 +151,10 @@ class Settings(Base):
                           {"mine": ["main"]}, {"mine": {"key_name": "main", "key": {"about": "main"}}}, {"mine": "main"}):
             sources, broken = load_sources({"bybit": SETTINGS, **elsewhere})
             self.assertEqual((sources["bybit"].accounts(), broken), (["main"], []), elsewhere)
+
+    def test_an_account_called_none_works_beside_a_key_that_isnt_filled_in(self):
+        settings = {"bybit": {"accounts": {"None": SETTINGS["accounts"]["main"]}}, "alpaca": {"key": None, "secret": None}}
+        self.assertEqual(load_sources(settings)[0]["bybit"].accounts(), ["None"])
 
     def test_a_number_used_as_a_key_counts_too(self):
         accounts = {"accounts": {"5551234": SETTINGS["accounts"]["main"]}}

@@ -742,7 +742,6 @@ class Accounts(Base):
             self.ask(TWO_ACCOUNTS, account="thrid")
         self.assertEqual((caught.exception.code, caught.exception.details), ("not_found", {"choices": ["main", "second"]}))
 
-
     def test_one_without_a_usable_name_never_takes_the_place_of_another(self):
         """If it did, that one would be gone from the total without a word."""
         for place, step in ((2, 1), (1, -1)):
