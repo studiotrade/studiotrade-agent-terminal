@@ -44,7 +44,8 @@ Copy `agent_terminal/sources/coinbase.py`, change it, give it its own `name`, an
 1. Make a branch for one thing.
 2. Run `python3 -m unittest`. If you changed a source, also run `python3 -m tests.live`, which compares it with the exchange.
 3. If you changed `agent_terminal/`, run `python3 -m tests.gaps <files>`. It breaks them on purpose and lists what no test notices.
-4. Open a pull request. Say plainly what changed, and paste real output.
+4. Open a pull request. Say plainly what changed, and paste real output. The one exception is your own account: its
+   balances, positions, orders and account number never go on GitHub. Make those numbers up, and say you did.
 
 GitHub runs the tests and a style check. When they pass, it's merged as one commit.
 
