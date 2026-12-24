@@ -5,7 +5,7 @@ import traceback
 import unittest
 
 from agent_terminal.errors import TerminalError
-from agent_terminal.sources import base, bybit, bybit_account
+from agent_terminal.sources import base, bybit, bybit_account, load_sources
 from agent_terminal.sources.bybit_account import BALANCES, FUNDING, KEY_INFO, ORDERS, POSITIONS, Login
 
 from .fake_account import (
@@ -130,6 +130,31 @@ class Settings(Base):
                 self.refused("Its name is a key or a secret from the settings file. Give it another name.",
                              {"accounts": accounts}, "bad_config", called)
         self.assertEqual(self.exchange.asked, [])
+
+    def test_a_name_thats_a_key_or_a_secret_from_anywhere_in_the_settings_isnt_repeated(self):
+        good = SETTINGS["accounts"]["main"]
+        for elsewhere in ({"alpaca": {"key": "HIDDENq1"}}, {"alpaca": {"secret": " HIDDENq1\n"}}, {"key": "HIDDENq1"},
+                          {"mine": {"logins": [{"API_KEY": "HIDDENq1"}]}},
+                          {"mine": {"tokens": 1, "token": ["x", "HIDDENq1"]}}, {"mine": {"password": "HIDDENq1"}}):
+            for name in ("HIDDENq1", " HIDDENq1 "):
+                source = load_sources({"bybit": {"accounts": {name: good, "copy": good}}, **elsewhere})[0]["bybit"]
+                self.assertEqual(source.accounts(), ["number 1 in the settings file", "copy"], elsewhere)
+                with self.assertRaisesRegex(TerminalError, "^Its name is a key or a secret from the settings file"):
+                    source.holdings("number 1 in the settings file")
+                self.assertNotIn("HIDDENq1", repr((vars(source), source.secrets)))
+        source = bybit.Source({"accounts": {f" {KEY}": good}}, self.exchange)
+        self.assertEqual(source.accounts(), ["number 1 in the settings file"])
+
+    def test_a_name_thats_also_a_harmless_setting_works(self):
+        for elsewhere in ({"alpaca": {"feed": "main", "key": "", "secret": None}}, {"main": {"key": "x"}},
+                          {"mine": ["main"]}, {"mine": {"key_name": "main", "key": {"about": "main"}}}, {"mine": "main"}):
+            sources, broken = load_sources({"bybit": SETTINGS, **elsewhere})
+            self.assertEqual((sources["bybit"].accounts(), broken), (["main"], []), elsewhere)
+
+    def test_a_number_used_as_a_key_counts_too(self):
+        accounts = {"accounts": {"5551234": SETTINGS["accounts"]["main"]}}
+        source = load_sources({"bybit": accounts, "alpaca": {"key": 5551234}})[0]["bybit"]
+        self.assertEqual(source.accounts(), ["number 1 in the settings file"])
 
     def test_an_account_with_something_missing_isnt_asked_about(self):
         good = SETTINGS["accounts"]["main"]

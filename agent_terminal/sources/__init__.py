@@ -10,7 +10,7 @@ import pkgutil
 from pathlib import Path
 
 from ..errors import what_broke
-from .base import Source
+from .base import Secrets, Source
 
 PARTS = ("base", "bybit_account")
 
@@ -19,6 +19,7 @@ def load_sources(config: dict, extra: Path | None = None) -> tuple[dict[str, Sou
     """Start every source. A broken one is reported and doesn't stop the others."""
     sources: dict[str, Source] = {}
     broken: list[dict] = []
+    secrets = Secrets(config)
     files = [(m.name, Path(__file__).parent / f"{m.name}.py") for m in pkgutil.iter_modules(__path__) if m.name not in PARTS]
     if extra and extra.is_dir():
         files += [(path.stem, path) for path in sorted(extra.glob("*.py"))]
@@ -29,6 +30,7 @@ def load_sources(config: dict, extra: Path | None = None) -> tuple[dict[str, Sou
                 raise ImportError("Python can't load this file")
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
+            module.Source.secrets = secrets
             source = module.Source(config.get(name) or {})
             if taken := next((other for other in sources if other.lower() == source.name.lower()), None):
                 broken.append({"source": name, "file": str(path), "problem": (

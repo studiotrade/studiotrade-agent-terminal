@@ -738,9 +738,10 @@ class Accounts(Base):
         self.not_warned(answer, "couldn't be read")
 
     def test_an_account_that_isnt_there(self):
-        with self.assertRaisesRegex(TerminalError, "no account called 'thrid'") as caught:
+        with self.assertRaisesRegex(TerminalError, "^There's no account with that name$") as caught:
             self.ask(TWO_ACCOUNTS, account="thrid")
         self.assertEqual((caught.exception.code, caught.exception.details), ("not_found", {"choices": ["main", "second"]}))
+
 
 
 class NothingIsSaved(Base):

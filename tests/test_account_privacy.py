@@ -103,6 +103,22 @@ class Nowhere(unittest.TestCase):
                 self.assertIn("choices", json.dumps(asked))
                 self.clean(json.dumps(asked), "choices")
 
+    def test_a_key_or_a_secret_given_as_the_account(self):
+        """It may have spaces around it, or be mistyped, so nothing that was typed is repeated."""
+        t = account_terminal(self.exchange)
+        for typed in (KEY, SECRET, f" {KEY} ", f"{SECRET}\n", KEY.lower()):
+            with self.assertRaises(TerminalError) as caught:
+                t.portfolio(typed)
+            answer = mcp.answer(t, {"id": 1, "method": "tools/call", "params": {
+                "name": "portfolio", "arguments": {"account": typed}}})
+            with mock.patch.object(cli, "Terminal", return_value=t), \
+                    mock.patch("sys.argv", ["agent-terminal", "portfolio", "--account", typed]), \
+                    contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                cli.main()
+            for shown in (json.dumps(caught.exception.as_dict()), json.dumps(answer), out.getvalue() + err.getvalue()):
+                self.assertIn("no account with that name", shown)
+                self.assertNotIn(typed.strip(), shown)
+
     def test_it_says_where_our_own_code_broke(self):
         with self.assertRaisesRegex(TerminalError, r"reading the accounts: AttributeError in feed\.py on line \d+$"):
             portfolio(None, None)

@@ -53,7 +53,7 @@ class Source(base.Source):
     def __init__(self, config: dict, fetch: Callable[..., Any] = fetch_json) -> None:
         """Keys go straight into something that can't show them, and the settings they came from aren't kept."""
         super().__init__({}, fetch)
-        self.logins = bybit_account.logins(config)
+        self.logins = bybit_account.logins(config, self.secrets)
 
     def accounts(self) -> list[str]:
         return list(self.logins)

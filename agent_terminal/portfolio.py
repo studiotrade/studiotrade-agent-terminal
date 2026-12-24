@@ -45,7 +45,7 @@ def _portfolio(terminal: "Terminal", only: str | None) -> dict:
                                          "Pass these steps on, never ask for a key in chat, and don't open the file.",
                             **HOW_TO_ADD_ONE)
     if only is not None and only not in [name for _, name in known]:
-        raise TerminalError("not_found", f"There's no account called {only!r}", choices=[name for _, name in known])
+        raise TerminalError("not_found", "There's no account with that name", choices=[name for _, name in known])
     read: dict[str, Holdings] = {}
     accounts, missing, failed = [], [], False
     for venue, name in known:

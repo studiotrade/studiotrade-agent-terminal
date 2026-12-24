@@ -15,6 +15,7 @@ from urllib.parse import quote as escape
 from ..errors import TerminalError
 from ..model import Coin, Holdings, Order, Position, number
 from ..text import say
+from .base import Secrets
 
 KEY_INFO = "https://api.bybit.com/v5/user/query-api"
 BALANCES = "https://api.bybit.com/v5/account/wallet-balance"
@@ -90,23 +91,23 @@ class Login:
                 "X-BAPI-SIGN": hmac.new(self._secret.encode(), signed, hashlib.sha256).hexdigest()}
 
 
-def logins(settings: Any) -> dict[str, Login | str]:
+def logins(settings: Any, secrets: Secrets) -> dict[str, Login | str]:
     """One for each account in the settings, or what's wrong with it. It never fails, because prices don't need it.
 
     A name is only repeated once its details are complete, and never if it's a key or a secret put in the wrong place.
     """
     accounts = settings.get("accounts") if isinstance(settings, dict) else None
     accounts = accounts if isinstance(accounts, dict) else {}
-    hidden = [details.get(part) for details in accounts.values() if isinstance(details, dict) for part in ("key", "secret")]
+    own = Secrets(settings)
     found: dict[str, Login | str] = {}
     for place, (name, details) in enumerate(accounts.items(), 1):
         key, secret, uid = map(details.get, ("key", "secret", "uid")) if isinstance(details, dict) else (None, None, None)
+        unnamed = f"number {place} in the settings file"
         same = next((other for other, login in found.items() if isinstance(login, Login) and login.belongs_to(uid)), None)
         if not (name and key and isinstance(key, str) and secret and isinstance(secret, str) and str(uid).isdigit()):
-            found[f"number {place} in the settings file"] = "It needs a name, a key, a secret and a uid."
-        elif name in hidden:
-            found[f"number {place} in the settings file"] = (
-                "Its name is a key or a secret from the settings file. Give it another name.")
+            found[unnamed] = "It needs a name, a key, a secret and a uid."
+        elif name in own or name in secrets:
+            found[unnamed] = "Its name is a key or a secret from the settings file. Give it another name."
         elif same is not None:
             found[name] = f"It has the same uid as {same} in the settings file, so it would be counted twice."
         else:
