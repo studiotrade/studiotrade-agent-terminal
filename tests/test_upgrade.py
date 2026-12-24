@@ -111,6 +111,22 @@ class Watches(Upgrade):
                        "select target, market, rule, level, created, last_seen, last_price, newest from watches where id=1")
         self.assertEqual([event["watch"] for event in hear(self.start())["events"]], [7])
 
+    def test_one_that_an_old_program_adds_while_this_one_runs_is_never_compared(self):
+        """The price for one is far below its level, so it would go off at once."""
+        for look in (lambda t: None, watch.check):
+            with self.subTest(look):
+                t = self.start()
+                hear(t)
+                with self.open().db as db:
+                    number = db.execute("insert into watches (target, market, rule, level, created, last_seen, last_price, "
+                                        "newest) select target, market, rule, level, created, last_seen, last_price, newest "
+                                        "from watches where id=1").lastrowid
+                look(t)
+                events = hear(t)["events"]
+                self.assertEqual([(event["watch"], event["what"], event.get("message")) for event in events], [
+                    (number, "stopped", ADVICE.format(market="bybit:SHIB1000USDT", rule="below 9e-06"))])
+                self.assertEqual([row["watch"] for row in watch.show(t)["watches"]], [4, 5, 6])
+
     def test_it_waits_for_another_program_thats_already_stopping_one(self):
         t, other = self.start(), self.open().db
         self.addCleanup(other.close)
