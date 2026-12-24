@@ -1,5 +1,7 @@
 import unittest
+from unittest import mock
 
+from agent_terminal.dollars import Dollars
 from agent_terminal.errors import TerminalError
 from agent_terminal.model import Book as Orders
 
@@ -27,7 +29,7 @@ class Book(unittest.TestCase):
 
     def test_says_when_the_book_is_too_thin(self):
         buy = self.t.book("BTC", size=5)["books"][0]["buy"]
-        self.assertEqual((buy["filled"], buy["size"], buy["only"]), (False, 5, 2))
+        self.assertEqual((buy["filled"], buy["size"], buy["only"], buy["only_usd"]), (False, 5, 2, 204))
         self.assertIn("The 2 best prices we can see don't hold enough", buy["why"])
         self.assertNotIn("average", buy)
 
@@ -38,7 +40,28 @@ class Book(unittest.TestCase):
 
     def test_a_very_small_size_is_fine(self):
         self.assertEqual(self.t.book("BTC", size=0.5)["books"][0]["buy"]["average"], 101.0)
-        self.assertEqual(self.t.book("BTC", usd=0.5)["books"][0]["buy"]["size"], 0.005)
+        self.assertEqual(self.t.book("BTC", usd=0.5)["books"][0]["buy"]["size"], 0.004950495050)
+
+    def test_dollars_buy_and_sell_exactly_that_many_dollars(self):
+        """The sizes differ, because buying costs more than selling brings in."""
+        row = self.t.book("BTC", usd=152.5)["books"][0]
+        self.assertEqual([(row[side]["filled"], row[side]["size"], row[side]["worst"]) for side in ("buy", "sell")],
+                         [(True, 1.5, 103.0), (True, 1.545918367, 98.0)])
+        for side in ("buy", "sell"):
+            self.assertAlmostEqual(row[side]["size"] * row[side]["average_usd"], 152.5, 5)
+
+    def test_dollars_are_dollars_when_the_market_trades_in_usdt(self):
+        self.t.sources["bybit"].books = {"bybit:BTCUSDT": {"bids": [[99.0, 9]], "asks": [[100.0, 9]]}}
+        with mock.patch.object(Dollars, "worth", lambda self, unit: 0.5):
+            buy = self.t.book("BTC", usd=100)["books"][0]["buy"]
+            thin = self.t.book("BTC", usd=5000)["books"][0]["buy"]
+        self.assertEqual((thin["only"], thin["only_usd"]), (9, 450))
+        self.assertEqual((buy["size"], buy["average"], buy["average_usd"]), (2, 100, 50))
+
+    def test_when_the_book_cant_take_that_many_dollars_it_says_how_many_it_can(self):
+        buy = self.t.book("BTC", usd=500)["books"][0]["buy"]
+        self.assertEqual((buy["filled"], buy["usd"], buy["only"], buy["only_usd"]), (False, 500, 2, 204))
+        self.assertNotIn("size", buy)
 
     def test_a_published_figure_has_no_book(self):
         for kind in ("index", "official"):

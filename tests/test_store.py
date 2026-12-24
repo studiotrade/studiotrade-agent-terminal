@@ -1,6 +1,8 @@
 import os
+import sqlite3
 import stat
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -35,6 +37,44 @@ class Private(unittest.TestCase):
                 for _ in range(2):
                     self.assertEqual(Store().path, folder / "terminal.db")
             self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
+
+
+class Together(unittest.TestCase):
+    def test_a_new_one_waits_while_another_program_is_making_it(self):
+        """SQLite doesn't wait by itself for the switch that lets one program read while another writes."""
+        path = Path(tempfile.mkdtemp(dir=FOLDER.name)) / "t.db"
+        other = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+        self.addCleanup(other.close)
+        other.execute("begin immediate")
+        other.execute("create table theirs (id)")
+        done = threading.Timer(0.3, other.execute, ("commit",))
+        done.start()
+        self.addCleanup(done.join)
+        made = Store(path)
+        made.save("price", 100)
+        self.assertEqual(made.db.execute("pragma journal_mode").fetchone()[0], "wal")
+
+    def test_it_waits_ten_seconds_and_no_longer(self):
+        path = Path(tempfile.mkdtemp(dir=FOLDER.name)) / "t.db"
+        other = sqlite3.connect(path, isolation_level=None)
+        self.addCleanup(other.close)
+        other.execute("begin immediate")
+        other.execute("create table theirs (id)")
+        for times, waits in (([0, 5, 10, 10.1], 2), ([0, 10.1], 0)):
+            with self.subTest(times), mock.patch.object(store.time, "monotonic", side_effect=times), \
+                    mock.patch.object(store.time, "sleep", side_effect=[None] * 5) as sleep, \
+                    self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
+                Store(path)
+            self.assertEqual(sleep.call_count, waits)
+
+    def test_a_problem_that_waiting_cant_fix_shows_at_once(self):
+        folder = Path(tempfile.mkdtemp(dir=FOLDER.name))
+        sqlite3.connect(folder / "t.db").execute("create table theirs (id)").connection.close()
+        folder.chmod(0o500)
+        self.addCleanup(folder.chmod, 0o700)
+        with mock.patch.object(store.time, "sleep", side_effect=AssertionError("waited")), \
+                self.assertRaisesRegex(sqlite3.OperationalError, "open|readonly"):
+            Store(folder / "t.db")
 
 
 class Memory(unittest.TestCase):

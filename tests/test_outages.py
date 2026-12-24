@@ -36,8 +36,9 @@ class Outages(unittest.TestCase):
         t = one_market()
         venue, home = t.sources["bybit"], t.status()["data_folder"]
         venue.about = "An invented exchange"
-        fresh = {"source": "bybit", "about": "An invented exchange", "ready": True}
-        self.assertEqual(self.state(t), fresh)
+        fresh = {"source": "bybit", "about": "An invented exchange", "ready": None}
+        self.assertEqual(self.state(t), {
+            **fresh, "note": "Nothing has been asked of it yet, so we don't know if it works."})
         t.price("BTC")
         t.clock.now += 60
         venue.down = True

@@ -136,7 +136,7 @@ class Settings(unittest.TestCase):
             self.assertIn(f"chmod 600 {self.folder / 'config.json'}", answer["message"])
         for mode in (0o600, 0o400, 0o700):
             code, answer = self.status_with(json.dumps(INVENTED_KEYS), mode)
-            self.assertEqual((code, self.alpaca(answer)["ready"]), (0, True), oct(mode))
+            self.assertEqual((code, self.alpaca(answer)["ready"]), (0, None), oct(mode))
             self.folder.joinpath("config.json").chmod(0o600)
 
     def test_a_config_it_cant_read_is_refused_without_showing_whats_in_it(self):

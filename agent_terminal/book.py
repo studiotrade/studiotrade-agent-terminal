@@ -58,10 +58,10 @@ def _depth(terminal: "Terminal", market: Market, book: Book, size: float | None,
     row: dict = {"market": market.id, "kind": market.kind, "unit": market.unit, "time": iso(book.time),
            "age_seconds": round(max(terminal.now() - book.time, 0), 1), "bid": tidy(bids[0][0]), "ask": tidy(asks[0][0]),
            "spread_pct": round((asks[0][0] - bids[0][0]) / middle * 100, 4)}
-    want = size or (usd / (middle * worth) if usd else None)
+    want = usd or size
     for name, side in (("buy", asks), ("sell", bids)):
         if want:
-            row[name] = _fill(side, want, middle, worth)
+            row[name] = _fill(side, want, bool(usd), middle, worth)
         else:
             near = [(p, s) for p, s in side if abs(p / middle - 1) <= 0.005]
             row[f"{name}_within_half_pct_usd"] = round(sum(p * s for p, s in near) * worth)
@@ -70,16 +70,18 @@ def _depth(terminal: "Terminal", market: Market, book: Book, size: float | None,
     return row
 
 
-def _fill(side: list[tuple[float, float]], want: float, middle: float, worth: float) -> dict:
-    """Walk the book until the size is filled."""
-    left, cost, worst = want, 0.0, side[0][0]
-    for price, size in side:
-        take = min(left, size)
-        left, cost, worst = left - take, cost + take * price, price
+def _fill(side: list[tuple[float, float]], want: float, in_usd: bool, middle: float, worth: float) -> dict:
+    """Walk the book until the size is filled, or until that many dollars have changed hands."""
+    left, filled, cost = want, 0.0, 0.0
+    for price, available in side:
+        each = price * worth if in_usd else 1.0
+        take = min(left / each, available)
+        left, filled, cost = left - take * each, filled + take, cost + take * price
         if left <= want * 1e-9:
-            average = cost / want
-            return {"filled": True, "size": tidy(want), "average": tidy(average), "average_usd": tidy(average * worth),
-                    "worst": tidy(worst),
+            average = cost / filled
+            return {"filled": True, "size": tidy(filled), "average": tidy(average), "average_usd": tidy(average * worth),
+                    "worst": tidy(price),
                     "cost_pct": round(abs(average / middle - 1) * 100, 4)}
-    return {"filled": False, "size": tidy(want), "only": tidy(want - left),
+    return {"filled": False, "usd" if in_usd else "size": tidy(want), "only": tidy(filled),
+            "only_usd": tidy(cost * worth),
             "why": f"The {len(side)} best prices we can see don't hold enough. There may be more behind them."}
