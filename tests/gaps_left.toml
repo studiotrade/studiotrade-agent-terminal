@@ -108,6 +108,7 @@ breaks = [
     '''agent_terminal/sources/bybit_account.py Reader._list: `'source_error'` became `'source_error~'` #2''',
     '''agent_terminal/sources/bybit_account.py _position: `0` became `1`''',
     '''agent_terminal/sources/bybit_account.py _name: `'source_error'` became `'source_error~'`''',
+    '''agent_terminal/sources/bybit_account.py _order: without `0`''',
 ]
 
 [[left]]
