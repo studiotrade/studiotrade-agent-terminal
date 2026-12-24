@@ -4,7 +4,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from . import feed
-from .errors import TerminalError
+from .errors import TerminalError, what_broke
 from .model import Coin, Holdings, Order, Position, iso
 from .text import say, tidy
 
@@ -30,7 +30,7 @@ def portfolio(terminal: "Terminal", account: str | None) -> dict:
     except TerminalError:
         raise
     except Exception as error:
-        broke = type(error).__name__
+        broke = what_broke(error)
     raise TerminalError("bug", f"Something broke while reading the accounts: {broke}")
 
 
@@ -175,7 +175,8 @@ def _about_positions(read: dict[str, Holdings]) -> list[str]:
         warnings.append("A liquidation price can be an estimate that moves with the rest of the account. Watch "
                         "maintenance_margin_used_pct too.")
     if closing := [_where(name, position) for name, position in held if position.being_closed]:
-        warnings.append(f"Bybit is closing {', '.join(closing)} itself, to cut its own risk.")
+        warnings.append(f"Bybit is closing {', '.join(closing)} itself. It's being liquidated, or cut down to cover "
+                        "another trader's loss.")
     if any(position.is_option for _, position in held):
         warnings.append("Bybit doesn't say whether an option's delta is for one unit or the whole position, so it's passed "
                         "on as given and isn't in exposure.")
@@ -210,25 +211,38 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
     unsure: list[str] = []
     trailing: list[str] = []
     partly: list[str] = []
+    late: list[str] = []
+    limits: list[str] = []
     for name, found in read.items():
         some_orders_unread = any(part.startswith("orders") for part in found.unread)
         for held in found.positions:
-            stops = [order for order in found.orders if _stops(order, held)]
-            covered = sum(_left(order, held) for order in stops)
-            if held.is_option or held.stop or covered >= abs(held.size) * ALL_OF_IT:
+            if held.is_option:
                 continue
             where = _where(name, held)
+            stops = [order for order in found.orders if _stops(order, held)]
+            if any(_too_late(level, held) for level in (held.stop, *(order.trigger for order in stops))):
+                late.append(where)
+            if any(order.kind == "limit" for order in stops):
+                limits.append(where)
+            covered = sum(_left(order, held) for order in stops)
+            if held.stop or covered >= abs(held.size) * ALL_OF_IT:
+                continue
             if some_orders_unread:
                 unsure.append(where)
             elif stops:
-                partly.append(f"The stops waiting for {where} only cover {covered:.10g} of {abs(held.size):.10g}, as far "
-                              "as we can tell. Nothing covers the rest.")
+                partly.append(f"The stops waiting for {where} only cover {covered:.15g} of {abs(held.size):.15g}, as far "
+                              "as we can tell. No other fixed stop covers the rest.")
             elif not held.trailing_stop_distance:
                 none.append(where)
             if held.trailing_stop_distance:
                 trailing.append(f"{where} has a trailing stop, but we can't tell whether it has started. Until it does, "
                                 "nothing stops a loss.")
     warnings = [*partly, *trailing]
+    if late:
+        warnings.append(f"A stop for {', '.join(late)} is at or past the liquidation price, so Bybit could close it first.")
+    if limits:
+        warnings.append(f"A stop for {', '.join(limits)} turns into a limit order when it goes off, so it may not fill if "
+                        "the price moves fast.")
     if none:
         warnings.append(f"No stop was found for {', '.join(none)}: none is attached, and no waiting order that only closes "
                         "it would act as one. That may be what was wanted.")
@@ -244,6 +258,11 @@ def _stops(order: Order, held: Position) -> bool:
     return bool(order.market == held.market and order.side == closing and order.only_closes and not order.triggered and (
         order.trigger_type == "stop_loss"
         or (order.trigger_type in ("conditional", "other") and order.triggers_when == losing)))
+
+
+def _too_late(level: float | None, held: Position) -> bool:
+    return level is not None and held.liquidation is not None and (
+        level <= held.liquidation if held.size > 0 else level >= held.liquidation)
 
 
 def _left(order: Order, held: Position) -> float:

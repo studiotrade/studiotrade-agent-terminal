@@ -31,9 +31,9 @@ class Base(unittest.TestCase):
     def read(self, settings=None, name="main"):
         return bybit_source(self.exchange, settings).holdings(name)
 
-    def refused(self, says, settings=None, code=None):
+    def refused(self, says, settings=None, code=None, name="main"):
         with self.assertRaises(TerminalError) as caught:
-            self.read(settings)
+            self.read(settings, name)
         self.assertEqual(caught.exception.code, code or caught.exception.code)
         self.assertIn(says, str(caught.exception))
         for secret in PRIVATE:
@@ -113,15 +113,17 @@ class Settings(Base):
             self.assertEqual(bybit.Source(settings, self.exchange).accounts(), names)
 
     def test_a_key_put_where_a_name_belongs_isnt_repeated(self):
-        settings = {"accounts": {**SETTINGS["accounts"], KEY: SECRET, UID: None}}
-        self.assertEqual(bybit.Source(settings, self.exchange).accounts(), ["main", "number 2", "number 3"])
+        settings = {"accounts": {**SETTINGS["accounts"], KEY: SECRET, UID: None, SECRET: {"key": KEY, "uid": UID}}}
+        self.assertEqual(bybit.Source(settings, self.exchange).accounts(),
+                         ["main", *(f"number {place} in the settings file" for place in (2, 3, 4))])
 
     def test_an_account_with_something_missing_isnt_asked_about(self):
         good = SETTINGS["accounts"]["main"]
         for bad in ({}, {**good, "key": ""}, {**good, "secret": None}, {**good, "secret": ""},
                     {**good, "secret": 5}, {"key": KEY, "secret": SECRET},
                     {**good, "uid": ""}, {**good, "uid": True}, {**good, "uid": f"x{UID}"}, {**good, "key": 5}):
-            self.refused("needs a key, a secret and a uid", {"accounts": {"main": bad}}, code="bad_config")
+            self.refused("needs a key, a secret and a uid", {"accounts": {"main": bad}}, code="bad_config",
+                         name="number 1 in the settings file")
         self.assertEqual(self.exchange.asked, [])
 
     def test_a_uid_can_be_written_as_a_number(self):

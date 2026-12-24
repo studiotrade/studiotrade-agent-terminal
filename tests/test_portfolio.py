@@ -284,7 +284,7 @@ class Stops(Base):
             stop = order(**{**STOP, "qty": size, "cumExecQty": filled, "stopOrderType": type_})
             self.exchange.orders = {"USDT": [stop]}
             self.warned(self.ask(), "The stops waiting for bybit:BTCUSDT short (main) only cover 0.3 of 1, as far as we can "
-                                    "tell. Nothing covers the rest.")
+                                    "tell. No other fixed stop covers the rest.")
             self.exchange.orders = {"USDT": [{**stop, "orderId": str(n)} for n in range(4)]}
             self.not_warned(self.ask(), "only cover", "No stop")
 
@@ -328,6 +328,36 @@ class Stops(Base):
                             f"Bybit gives no liquidation price for bybit:BTCUSDT {named} (main).",
                             "A liquidation price can be an estimate")
 
+    def test_a_stop_past_the_liquidation_price_may_come_too_late(self):
+        says = "is at or past the liquidation price, so Bybit could close it first"
+        for side, other, moves, stop, late in (("Sell", "Buy", 1, "95000", True), ("Sell", "Buy", 1, "94000", False),
+                                                 ("Buy", "Sell", 2, "95000", True), ("Buy", "Sell", 2, "96000", False)):
+            waiting = order(**{**STOP, "side": other, "triggerDirection": moves, "triggerPrice": stop})
+            for attached, orders in ((stop, []), ("", [waiting])):
+                self.exchange.positions = {"USDT": [position(side=side, stopLoss=attached)]}
+                self.exchange.orders = {"USDT": orders}
+                (self.warned if late else self.not_warned)(self.ask(), says)
+        self.exchange.positions = {"USDT": [position(liqPrice="")]}
+        self.not_warned(self.ask(), says)
+        self.exchange.positions = {"USDT": [position(stopLoss="99000"), position("TSLAUSDT", stopLoss="99000")]}
+        self.warned(self.ask(), "A stop for bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) is at or past")
+
+    def test_a_stop_with_a_limit_may_not_fill(self):
+        says = "turns into a limit order when it goes off, so it may not fill if the price moves fast"
+        for kind, attached, price, warned in (("Limit", "", "73100", True), ("Limit", "73000", "73100", True),
+                                              ("Market", "", "0", False)):
+            self.exchange.positions = {"USDT": [position(stopLoss=attached)]}
+            self.exchange.orders = {"USDT": [order(**{**STOP, "orderType": kind, "price": price})]}
+            (self.warned if warned else self.not_warned)(self.ask(), says)
+        self.exchange.positions["USDT"].append(position("TSLAUSDT"))
+        self.exchange.orders["USDT"] = [order(name, **{**STOP, "orderType": "Limit"}) for name in ("BTCUSDT", "TSLAUSDT")]
+        self.warned(self.ask(), "A stop for bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) turns into")
+
+    def test_a_big_position_is_written_out(self):
+        self.exchange.positions = {"USDT": [position(stopLoss="", size="33333333333")]}
+        self.exchange.orders = {"USDT": [order(**{**STOP, "qty": "11111111111.5"})]}
+        self.warned(self.ask(), "only cover 11111111111.5 of 33333333333,")
+
     def test_another_accounts_stop_doesnt_count(self):
         self.exchange.positions = {"USDT": [position(stopLoss="")]}
         self.exchange.orders = {"USDT": [order(**STOP)]}
@@ -349,7 +379,8 @@ class Stops(Base):
 
     def test_a_position_bybit_is_closing_itself(self):
         self.exchange.positions = {"USDT": [position(), position("TSLAUSDT", positionStatus="Liq")]}
-        self.warned(self.ask(), "Bybit is closing bybit:TSLAUSDT short (main) itself, to cut its own risk.")
+        self.warned(self.ask(), "Bybit is closing bybit:TSLAUSDT short (main) itself. It's being liquidated, or cut down "
+                                "to cover another trader's loss.")
         self.exchange.positions = {"USDT": [position(positionStatus="Adl")]}
         self.warned(self.ask(), "Bybit is closing bybit:BTCUSDT short (main) itself")
         self.exchange.positions = {"USDT": [position(positionStatus="Adl"), position("TSLAUSDT", positionStatus="Liq")]}

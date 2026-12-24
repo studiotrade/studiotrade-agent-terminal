@@ -7,9 +7,9 @@ as long as no other source has its name.
 
 import importlib.util
 import pkgutil
-import traceback
 from pathlib import Path
 
+from ..errors import what_broke
 from .base import Source
 
 PARTS = ("base", "bybit_account")
@@ -37,12 +37,5 @@ def load_sources(config: dict, extra: Path | None = None) -> tuple[dict[str, Sou
             else:
                 sources[source.name] = source
         except Exception as error:
-            broken.append({"source": name, "file": str(path), "problem": _what_broke(error, path)})
+            broken.append({"source": name, "file": str(path), "problem": what_broke(error, path)})
     return sources, broken
-
-
-def _what_broke(error: Exception, path: Path) -> str:
-    """Never the error's own words, because they could quote a key from the settings, and status shows this."""
-    lines = [step.lineno for step in traceback.extract_tb(error.__traceback__) if step.filename == str(path)]
-    line = error.lineno if isinstance(error, SyntaxError) else lines[-1] if lines else None
-    return type(error).__name__ + (f" on line {line}" if line else "")

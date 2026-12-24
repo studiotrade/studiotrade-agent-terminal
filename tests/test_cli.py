@@ -44,9 +44,10 @@ class CommandLine(unittest.TestCase):
         self.assertEqual((code, json.loads(shown)["rule"]), (0, "above 110.0"))
         code, shown = run("watch remove --id 2", t)
         self.assertEqual((code, json.loads(shown)), (1, {"error": "not_found", "message": "No active watch 2"}))
-        with mock.patch.object(t, "price", side_effect=KeyError("price")):
+        with mock.patch.object(t, "price", side_effect=KeyError("FAKEKEY")):
             code, shown = run("price BTC", t)
-        self.assertEqual((code, json.loads(shown)), (1, {"error": "bug", "message": "Something broke: KeyError: 'price'"}))
+        self.assertEqual((code, json.loads(shown)["error"]), (1, "bug"))
+        self.assertRegex(json.loads(shown)["message"], r"^Something broke: KeyError in commands\.py on line \d+$")
         with mock.patch.object(t, "price", side_effect=KeyboardInterrupt):
             self.assertEqual(run("price BTC", t), (130, ""))
 

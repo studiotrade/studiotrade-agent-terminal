@@ -100,6 +100,7 @@ breaks = [
     '''agent_terminal/watch.py Looks._look: `if market` is always True''',
     '''agent_terminal/portfolio.py _stops: `held.size > 0` became `held.size >= 0`''',
     '''agent_terminal/portfolio.py _where: `held.size > 0` became `held.size >= 0`''',
+    '''agent_terminal/portfolio.py _too_late: `held.size > 0` became `held.size >= 0`''',
     '''agent_terminal/portfolio.py _about_stops: `covered >= abs(held.size) * ALL_OF_IT` became `covered > abs(held.size) * ALL_OF_IT`''',
     '''agent_terminal/sources/bybit_account.py top: `'Held'` became `'Held~'`''',
     '''agent_terminal/sources/bybit_account.py Reader._ask: `'%'` became `'%~'`''',

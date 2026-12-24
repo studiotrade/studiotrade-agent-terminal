@@ -14,7 +14,8 @@ from unittest import mock
 
 from agent_terminal import cli, mcp, net, service
 from agent_terminal.commands import COMMANDS, Command
-from agent_terminal.errors import TerminalError
+from agent_terminal.errors import TerminalError, what_broke
+from agent_terminal.portfolio import portfolio
 from agent_terminal.sources import bybit_account, load_sources
 
 from . import live
@@ -86,8 +87,13 @@ class Nowhere(unittest.TestCase):
             for where, shown in self.everything_shown(account_terminal(self.exchange, {"accounts": {"main": wrong}})):
                 self.clean(shown, (where, wrong))
 
+    def test_it_says_where_our_own_code_broke(self):
+        with self.assertRaisesRegex(TerminalError, r"reading the accounts: AttributeError in feed\.py on line \d+$"):
+            portfolio(None, None)
+        self.assertEqual(what_broke(ValueError(PLANTED)), "ValueError")
+
     def test_when_our_own_code_breaks(self):
-        """The rest of the terminal prints what an unexpected error says, so this one has to say nothing."""
+        """Only the kind of error and the line it came through are shown, never what it says."""
         for place in ("_exposure", "_warnings", "_account"):
             with mock.patch(f"agent_terminal.portfolio.{place}", side_effect=ValueError(PLANTED)):
                 for where, shown in self.everything_shown(account_terminal(self.exchange)):

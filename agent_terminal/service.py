@@ -15,7 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from . import watch
 from .commands import COMMANDS
-from .errors import TerminalError
+from .errors import TerminalError, what_broke
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -65,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
         except TerminalError as error:
             self._send(400, error.as_dict())
         except Exception as error:
-            self._send(500, {"error": "bug", "message": f"Something broke: {type(error).__name__}: {error}"})
+            self._send(500, {"error": "bug", "message": f"Something broke: {what_broke(error)}"})
 
     def _send(self, code: int, body: dict) -> None:
         """An alert that can't be handed over, because whoever asked has gone, is kept for whoever waits next."""
