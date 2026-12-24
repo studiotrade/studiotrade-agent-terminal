@@ -34,7 +34,8 @@ SPOT_PAID_IN = ("USDT", "USDC", "EUR", "BTC", "ETH", "SOL")
 SIGNS, SIDES = {"Buy": 1, "Sell": -1}, {"Buy": "buy", "Sell": "sell"}
 KINDS = {"Limit": "limit", "Market": "market"}
 TRIGGERS = {"": None, "UNKNOWN": None, "Stop": "conditional", "StopLoss": "stop_loss", "PartialStopLoss": "stop_loss",
-            "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop"}
+            "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop",
+            "MmRateClose": "margin_rate"}
 TRIGGER_PRICES = {"LastPrice": "last", "MarkPrice": "mark", "IndexPrice": "index"}
 DIRECTIONS = {1: "price_rises", 2: "price_falls"}
 HEDGE_SIDES: dict[Any, str] = {0: "", 1: "long", 2: "short"}

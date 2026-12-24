@@ -388,6 +388,40 @@ class Stops(Base):
         self.exchange.positions = {"USDT": [position(trailingStop="500")]}
         self.not_warned(self.ask(), "has a trailing stop")
 
+    def test_one_that_goes_by_the_margin_rate_is_mentioned_but_isnt_a_stop(self):
+        """Bybit closes the position when the account's maintenance margin reaches a rate the person chose."""
+        says = ("An order waiting for bybit:BTCUSDT short (main) closes it when the account's maintenance margin reaches a "
+                "chosen rate. It doesn't go by the price, so it isn't counted as a stop.")
+        by_rate = {**STOP, "stopOrderType": "MmRateClose", "triggerPrice": "", "triggerDirection": 0}
+        self.exchange.orders = {"USDT": [order(**by_rate)]}
+        self.exchange.positions = {"USDT": [position(stopLoss="")]}
+        answer = self.ask()
+        self.assertEqual((answer["orders"][0]["trigger_type"], answer["orders"][0]["trigger"]), ("margin_rate", None))
+        self.warned(answer, self.NONE, says)
+        self.exchange.orders["USDT"].append(order(**{**STOP, "triggerDirection": 2, "orderId": "2"}))
+        self.warned(self.ask(), says)
+        for more in ({"side": "Sell"}, {"orderStatus": "New"}, {"reduceOnly": False}, {"symbol": "BTCPERP"}):
+            self.exchange.orders = {"USDT": [order(**by_rate | more)]}
+            self.not_warned(self.ask(), "chosen rate")
+        self.exchange.orders = {"USDT": [order(**by_rate)]}
+        self.exchange.positions = {"USDT": [position()]}
+        self.not_warned(self.ask(), "chosen rate")
+        names = ("BTCUSDT", "TSLAUSDT")
+        self.exchange.positions = {"USDT": [position(name, stopLoss="") for name in names]}
+        self.exchange.orders = {"USDT": [order(name, **by_rate) for name in names]}
+        self.warned(self.ask(), "waiting for bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) closes it when")
+
+    def test_an_attached_stop_covers_no_more_than_the_stops_that_are_waiting(self):
+        """The one on the position doesn't say how much it's for."""
+        self.exchange.positions = {"USDT": [position(size="1")]}
+        for size, warned in (("0.3", True), ("1", False), ("0", False)):
+            self.exchange.orders = {"USDT": [order(**{**STOP, "qty": size, "stopOrderType": "PartialStopLoss"})]}
+            (self.warned if warned else self.not_warned)(
+                self.ask(), "The stops waiting for bybit:BTCUSDT short (main) only cover 0.3 of 1")
+        for orders in ([], [order(**{**STOP, "qty": "0.3", "stopOrderType": "TakeProfit"})]):
+            self.exchange.orders = {"USDT": orders}
+            self.not_warned(self.ask(), "only cover", "No stop")
+
     def test_a_long_and_a_short_in_one_market_are_told_apart(self):
         long, short = position(side="Buy", positionIdx=1), position(positionIdx=2)
         for bare, covered, named in ((long, short, "long"), (short, long, "short")):

@@ -231,13 +231,15 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
     late: list[str] = []
     limits: list[str] = []
     not_by_mark: list[str] = []
+    by_margin: list[str] = []
     for name, found in read.items():
         some_orders_unread = any(part.startswith("orders") for part in found.unread)
         for held in found.positions:
             if held.is_option:
                 continue
             where = _where(name, held)
-            stops = [order for order in found.orders if _stops(order, held)]
+            closing = [order for order in found.orders if _closes(order, held)]
+            stops = [order for order in closing if _stops(order, held)]
             if any(_too_late(level, held) for level in (held.stop, *(order.trigger for order in stops))):
                 late.append(where)
             if any(order.kind == "limit" for order in stops):
@@ -246,8 +248,10 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
                 not_by_mark.append(where)
             sizes = [_left(order, held) for order in stops]
             covered = sum(size or 0 for size in sizes)
-            if held.stop or covered >= abs(held.size) * ALL_OF_IT:
+            if (held.stop and not stops) or covered >= abs(held.size) * ALL_OF_IT:
                 continue
+            if any(order.trigger_type == "margin_rate" for order in closing):
+                by_margin.append(where)
             rest = ("Some orders couldn't be read, so we don't know about the rest." if some_orders_unread else
                     "No other fixed stop covers the rest.")
             if None in sizes:
@@ -277,21 +281,29 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
     if none:
         warnings.append(f"No stop was found for {', '.join(none)}: none is attached, and no waiting order that only closes "
                         "it would act as one. That may be what was wanted.")
+    if by_margin:
+        warnings.append(f"An order waiting for {', '.join(by_margin)} closes it when the account's maintenance margin "
+                        "reaches a chosen rate. It doesn't go by the price, so it isn't counted as a stop.")
     if unsure:
         warnings.append(f"No stop is attached to {', '.join(unsure)}, and not all of its account's orders could be read, so "
                         "we don't know whether one is waiting.")
     return warnings
 
 
+def _closes(order: Order, held: Position) -> bool:
+    """Whether an order is waiting to close a position. One that has gone off is only an ordinary order."""
+    return bool(order.market == held.market and order.side == ("sell" if held.is_long else "buy") and order.only_closes
+                and order.untriggered)
+
+
 def _stops(order: Order, held: Position) -> bool:
-    """Whether an order is sure to close a position that's losing. One that has gone off is only an ordinary order.
+    """Whether an order that closes a position is sure to do it when it's losing.
 
     One that's called a stop loss may come without a direction. One of a type we don't know never counts.
     """
-    closing, losing = ("sell", "price_falls") if held.is_long else ("buy", "price_rises")
+    losing = "price_falls" if held.is_long else "price_rises"
     goes_off: dict[str | None, tuple] = {"stop_loss": (losing, None), "conditional": (losing,)}
-    return bool(order.market == held.market and order.side == closing and order.only_closes and order.untriggered
-                and order.triggers_when in goes_off.get(order.trigger_type, ()))
+    return order.triggers_when in goes_off.get(order.trigger_type, ())
 
 
 def _too_late(level: float | None, held: Position) -> bool:

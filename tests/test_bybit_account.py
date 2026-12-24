@@ -267,7 +267,8 @@ class Orders(Base):
         for theirs, direction, ours, when in (
                 ("PartialStopLoss", 2, "stop_loss", "price_falls"), ("TakeProfit", 1, "take_profit", "price_rises"),
                 ("PartialTakeProfit", 1, "take_profit", "price_rises"), ("TrailingStop", 2, "trailing_stop", "price_falls"),
-                ("Stop", 0, "conditional", None), (PLANTED, 0, "other", None), ("", 0, None, None),
+                ("Stop", 0, "conditional", None), ("MmRateClose", 0, "margin_rate", None),
+                (PLANTED, 0, "other", None), ("", 0, None, None),
                 (None, None, None, None)):
             found = self.one_order(stopOrderType=theirs, triggerDirection=direction)
             self.assertEqual((found.trigger_type, found.triggers_when), (ours, when), theirs)
