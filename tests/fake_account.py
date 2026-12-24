@@ -22,11 +22,11 @@ def listing(symbol, coin, quoted="USDT", **more):
 
 PUBLIC = {
     "linear": [listing("BTCUSDT", "BTC"), listing("BTCPERP", "BTC", "USDC"), listing("1000PEPEUSDT", "1000PEPE"),
-               listing("SHIB1000USDT", "SHIB1000"),
+               listing("SHIB1000USDT", "SHIB1000"), listing("USDEUSDT", "USDE"),
                listing("TSLAUSDT", "TSLA", symbolType="stock", underlyingTicker="TSLA", marketRegion="US")],
     "spot": [listing("BTCUSDT", "BTC"), listing("PEPEUSDT", "PEPE"), listing("SHIBUSDT", "SHIB"),
              listing("ETHUSDC", "ETH", "USDC"),
-             listing("USDCUSDT", "USDC"),
+             listing("USDCUSDT", "USDC"), listing("USDEUSDT", "USDE"),
              listing("TSLAXUSDT", "TSLAX", symbolType="xstocks", xstockMultiplier="1.25")]}
 
 

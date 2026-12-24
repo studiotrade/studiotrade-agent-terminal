@@ -12,13 +12,17 @@ from agent_terminal.sources.bybit_account import BALANCES, FUNDING, KEY_INFO, OR
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal
 
-from .fake_account import READ_AT, SETTINGS, TWO_ACCOUNTS, Exchange, bybit_source, coin, order, position
+from .fake_account import PUBLIC, READ_AT, SETTINGS, TWO_ACCOUNTS, Exchange, bybit_source, coin, order, position
 from .fakes import FOLDER, NIGHT, Clock
 
 
 def account_terminal(exchange, settings=None):
     store = Store(Path(mkdtemp(dir=FOLDER.name)) / "t.db")
     return Terminal({"bybit": bybit_source(exchange, settings)}, store, Clock(NIGHT))
+
+
+def page_of(*rows):
+    return {"retCode": 0, "time": READ_AT * 1000, "result": {"list": [*rows], "nextPageCursor": ""}}
 
 
 OPTION = "BTC-29JAN27-80000-C-USDT"
@@ -181,6 +185,25 @@ class WhatIsHeld(Base):
             self.exchange.wallet["coin"] = [coin(name, "5", "5")]
             answer = self.ask()
             self.assertEqual((answer["exposure"], len(answer["warnings"])), ([], 1), name)
+
+    def test_a_dollar_coin_with_a_position_on_it_is_exposure(self):
+        self.exchange.wallet["coin"] = [coin("USDE", "10000", "10000"), coin("USDT", "5", "5")]
+        self.exchange.positions = {"USDT": [position("USDEUSDT", size="10000", markPrice="1")]}
+        row = {"asset": "crypto:USDE", "long_usd": 10000, "short_usd": -10000, "net_usd": 0, "options_not_counted": []}
+        self.assertEqual(self.ask()["exposure"], [row])
+        self.exchange.trouble = {
+            POSITIONS: lambda _: None if self.exchange.signed_by == "OTHERKEY" else page_of(),
+            BALANCES: lambda _: {**page_of(), "result": {"list": [{**self.exchange.wallet, "coin": []}]}}
+            if self.exchange.signed_by == "OTHERKEY" else None}
+        self.assertEqual(self.ask(TWO_ACCOUNTS)["exposure"], [row], "the position is in another account")
+
+    def test_a_dollar_coin_isnt_dropped_when_only_its_position_can_be_matched(self):
+        self.exchange.public = {**PUBLIC, "spot": []}
+        self.exchange.wallet["coin"] = [coin("USDE", "9", "9")]
+        self.exchange.positions = {"USDT": [position("USDEUSDT", size="9", markPrice="1")]}
+        answer = self.ask()
+        self.assertEqual([(row["asset"], row["net_usd"]) for row in answer["exposure"]], [("USDE", 9), ("crypto:USDE", -9)])
+        self.warned(answer, "may belong with another row: USDE.")
 
     def test_every_option_is_named_beside_its_asset(self):
         names = [f"BTC-29JAN27-{strike}-C-USDT" for strike in (90000, 80000, 70000, 60000)]
@@ -522,8 +545,7 @@ class Stops(Base):
     def test_another_accounts_stop_doesnt_count(self):
         self.exchange.positions = {"USDT": [position(stopLoss="")]}
         self.exchange.orders = {"USDT": [order(**STOP)]}
-        self.exchange.trouble = {ORDERS: lambda given: None if self.exchange.signed_by == "OTHERKEY" else {
-            "retCode": 0, "time": READ_AT * 1000, "result": {"list": [], "nextPageCursor": ""}}}
+        self.exchange.trouble = {ORDERS: lambda given: None if self.exchange.signed_by == "OTHERKEY" else page_of()}
         self.warned(self.ask(TWO_ACCOUNTS), self.NONE)
 
     def test_an_option_isnt_expected_to_have_one(self):

@@ -1,5 +1,6 @@
 """What the person's own accounts hold right now, and what that adds up to."""
 
+from collections.abc import Collection
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -129,8 +130,11 @@ def _sum(values: list[float | None]) -> float | None:
     return round(sum(known), 2) if len(known) == len(values) else None
 
 
-def _in_exposure(found: Holdings) -> list[Coin]:
-    return [coin for coin in found.coins or [] if coin.coin not in DOLLAR_COINS and coin.amount != 0]
+def _in_exposure(read: Collection[Holdings]) -> list[Coin]:
+    """A dollar coin only counts if there's a position on it, because without the coin that would look one-sided."""
+    positions_on = {_asset(held) for found in read for held in found.positions}
+    return [coin for found in read for coin in found.coins or [] if coin.amount != 0
+            and (coin.coin not in DOLLAR_COINS or positions_on & {coin.asset, f"crypto:{coin.coin}"})]
 
 
 def _exposure(read: list[Holdings], failed: bool) -> list[dict]:
@@ -143,9 +147,9 @@ def _exposure(read: list[Holdings], failed: bool) -> list[dict]:
     net_is_known = not failed and not any(part == "balances" or part.startswith("positions") for part in unread - {OPTIONS})
     worth: dict[str, list[float | None]] = {}
     options: dict[str, list[str]] = {}
+    for coin in _in_exposure(read):
+        worth.setdefault(_asset(coin), []).append(coin.worth_usd)
     for found in read:
-        for coin in _in_exposure(found):
-            worth.setdefault(_asset(coin), []).append(coin.worth_usd)
         for held in found.positions:
             if held.is_option:
                 options.setdefault(_asset(held), []).append(held.market)
@@ -214,7 +218,7 @@ def _about_names(read: dict[str, Holdings]) -> list[str]:
     contracts: list[Position | Order] = []
     for found in read.values():
         contracts += [*found.positions, *found.orders]
-    coins = [coin for found in read.values() for coin in _in_exposure(found)]
+    coins = _in_exposure(read.values())
     warnings = []
     if any(_units(held) for held in contracts):
         warnings.append("Where units is shown, the venue trades in bundles of that many. Sizes and prices here are for one.")
