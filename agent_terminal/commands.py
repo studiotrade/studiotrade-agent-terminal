@@ -122,7 +122,7 @@ COMMANDS = {command.name: command for command in [
              Arg("around", float, "Show lines near this level instead")],
             lambda t, target, by, pays_on, lines, around: t.odds(target, by, pays_on, lines, around)),
     Command("portfolio", "What the person's own Bybit accounts hold right now: worth, coins, positions, options, waiting "
-                         "orders and exposure. It can only read.",
+                         "orders and exposure. A negative size is a short. It can only read.",
             [Arg("account", str, "Only this account, by its name in the settings")],
             lambda t, account: t.portfolio(account), private=True),
     Command("watch", "Wait for a price. Add a watch, then call wait: it returns when the level is crossed "
