@@ -14,7 +14,7 @@ from typing import IO, TYPE_CHECKING, Any
 
 from . import watch
 from .commands import COMMANDS
-from .errors import TerminalError
+from .errors import TerminalError, what_broke
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -87,7 +87,7 @@ def _result(terminal: "Terminal", method: str, params: dict) -> dict | tuple[int
     except TerminalError as error:
         body, failed = error.as_dict(), True
     except Exception as error:
-        body, failed = {"error": "bug", "message": f"Something broke: {type(error).__name__}: {error}"}, True
+        body, failed = {"error": "bug", "message": f"Something broke: {what_broke(error)}"}, True
     return {"content": [{"type": "text", "text": json.dumps(body)}], "isError": failed}
 
 

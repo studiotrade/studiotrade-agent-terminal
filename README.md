@@ -71,11 +71,24 @@ from agent_terminal import Terminal
 answer = Terminal().price("TSLA")
 ```
 
-While `agent-terminal serve` is running, other programs on your computer can ask it too, at `http://127.0.0.1:8125/v1/price?target=TSLA`. There's no password, so any program or person using that computer can read it, change your watches and take your alerts. Only run it on a computer that's just yours.
+While `agent-terminal serve` is running, other programs on your computer can ask it too, at `http://127.0.0.1:8125/v1/price?target=TSLA`. There's no password, so any program or person using that computer can read prices from it, change your watches and take your alerts. It never answers `portfolio`. Only run it on a computer that's just yours.
 
 ### Real share prices
 
 Prices for the actual US shares come from [Alpaca](https://alpaca.markets), which needs a free key. You can open a paper trading account there with only an email address, and it can't touch real money. Your agent can tell you where to put the key. Please don't paste it into a chat.
+
+### Your own Bybit account
+
+`portfolio` shows what you hold and which orders are waiting. Positions are linked to assets, so a bitcoin perpetual, an inverse contract and the coins themselves add up to one figure. Options are listed beside it with their delta, and aren't added in.
+
+1. Make an API key on Bybit that's read-only. Any other kind is refused.
+2. Put it in `~/.agent-terminal/config.json` yourself. `uid` is your account number, and you can add more than one account. Please don't paste a key into a chat.
+
+   ```json
+   {"bybit": {"accounts": {"main": {"key": "...", "secret": "...", "uid": "12345678"}}}}
+   ```
+
+3. Run `chmod 600 ~/.agent-terminal/config.json`.
 
 ## What it can do today
 
@@ -88,12 +101,13 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | `ratio` | One price divided by another, now and over time |
 | `options` | Every expiry at a glance, or the prices, volatility and Greeks for one |
 | `odds` | The odds of a price touching a level or ending beyond it, next to what options say |
+| `portfolio` | What your own Bybit accounts hold: worth, coins, positions, options, waiting orders and exposure |
 | `watch` | Wakes your agent when a price crosses a level, or when the data stops |
 | `status` | What's set up, what's failing, and whether the US market is open |
 
 | Source | What it covers | Account |
 | --- | --- | --- |
-| Bybit | Crypto, stocks, commodities and currencies, plus options and what it costs to borrow | None |
+| Bybit | Crypto, stocks, commodities and currencies, plus options and what it costs to borrow | None, except for `portfolio` |
 | Hyperliquid | Crypto, both perpetuals and spot. Perpetuals on stocks, commodities, currencies, indices and Treasury yields | None |
 | Coinbase | Crypto in dollars | None |
 | Deribit | Crypto, both perpetuals and spot. Perpetuals on stocks and commodities, options on crypto, and its volatility indexes | None |
@@ -104,16 +118,18 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 | New York Fed | The Fed's target rate, overnight dollar rates (EFFR and SOFR) and reverse repo, once each business day | None |
 | Bank for International Settlements | The main interest rate of nearly 40 central banks, about a week late | None |
 
-Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and Kalshi. Your own positions are next, then decentralized exchanges.
+Options come from Bybit and Deribit, and odds from Hyperliquid, Polymarket and Kalshi. Decentralized exchanges are next.
 
 ## Is it safe?
 
 These promises cover the sources that come with it, not ones you add.
 
-- **It can't trade.** There's no code in it that places an order. It also refuses Alpaca keys for real-money accounts.
+- **It can't trade.** There's no code in it that places an order. It also refuses Alpaca keys for real-money accounts, and Bybit keys that can do more than read.
 - **There are no outside packages.** It only uses Python's own code, so there's nobody else's to trust.
 - **It stays on your computer.** There's no Studiotrade server and no tracking. It only talks to the sources above.
-- **You can add your own sources.** Those run with full access to your computer, so only add code you've read.
+- **Your account stays private.** Before each read, it asks Bybit what the key can do and whose it is. It doesn't save anything about your account, and it never repeats Bybit's own error messages, because they can contain your account number. The answer does stay in your agent's chat.
+- **Your agent could open the settings file.** It runs as you, so nothing stops it. The skill tells it not to, and a read-only key limits the harm.
+- **You can add your own sources.** Those run with full access to your computer, including your keys, so only add code you've read.
 
 ## What to watch out for
 

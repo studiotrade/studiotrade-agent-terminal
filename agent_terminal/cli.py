@@ -5,7 +5,7 @@ from typing import Any, NoReturn
 
 from . import __version__, mcp, service, watch
 from .commands import COMMANDS
-from .errors import TerminalError
+from .errors import TerminalError, what_broke
 from .terminal import Terminal
 
 
@@ -62,7 +62,7 @@ def main() -> int:
         print(json.dumps(error.as_dict(), indent=2))
         return 1
     except Exception as error:
-        print(json.dumps({"error": "bug", "message": f"Something broke: {type(error).__name__}: {error}"}, indent=2))
+        print(json.dumps({"error": "bug", "message": f"Something broke: {what_broke(error)}"}, indent=2))
         return 1
     except KeyboardInterrupt:
         return 130

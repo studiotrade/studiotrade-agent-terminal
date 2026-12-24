@@ -7,7 +7,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
-from . import book, feed, history, odds, options, prices, ratio, watch
+from . import book, feed, history, odds, options, portfolio, prices, ratio, watch
 from .catalog import Catalog
 from .errors import ANSWERED, NEVER_ASKED, TerminalError
 from .hours import us_session
@@ -26,7 +26,8 @@ def load_config() -> dict:
     try:
         return json.loads(path.read_text())
     except ValueError as error:
-        raise TerminalError("bad_config", f"{path} isn't valid JSON: {error}") from None
+        problem = str(error)
+    raise TerminalError("bad_config", f"{path} isn't valid JSON: {problem}")
 
 
 class Terminal:
@@ -67,6 +68,10 @@ class Terminal:
              around: float | None = None) -> dict:
         """What people are betting the price will touch, or where it will end up, beside what options say."""
         return odds.odds(self, target, by, pays_on, lines, around)
+
+    def portfolio(self, account: str | None = None) -> dict:
+        """What the person's own accounts hold right now."""
+        return portfolio.portfolio(self, account)
 
     def status(self) -> dict:
         """What's connected, and what's old or broken."""

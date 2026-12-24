@@ -79,7 +79,14 @@ class Web(unittest.TestCase):
         self.assertEqual(self.refused("GET", "/v1/watch?action=list", says="POST"), (405, "use_post"))
         self.assertEqual(self.refused("GET", "/v1/price?target=NOPE", says="NOPE"), (400, "not_found"))
         with mock.patch.object(self.server.RequestHandlerClass.terminal, "price", side_effect=KeyError("price")):
-            self.assertEqual(self.refused("GET", "/v1/price?target=BTC", says="KeyError: 'price'"), (500, "bug"))
+            self.assertEqual(self.refused("GET", "/v1/price?target=BTC", says="KeyError in commands.py on"), (500, "bug"))
+
+    def test_an_add_on_that_quotes_its_settings_later_on_is_only_quoted_by_type(self):
+        """Any program on the computer can ask this server, and the words of an error could hold a key."""
+        for error, kind in ((ValueError("key: FAKEKEY"), "ValueError"), (SyntaxError("FAKEKEY"), "SyntaxError")):
+            with mock.patch.object(self.server.RequestHandlerClass.terminal, "price", side_effect=error):
+                message = self.ask("GET", "/v1/price?target=BTC")[1]["message"]
+            self.assertRegex(message, rf"^Something broke: {kind} in commands\.py on line \d+$")
 
     def test_bad_requests_say_why(self):
         self.assertIn("target is missing", self.ask("GET", "/v1/price")[1]["message"])

@@ -55,6 +55,10 @@ class Catalog:
         return self._markets_from([source for source in self.terminal.sources.values()
                                    if source.trades_usdt_for_dollars == usual])
 
+    def listed_on(self, name: str) -> dict[str, Market]:
+        """One source's own list, by id. If it can't be had, `problems` says so."""
+        return {market.id: market for market in self._markets_on(self.terminal.sources[name])}
+
     def _markets_from(self, sources: list[Source]) -> list[Market]:
         """Asked all at once, and not in a pool, because Python waits for a pool before a program can end."""
         usable = [source for source in sources if not source.problem()]

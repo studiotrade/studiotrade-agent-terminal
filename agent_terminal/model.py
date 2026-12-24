@@ -278,6 +278,86 @@ class Question:
     lines: list[Line]
 
 
+@dataclass(kw_only=True)
+class Coin:
+    """What an account has of one coin. It's negative when more is owed than held.
+
+    `listed_as` names markets that are on the same asset, best first. `feed` finds the asset from them, here and below.
+    """
+
+    coin: str
+    amount: float | None
+    worth_usd: float | None = None
+    listed_as: tuple[str, ...] = ()
+    asset: str = ""
+
+
+@dataclass(kw_only=True)
+class Position:
+    """One open position. `size` and `worth_usd` are negative for a short. An empty `size_in` means units of the asset.
+
+    `stop` and `take_profit` are the ones attached to it. `delta` is the venue's own figure.
+    """
+
+    market: str
+    listed_as: tuple[str, ...]
+    size: float
+    size_in: str
+    is_option: bool
+    being_closed: bool
+    entry: float | None = None
+    mark: float | None = None
+    worth_usd: float | None = None
+    profit_usd: float | None = None
+    liquidation: float | None = None
+    stop: float | None = None
+    take_profit: float | None = None
+    trailing_stop_distance: float | None = None
+    delta: float | None = None
+    asset: str = ""
+    units: float = 1.0
+
+
+@dataclass(kw_only=True)
+class Order:
+    """One waiting order. `whole_position` ones have no size. `kind` is what it becomes once it's triggered."""
+
+    market: str
+    listed_as: tuple[str, ...]
+    side: str
+    kind: str
+    size: float | None
+    size_in: str
+    whole_position: bool
+    triggered: bool
+    filled: float | None = None
+    price: float | None = None
+    trigger: float | None = None
+    trigger_type: str | None = None
+    triggers_when: str | None = None
+    only_closes: bool | None = None
+    stop: float | None = None
+    take_profit: float | None = None
+    placed: float | None = None
+    asset: str = ""
+    units: float = 1.0
+
+
+@dataclass(kw_only=True)
+class Holdings:
+    """One account at one moment. `unread` says what couldn't be read, or not to the end, and why. Coins are None then."""
+
+    time: float
+    worth_usd: float | None
+    free_usd: float | None
+    maintenance_margin_used_pct: float | None
+    coins: list[Coin] | None
+    funding_coins: list[Coin] | None
+    positions: list[Position]
+    orders: list[Order]
+    unread: dict[str, str]
+
+
 def name_of(markets: list[Market]) -> str:
     return next((market.name for market in markets if market.name), "")
 

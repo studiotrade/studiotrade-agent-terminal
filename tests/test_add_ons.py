@@ -30,7 +30,23 @@ class AddOns(unittest.TestCase):
         (self.folder / "mine.py").write_text("raise RuntimeError('oops')")
         sources, broken = load_sources({}, self.folder)
         self.assertEqual(set(sources), SHIPPED)
-        self.assertEqual(broken, [{"source": "mine", "file": str(self.folder / "mine.py"), "problem": "RuntimeError: oops"}])
+        self.assertEqual(broken, [
+            {"source": "mine", "file": str(self.folder / "mine.py"), "problem": "RuntimeError on line 1"}])
+
+    def test_an_add_on_that_quotes_its_settings_is_only_quoted_by_type(self):
+        """Status shows this, and any program on the computer can ask the local server for it."""
+        starts = "def __init__(self, config):\n        "
+        for code, says in ((starts + "raise ValueError(f'unknown: {config}')", "ValueError on line 7"),
+                           (starts + "int(config['key'])", "ValueError on line 7"),
+                           (starts + "import json; json.loads('{')", "JSONDecodeError on line 7"),
+                           ("def __init__(self)", "SyntaxError on line 6")):
+            (self.folder / "bybit.py").write_text(MINE + "    " + code)
+            broken = load_sources({"bybit": {"key": "FAKEKEY"}}, self.folder)[1]
+            self.assertEqual([row["problem"] for row in broken], [says])
+
+    def test_an_add_on_with_no_source_in_it(self):
+        (self.folder / "mine.py").write_text("level = 2")
+        self.assertEqual([row["problem"] for row in load_sources({}, self.folder)[1]], ["AttributeError"])
 
     def test_every_source_starts_without_settings_or_a_folder_of_add_ons(self):
         for folder in (None, self.folder / "missing"):

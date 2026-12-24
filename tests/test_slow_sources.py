@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 from agent_terminal import service, watch
+from agent_terminal.errors import TerminalError
 from agent_terminal.model import Quote
 
 from .fakes import hear, market, terminal
@@ -371,17 +372,18 @@ class BrokenChecks(unittest.TestCase):
 
         def breaks(terminal, row, *more):
             if row["id"] == 1:
-                raise KeyError("price")
+                raise KeyError("FAKEKEY")
             decide(terminal, row, *more)
 
         return mock.patch.object(watch, "_decide", breaks)
 
     def test_the_background_doesnt_look_healthy_while_its_checks_fail(self):
         with self.break_the_first():
-            self.assertIn("KeyError: 'price'", self.look_after())
-        self.assertEqual(self.t.status()["background"], {
-            "checking": False, "active_watches": 2, "last_checked": None,
-            "problem": "The check at 2026-12-22T08:22:05Z failed: KeyError: 'price'"})
+            self.assertRegex(self.look_after(), r"KeyError in watch\.py on line \d+")
+        background = self.t.status()["background"]
+        self.assertRegex(background.pop("problem"),
+                         r"^The check at 2026-12-22T08:22:05Z failed: KeyError in watch\.py on line \d+$")
+        self.assertEqual(background, {"checking": False, "active_watches": 2, "last_checked": None})
         self.assertIn("Nothing is checking", " ".join(watch.add(self.t, "one:BTC", above=200, below=None)["warnings"]))
         self.look_after()
         self.assertEqual(self.t.status()["background"], {
@@ -423,11 +425,13 @@ class BrokenChecks(unittest.TestCase):
         watch.add(self.t, "one:BTC", above=130, below=None)
 
         def breaks(terminal, row, *more):
-            raise KeyError("price" if row["id"] < 4 else "time")
+            raise KeyError("FAKEKEY") if row["id"] < 4 else sqlite3.OperationalError("database is locked")
 
-        with mock.patch.object(watch, "_decide", breaks), self.assertRaises(Exception) as caught:
+        with mock.patch.object(watch, "_decide", breaks), self.assertRaises(TerminalError) as caught:
             watch.wait(self.t, 1, 0)
-        self.assertEqual(str(caught.exception), "KeyError: 'price'. KeyError: 'time'")
+        self.assertEqual(caught.exception.code, "bug")
+        self.assertRegex(str(caught.exception),
+                         r"^KeyError in watch\.py on line \d+\. OperationalError: database is locked$")
 
     def test_a_failure_waits_for_the_others_to_answer(self):
         two = self.t.sources["two"]
@@ -435,7 +439,8 @@ class BrokenChecks(unittest.TestCase):
         two.quote = lambda market: time.sleep(0.3) or quote(market)
         with self.break_the_first(), mock.patch.object(watch, "LOOK_FOR_NEWS_SECONDS", 0.05):
             answer = watch.wait(self.t, None, 1)
-        self.assertEqual(([event["watch"] for event in answer["events"]], answer["problem"]), ([2], "KeyError: 'price'"))
+        self.assertEqual([event["watch"] for event in answer["events"]], [2])
+        self.assertRegex(answer["problem"], r"^KeyError in watch\.py on line \d+$")
 
     def test_a_failure_doesnt_wait_for_one_that_never_answers(self):
         answers = threading.Event()
@@ -447,7 +452,7 @@ class BrokenChecks(unittest.TestCase):
         self.assertLess(time.monotonic() - began, 2)
 
     def test_a_failure_that_comes_while_another_is_being_raised_isnt_lost(self):
-        looks, words = watch.Looks(self.t), watch._in_words
+        looks, words = watch.Looks(self.t), watch.in_words
         looks.problems.append(KeyError("first"))
         late = [KeyError("second")]
 
@@ -456,7 +461,7 @@ class BrokenChecks(unittest.TestCase):
                 looks.problems.append(late.pop())
             return words(problem)
 
-        with mock.patch.object(watch, "_in_words", another), self.assertRaisesRegex(KeyError, "first"):
+        with mock.patch.object(watch, "in_words", another), self.assertRaisesRegex(KeyError, "first"):
             looks.raise_problem()
         with self.assertRaisesRegex(KeyError, "second"):
             looks.raise_problem()
@@ -474,6 +479,7 @@ class BrokenChecks(unittest.TestCase):
         self.t.sources["two"].prices = {"two:ETH": 61.0}
         with self.break_the_first():
             answer = hear(self.t)
-            self.assertEqual(([event["watch"] for event in answer["events"]], answer["problem"]), ([2], "KeyError: 'price'"))
+            self.assertEqual([event["watch"] for event in answer["events"]], [2])
+            self.assertRegex(answer["problem"], r"^KeyError in watch\.py on line \d+$")
             with self.assertRaises(KeyError):
                 watch.wait(self.t, None, 0)

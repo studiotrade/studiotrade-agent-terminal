@@ -28,11 +28,14 @@ class Arg:
 
 @dataclass
 class Command:
+    """The local server has no password, so it doesn't answer a `private` one."""
+
     name: str
     about: str
     args: list[Arg]
     run: Callable[..., dict]
     changes: bool = False
+    private: bool = False
 
     def __call__(self, terminal: "Terminal", given: dict) -> dict:
         unknown = set(given) - {arg.name for arg in self.args}
@@ -118,6 +121,10 @@ COMMANDS = {command.name: command for command in [
              Arg("lines", int, "How many lines for each question, closest to even odds first", default=10),
              Arg("around", float, "Show lines near this level instead")],
             lambda t, target, by, pays_on, lines, around: t.odds(target, by, pays_on, lines, around)),
+    Command("portfolio", "What the person's own Bybit accounts hold right now: worth, coins, positions, options, waiting "
+                         "orders and exposure. It can only read.",
+            [Arg("account", str, "Only this account, by its name in the settings")],
+            lambda t, account: t.portfolio(account), private=True),
     Command("watch", "Wait for a price. Add a watch, then call wait: it returns when the level is crossed "
                      "or the data goes quiet.",
             [Arg("action", str, "What to do", True, choices=tuple(WATCH_TAKES)),

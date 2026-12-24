@@ -15,7 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from . import watch
 from .commands import COMMANDS
-from .errors import TerminalError
+from .errors import TerminalError, what_broke
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -52,7 +52,12 @@ class Handler(BaseHTTPRequestHandler):
         name = urlsplit(self.path).path.removeprefix("/v1/")
         command = COMMANDS.get(name)
         if not command:
-            return self._send(404, {"error": "not_found", "message": f"Try /v1/ and one of: {', '.join(COMMANDS)}"})
+            offered = ", ".join(name for name, command in COMMANDS.items() if not command.private)
+            return self._send(404, {"error": "not_found", "message": f"Try /v1/ and one of: {offered}"})
+        if command.private:
+            return self._send(403, {"error": "private", "message": (
+                f"{name} shows a person's own account, and any program on this computer could ask here. "
+                f"Run it as a command instead: agent-terminal {name}")})
         if command.changes and not writing:
             return self._send(405, {"error": "use_post", "message": f"{name} needs a POST"})
         try:
@@ -60,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
         except TerminalError as error:
             self._send(400, error.as_dict())
         except Exception as error:
-            self._send(500, {"error": "bug", "message": f"Something broke: {type(error).__name__}: {error}"})
+            self._send(500, {"error": "bug", "message": f"Something broke: {what_broke(error)}"})
 
     def _send(self, code: int, body: dict) -> None:
         """An alert that can't be handed over, because whoever asked has gone, is kept for whoever waits next."""
@@ -98,7 +103,7 @@ def _look_after(terminal: "Terminal", stop: threading.Event) -> None:
             with contextlib.suppress(sqlite3.Error):
                 watch.couldnt_check(terminal, error)
             with contextlib.suppress(OSError):
-                print(f"Problem while checking watches: {type(error).__name__}: {error}", flush=True)
+                print(f"Problem while checking watches: {watch.in_words(error)}", flush=True)
         stop.wait(watch.CHECK_EVERY_SECONDS)
 
 

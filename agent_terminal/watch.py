@@ -9,7 +9,7 @@ from functools import partial
 from sqlite3 import Error, Row
 from typing import TYPE_CHECKING
 
-from .errors import TerminalError
+from .errors import TerminalError, what_broke
 from .hours import us_session
 from .model import Kind, Market, Quote, iso
 from .prices import busiest, old
@@ -189,7 +189,7 @@ class Looks:
         problems, self.problems = self.problems, []
         if problems:
             said = _all_in_words(problems)
-            raise problems[0] if said == _in_words(problems[0]) else RuntimeError(said) from problems[0]
+            raise problems[0] if said == in_words(problems[0]) else TerminalError("bug", said) from problems[0]
 
 
 def check(terminal: "Terminal", looks: Looks | None = None) -> list[str]:
@@ -208,7 +208,7 @@ def checked(terminal: "Terminal", silent: list[str]) -> None:
 
 def couldnt_check(terminal: "Terminal", problem: Exception) -> None:
     beat = terminal.store.load("beat") or {}
-    terminal.store.save("beat", {**beat, "problem": f"The check at {iso(terminal.now())} failed: {_in_words(problem)}"})
+    terminal.store.save("beat", {**beat, "problem": f"The check at {iso(terminal.now())} failed: {in_words(problem)}"})
 
 
 def background(terminal: "Terminal") -> dict:
@@ -220,13 +220,15 @@ def background(terminal: "Terminal") -> dict:
             **{name: beat[name] for name in ("no_answer_yet", "problem") if beat.get(name)}}
 
 
-def _in_words(problem: Exception) -> str:
-    return f"{type(problem).__name__}: {problem}"
+def in_words(problem: Exception) -> str:
+    """Status shows this, so only our own errors and the database's are quoted. Others could hold a key from the settings."""
+    quoted = isinstance(problem, (TerminalError, Error))
+    return f"{type(problem).__name__}: {problem}" if quoted else what_broke(problem)
 
 
 def _all_in_words(problems: list[Exception]) -> str:
     """Every different failure once."""
-    return ". ".join(dict.fromkeys(_in_words(problem) for problem in problems))
+    return ". ".join(dict.fromkeys(in_words(problem) for problem in problems))
 
 
 def _old_after(terminal: "Terminal", market: Market) -> float:

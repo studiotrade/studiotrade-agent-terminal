@@ -95,10 +95,11 @@ class Mcp(unittest.TestCase):
         self.assertEqual(json.loads(worked["content"][0]["text"])["markets"][0]["price"], 100.0)
         self.assertEqual(call({}), {"isError": True, "content": [
             {"type": "text", "text": '{"error": "bad_request", "message": "target is missing"}'}]})
-        with mock.patch.object(t, "price", side_effect=KeyError("price")):
+        with mock.patch.object(t, "price", side_effect=KeyError("FAKEKEY")):
             broke = call({"arguments": {"target": "BTC"}})
-        self.assertEqual((broke["isError"], json.loads(broke["content"][0]["text"])),
-                         (True, {"error": "bug", "message": "Something broke: KeyError: 'price'"}))
+        said = json.loads(broke["content"][0]["text"])
+        self.assertEqual((broke["isError"], said["error"]), (True, "bug"))
+        self.assertRegex(said["message"], r"^Something broke: KeyError in commands\.py on line \d+$")
 
     def test_what_it_cant_do_is_refused_with_the_right_code(self):
         def call(**params):

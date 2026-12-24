@@ -1,8 +1,9 @@
 """Bybit: perpetuals and futures on crypto, shares, commodities and currencies, plus spot, options and borrowing rates.
 
-Public data only. Bybit blocks US and mainland China addresses.
+Prices here are public. `bybit_account.py` reads the person's own accounts. Bybit blocks US and mainland China addresses.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 from urllib.parse import urlencode
@@ -14,6 +15,7 @@ from ..model import (
     Chain,
     Event,
     Happening,
+    Holdings,
     Kind,
     Link,
     Market,
@@ -27,7 +29,8 @@ from ..model import (
     number,
 )
 from ..names import asset_name, split_bundle
-from . import base
+from ..net import fetch_json
+from . import base, bybit_account
 
 API = "https://api.bybit.com/v5/market/"
 BORROWING = "https://api.bybit.com/v5/spot-margin-trade/data"
@@ -46,6 +49,20 @@ class Source(base.Source):
     about = ("Perpetuals, futures, spot, options and borrowing rates. No account needed. "
              "Blocked in the US and mainland China.")
     trades_usdt_for_dollars = True
+
+    def __init__(self, config: dict, fetch: Callable[..., Any] = fetch_json) -> None:
+        """Keys go straight into something that can't show them, and the settings they came from aren't kept."""
+        super().__init__({}, fetch)
+        self.logins = bybit_account.logins(config)
+
+    def accounts(self) -> list[str]:
+        return list(self.logins)
+
+    def holdings(self, account: str) -> Holdings:
+        login = self.logins[account]
+        if isinstance(login, str):
+            raise TerminalError("bad_config", login)
+        return bybit_account.Reader(login, self.fetch, self.now).read()
 
     def _get(self, path: str, **query: Any) -> dict:
         return self._ask(API + path, **query)

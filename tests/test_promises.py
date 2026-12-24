@@ -25,6 +25,13 @@ READ_ONLY = (
     "https://gamma-api.polymarket.com/events/",
     "https://api.elections.kalshi.com/trade-api/v2/events?",
 )
+WITH_A_KEY = (
+    "https://api.bybit.com/v5/user/query-api",
+    "https://api.bybit.com/v5/account/wallet-balance",
+    "https://api.bybit.com/v5/asset/transfer/query-account-coins-balance",
+    "https://api.bybit.com/v5/position/list",
+    "https://api.bybit.com/v5/order/realtime",
+)
 THIS_COMPUTER = "http://127.0.0.1:"
 
 FETCH = "Fetch through net.fetch_json, which keeps every request safe."
@@ -70,9 +77,9 @@ def broken_promises(name: str, code: str) -> list[str]:
     return [
         *(f"{name} imports {module}. Only use what comes with Python." for module in sorted(outside)),
         *(f"{name} uses {thing}. {FORBIDDEN[thing]}" for thing in sorted((used | calls(tree)) & set(FORBIDDEN) - allowed)),
-        *(f"{name} mentions {address}. Shipped code may only use the addresses in READ_ONLY, which give out data and "
-          "can't take an order." for address in sorted(addresses(tree) - allowed)
-          if not address.startswith((*READ_ONLY, THIS_COMPUTER))),
+        *(f"{name} mentions {address}. Shipped code may only use the addresses in READ_ONLY and WITH_A_KEY, which "
+          "give out data and can't take an order." for address in sorted(addresses(tree) - allowed - set(WITH_A_KEY))
+          if ".." in address or not address.startswith((*READ_ONLY, THIS_COMPUTER))),
     ]
 
 
@@ -85,6 +92,7 @@ class Promises(unittest.TestCase):
     def test_every_read_only_address_is_still_used(self):
         used = {address for path in SHIPPED for address in addresses(ast.parse(path.read_text()))}
         self.assertEqual([kept for kept in READ_ONLY if not any(address.startswith(kept) for address in used)], [])
+        self.assertEqual(set(WITH_A_KEY) - used, set())
 
     def test_the_checks_catch_what_they_should(self):
         for code in ("import requests", "from numpy import array", "import urllib.request", "from urllib import request",
@@ -92,6 +100,14 @@ class Promises(unittest.TestCase):
                      "import os; os.system('ls')", "from importlib import import_module", "url = 'https://' + host",
                      "API = 'https://api.bybit.com/v5/order/create'",
                      "API = 'https://api.bybit.com/v5/spot-margin-trade/switch-mode'",
+                     *(f"API = 'https://api.bybit.com/v5/{path}'" for path in (
+                         "order/cancel", "order/cancel-all", "order/amend", "order/create-batch", "order/realtime/../create",
+                         "position/set-leverage", "position/trading-stop", "position/list/../trading-stop",
+                         "position/list?a=b", "position/", "order/", "account/", "account/set-margin-mode",
+                         "account/transaction-log", "asset/", "asset/transfer/inter-transfer",
+                         "asset/transfer/universal-transfer", "asset/withdraw/create", "user/",
+                         "user/update-api", "user/create-sub-api", "user/query-api-key")),
+                     "API = 'https://api.bybit.com/v5/market/../order/create'",
                      "API = 'https://api.hyperliquid.xyz/exchange'",
                      "API = 'https://www.deribit.com/api/v2/public/auth'", "API = 'https://www.deribit.com/api/v2/private/buy'",
                      "API = f'https://paper-api.alpaca.markets/v2/orders/{number}'", "API = 'wss://example.com'",

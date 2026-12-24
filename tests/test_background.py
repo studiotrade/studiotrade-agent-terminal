@@ -54,11 +54,11 @@ class KeepsChecking(unittest.TestCase):
 
     def test_it_looks_every_five_seconds_and_says_what_went_wrong(self):
         t, rounds, shown = one_market(), Rounds(3), Shown()
-        with mock.patch.object(watch, "check", side_effect=[None, KeyError("price"), None]) as checked, \
+        with mock.patch.object(watch, "check", side_effect=[None, KeyError("FAKEKEY"), None]) as checked, \
                 contextlib.redirect_stdout(shown):
             service._look_after(t, rounds)
         self.assertEqual((checked.call_count, rounds.waited), (3, [5, 5, 5]))
-        self.assertIn("KeyError: 'price'", shown.sent)
+        self.assertRegex(shown.sent, r"KeyError in service\.py on line \d+")
 
     def test_only_alerts_handed_over_long_ago_are_forgotten(self):
         t = one_market()
