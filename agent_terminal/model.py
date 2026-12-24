@@ -304,6 +304,7 @@ class Position:
     size: float
     size_in: str
     is_option: bool
+    being_closed: bool
     entry: float | None = None
     mark: float | None = None
     worth_usd: float | None = None
@@ -313,7 +314,6 @@ class Position:
     take_profit: float | None = None
     trailing_stop_distance: float | None = None
     delta: float | None = None
-    being_closed: bool = False
     asset: str = ""
     units: float = 1.0
 
@@ -328,13 +328,13 @@ class Order:
     kind: str
     size: float | None
     size_in: str
-    whole_position: bool = False
+    whole_position: bool
+    triggered: bool
     filled: float | None = None
     price: float | None = None
     trigger: float | None = None
     trigger_type: str | None = None
     triggers_when: str | None = None
-    triggered: bool = False
     only_closes: bool | None = None
     stop: float | None = None
     take_profit: float | None = None

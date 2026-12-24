@@ -254,6 +254,10 @@ class Orders(Base):
         self.assertEqual((found.only_closes, found.filled, found.price, found.placed), (None, None, None, None))
         self.assertIs(self.one_order().only_closes, False)
 
+    def test_only_an_order_with_a_trigger_can_have_gone_off(self):
+        for trigger, status, gone_off in (("0", "New", False), ("73000", "Untriggered", False), ("73000", "New", True)):
+            self.assertIs(self.one_order(triggerPrice=trigger, orderStatus=status).triggered, gone_off)
+
     def test_an_order_for_the_whole_position_has_no_size(self):
         """Bybit takes a size of 0 to mean all of it."""
         for size, whole in (("0", True), ("", False), ("2", False)):

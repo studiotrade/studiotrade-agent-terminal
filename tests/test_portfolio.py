@@ -263,6 +263,7 @@ class Stops(Base):
         for side, stopping, moves, against, with_it in (("Sell", "Buy", 1, "Buy", 2), ("Buy", "Sell", 2, "Sell", 1)):
             for counts, more in ((True, {}), (True, {"stopOrderType": "StopLoss"}),
                                  (True, {"qty": "0"}), (True, {"qty": "0.05", "cumExecQty": "0.01"}),
+                                 (True, {"cumExecQty": ""}),
                                  (True, {"stopOrderType": "SomethingNew"}),
                                  (True, {"reduceOnly": False, "closeOnTrigger": True}),
                                  (False, {"reduceOnly": False}), (False, {"triggerDirection": with_it}),
@@ -273,7 +274,9 @@ class Stops(Base):
                     self.assertEqual(stopping, against)
                     self.exchange.positions = {"USDT": [position(side=side, stopLoss="")]}
                     self.exchange.orders = {"USDT": [order(**{**STOP, "side": stopping, "triggerDirection": moves, **more})]}
-                    (self.not_warned if counts else self.warned)(self.ask(), "No stop was found for")
+                    answer = self.ask()
+                    (self.not_warned if counts else self.warned)(answer, "No stop was found for")
+                    self.not_warned(answer, "only cover", "has a trailing stop")
 
     def test_stops_for_part_of_a_position_say_how_much(self):
         self.exchange.positions = {"USDT": [position(stopLoss="", size="1")]}
@@ -349,6 +352,8 @@ class Stops(Base):
         self.warned(self.ask(), "Bybit is closing bybit:TSLAUSDT short (main) itself, to cut its own risk.")
         self.exchange.positions = {"USDT": [position(positionStatus="Adl")]}
         self.warned(self.ask(), "Bybit is closing bybit:BTCUSDT short (main) itself")
+        self.exchange.positions = {"USDT": [position(positionStatus="Adl"), position("TSLAUSDT", positionStatus="Liq")]}
+        self.warned(self.ask(), "closing bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) itself")
         self.exchange.positions = {"USDT": [position()]}
         self.not_warned(self.ask(), "Bybit is closing")
 
