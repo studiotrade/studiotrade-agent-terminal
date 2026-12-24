@@ -106,7 +106,8 @@ def _asset(held: Coin | Position | Order) -> str:
 
 
 def _size_in(held: Position | Order) -> str:
-    return held.size_in or held.asset.partition(":")[2] or "contracts"
+    unknown = "base currency" if ":spot/" in held.market else "contracts"
+    return held.size_in or held.asset.partition(":")[2] or unknown
 
 
 def _hedge_side(held: Position | Order) -> dict:

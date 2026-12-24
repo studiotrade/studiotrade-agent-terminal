@@ -30,6 +30,7 @@ CONTRACTS = {"USDT perps and futures": {"category": "linear", "settleCoin": "USD
              "USDC perps and futures": {"category": "linear", "settleCoin": "USDC"},
              "inverse contracts": {"category": "inverse"}, OPTIONS: {"category": "option"}}
 SPOT = {"spot": {"category": "spot"}}
+SPOT_PAID_IN = ("USDT", "USDC", "EUR", "BTC", "ETH", "SOL")
 SIGNS, SIDES = {"Buy": 1, "Sell": -1}, {"Buy": "buy", "Sell": "sell"}
 KINDS = {"Limit": "limit", "Market": "market"}
 TRIGGERS = {"": None, "UNKNOWN": None, "Stop": "conditional", "StopLoss": "stop_loss", "PartialStopLoss": "stop_loss",
@@ -258,14 +259,17 @@ def _only_closes(row: dict, hedge_side: str | None) -> bool | None:
 
 
 def _sized_in(category: str, row: dict) -> str:
-    """A spot order to buy at the market is sized in what it spends, unless it says otherwise."""
-    if category == "inverse":
-        return "USD"
+    """A spot order to buy at the market is sized in what it spends, unless it says otherwise.
+
+    Empty means units of the asset. Our list of markets only has spot ones paid in dollar coins, so others are named here.
+    """
+    if category != "spot":
+        return "USD" if category == "inverse" else ""
+    paid_in = next((coin for coin in SPOT_PAID_IN if row["symbol"].endswith(coin)), "")
     unit = row.get("marketUnit")
-    spends = unit == "quoteCoin" or (row["side"] == "Buy" and unit != "baseCoin")
-    if category != "spot" or row["orderType"] != "Market" or not spends:
-        return ""
-    return next((coin for coin in ("USDT", "USDC") if row["symbol"].endswith(coin)), "quote currency")
+    if row["orderType"] == "Market" and (unit == "quoteCoin" or (row["side"] == "Buy" and unit != "baseCoin")):
+        return paid_in or "quote currency"
+    return row["symbol"].removesuffix(paid_in) if paid_in not in ("", "USDT", "USDC") else ""
 
 
 def _listed_as(category: str, symbol: str) -> tuple[str, ...]:

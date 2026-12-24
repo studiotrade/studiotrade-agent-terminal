@@ -148,6 +148,13 @@ class WhatIsHeld(Base):
         self.assertEqual((waiting["market"], waiting["asset"], waiting["size"], waiting["size_in"], waiting["trigger"]),
                          ("bybit:spot/TSLAXUSDT", "stock:TSLA", 500, "USDT", 320))
 
+    def test_a_spot_order_isnt_sized_in_contracts(self):
+        for symbol, size_in in (("ETHBTC", "ETH"), ("BTCXUSD", "base currency"), ("NEWUSDT", "base currency"),
+                                ("BTCUSDT", "BTC")):
+            self.exchange.orders = {"spot": [order(symbol, "Sell", "2")]}
+            waiting = self.ask()["orders"][0]
+            self.assertEqual((waiting["size"], waiting["size_in"]), (2, size_in))
+
     def test_the_biggest_exposure_comes_first(self):
         self.exchange.wallet["coin"] = [coin("PEPE", "1", "5"), coin("BTC", "-1", "-900"), coin("ETH", "1", "70")]
         self.assertEqual([row["asset"] for row in self.ask()["exposure"]], ["crypto:BTC", "crypto:ETH", "crypto:PEPE"])

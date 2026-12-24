@@ -316,12 +316,14 @@ class Orders(Base):
             made = self.one_order(qty=size)
             self.assertEqual((made.size, made.whole_position), (2 if size == "2" else None, whole))
 
-    def test_a_spot_market_buy_is_sized_in_what_it_spends(self):
+    def test_what_a_spot_order_is_sized_in(self):
         for side, kind, unit, symbol, spends in (
                 ("Buy", "Market", "", "BTCUSDT", "USDT"), ("Buy", "Market", "quoteCoin", "ETHUSDC", "USDC"),
                 ("Buy", "Market", "baseCoin", "BTCUSDT", ""), ("Sell", "Market", "", "BTCUSDT", ""),
                 ("Sell", "Market", "quoteCoin", "BTCUSDT", "USDT"), ("Buy", "Limit", "", "BTCUSDT", ""),
-                ("Buy", "Market", "", "BTCEUR", "quote currency")):
+                ("Buy", "Market", "", "BTCEUR", "EUR"), ("Buy", "Market", "", "BTCXUSD", "quote currency"),
+                ("Buy", "Limit", "", "ETHBTC", "ETH"), ("Sell", "Market", "", "ETHBTC", "ETH"),
+                ("Sell", "Limit", "", "BTCXUSD", "")):
             found = self.one_order("spot", symbol=symbol, side=side, orderType=kind, marketUnit=unit)
             self.assertEqual((found.market, found.size_in), (f"bybit:spot/{symbol}", spends), (side, kind, unit))
 
