@@ -103,6 +103,8 @@ def logins(settings: Any, secrets: Secrets) -> dict[str, Login | str]:
     for place, (name, details) in enumerate(accounts.items(), 1):
         key, secret, uid = map(details.get, ("key", "secret", "uid")) if isinstance(details, dict) else (None, None, None)
         unnamed = f"number {place} in the settings file"
+        while unnamed in accounts:
+            unnamed += " (not its name)"
         same = next((other for other, login in found.items() if isinstance(login, Login) and login.belongs_to(uid)), None)
         if not (name and key and isinstance(key, str) and secret and isinstance(secret, str) and str(uid).isdigit()):
             found[unnamed] = "It needs a name, a key, a secret and a uid."

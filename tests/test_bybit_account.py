@@ -156,6 +156,15 @@ class Settings(Base):
         source = load_sources({"bybit": accounts, "alpaca": {"key": 5551234}})[0]["bybit"]
         self.assertEqual(source.accounts(), ["number 1 in the settings file"])
 
+    def test_no_account_can_be_named_like_one_without_a_usable_name(self):
+        good, called = SETTINGS["accounts"]["main"], "number {} in the settings file"
+        for accounts, names in (
+                ({called.format(2): good, "half": {}}, [called.format(2), called.format(2) + " (not its name)"]),
+                ({"half": {}, called.format(1): good}, [called.format(1) + " (not its name)", called.format(1)]),
+                ({"half": {}, called.format(1): good, called.format(1) + " (not its name)": {}},
+                 [called.format(1) + " (not its name)" * 2, called.format(1), called.format(3)])):
+            self.assertEqual(bybit.Source({"accounts": accounts}, self.exchange).accounts(), names)
+
     def test_an_account_with_something_missing_isnt_asked_about(self):
         good = SETTINGS["accounts"]["main"]
         for bad in ({}, {**good, "key": ""}, {**good, "secret": None}, {**good, "secret": ""},

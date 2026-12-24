@@ -743,6 +743,14 @@ class Accounts(Base):
         self.assertEqual((caught.exception.code, caught.exception.details), ("not_found", {"choices": ["main", "second"]}))
 
 
+    def test_one_without_a_usable_name_never_takes_the_place_of_another(self):
+        """If it did, that one would be gone from the total without a word."""
+        for place, step in ((2, 1), (1, -1)):
+            named = {f"number {place} in the settings file": SETTINGS["accounts"]["main"], "half": {}}
+            answer = self.ask({"accounts": dict(list(named.items())[::step])})
+            self.assertEqual([row["worth_usd"] for row in answer["accounts"]], [20000])
+            self.assertEqual((answer["worth_usd"], len(answer["missing"])), (None, 1))
+
 
 class NothingIsSaved(Base):
     def test_reading_an_account_changes_nothing_in_the_database(self):
