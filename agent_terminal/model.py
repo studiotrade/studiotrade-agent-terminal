@@ -281,6 +281,7 @@ class Question:
 @dataclass(kw_only=True)
 class Coin:
     """What an account has of one coin. `amount` is negative when more is owed than held. `borrowed` is already taken off it.
+    With `is_collateral` false, it doesn't back the positions.
 
     `listed_as` names markets that are on the same asset, best first. `feed` finds the asset from them, here and below.
     """
@@ -289,6 +290,7 @@ class Coin:
     amount: float | None
     worth_usd: float | None = None
     borrowed: float | None = None
+    is_collateral: bool = True
     listed_as: tuple[str, ...] = ()
     asset: str = ""
 
@@ -298,7 +300,8 @@ class Position:
     """One open position. `size` and `worth_usd` are negative for a short. An empty `size_in` means units of the asset.
 
     `stop` and `take_profit` are the ones attached to it. `delta` is the venue's own figure. `hedge_side` is long or short
-    if one market can hold both at once, empty if it can't, and None if we don't know.
+    if one market can hold both at once, empty if it can't, and None if we don't know. The `_changes` are when the venue
+    will change its margin or leverage by itself.
     """
 
     market: str
@@ -316,6 +319,9 @@ class Position:
     take_profit: float | None = None
     trailing_stop_distance: float | None = None
     delta: float | None = None
+    can_only_shrink: bool = False
+    maintenance_margin_changes: float | None = None
+    leverage_changes: float | None = None
     hedge_side: str | None = None
     asset: str = ""
     units: float = 1.0
@@ -330,7 +336,8 @@ class Order:
     """One waiting order. `whole_position` ones have no size. `kind` is what it becomes once it's triggered.
 
     `untriggered` is only true if the venue says so. `trigger_goes_by` is last, mark or index. `hedge_side` is
-    the side it opens or closes, as on a position.
+    the side it opens or closes, as on a position. `stop` and `take_profit` start once it fills. The ones that turn
+    into a limit order have a `_limit`. `priced_by_iv` is a fraction.
     """
 
     market: str
@@ -350,6 +357,12 @@ class Order:
     only_closes: bool | None = None
     stop: float | None = None
     take_profit: float | None = None
+    stop_limit: float | None = None
+    take_profit_limit: float | None = None
+    stop_goes_by: str | None = None
+    stop_whole_position: bool | None = None
+    may_borrow: bool = False
+    priced_by_iv: float | None = None
     placed: float | None = None
     hedge_side: str | None = None
     asset: str = ""

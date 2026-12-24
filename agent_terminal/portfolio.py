@@ -16,6 +16,8 @@ DOLLAR_COINS = {"USD", "USDT", "USDC", "DAI", "FDUSD", "PYUSD", "RLUSD", "TUSD",
                 "USDTB"}
 OPTIONS = "positions in options"
 FIGURES = ("worth_usd", "free_usd", "maintenance_margin_used_pct")
+OFF_THE_MARK = {"last", "index"}
+CHANGES = ("maintenance_margin_changes", "leverage_changes")
 ALL_OF_IT = 1 - 1e-9
 HOW_TO_ADD_ONE = {
     "steps": ["Make an API key on Bybit that's read-only. This refuses any other kind.",
@@ -73,7 +75,8 @@ def _portfolio(terminal: "Terminal", only: str | None) -> dict:
 def _account(venue: str, name: str, found: Holdings) -> dict:
     return {"account": name, "venue": venue, "read": iso(found.time), **{key: _tidy(getattr(found, key)) for key in FIGURES},
             "coins": found.coins and [{"coin": coin.coin, "amount": _tidy(coin.amount), "worth_usd": _tidy(coin.worth_usd),
-                                       **({"borrowed": _tidy(coin.borrowed)} if coin.borrowed != 0 else {})}
+                                       **({"borrowed": _tidy(coin.borrowed)} if coin.borrowed != 0 else {}),
+                                       **({} if coin.is_collateral else {"collateral": False})}
                                       for coin in found.coins],
             "funding_coins": found.funding_coins and [{"coin": coin.coin, "amount": _tidy(coin.amount)}
                                                       for coin in found.funding_coins]}
@@ -86,7 +89,9 @@ def _position(account: str, held: Position) -> dict:
             "worth_usd": _tidy(held.worth_usd), "profit_usd": _tidy(held.profit_usd),
             **({"delta": held.delta} if held.is_option else {"liquidation": _tidy(held.liquidation)}),
             "stop": _tidy(held.stop), "take_profit": _tidy(held.take_profit),
-            **({"trailing_stop_distance": _tidy(trailing)} if trailing else {}), **_hedge_side(held), **_units(held)}
+            **({"trailing_stop_distance": _tidy(trailing)} if trailing else {}),
+            **({"can_only_shrink": True} if held.can_only_shrink else {}),
+            **{name: iso(time) for name in CHANGES if (time := getattr(held, name))}, **_hedge_side(held), **_units(held)}
 
 
 def _order(account: str, order: Order) -> dict:
@@ -97,9 +102,18 @@ def _order(account: str, order: Order) -> dict:
             "trigger": _tidy(order.trigger), "trigger_type": order.trigger_type, "triggers_when": order.triggers_when,
             **({"trigger_goes_by": order.trigger_goes_by, "triggered": not order.untriggered}
                if order.trigger or order.trigger_type else {}),
-            "only_closes": order.only_closes, "stop": _tidy(order.stop), "take_profit": _tidy(order.take_profit),
-            "placed": iso(order.placed), **_hedge_side(order),
-            **_units(order)}
+            "only_closes": order.only_closes, **({"may_borrow": True} if order.may_borrow else {}),
+            **({"priced_by_iv": order.priced_by_iv} if order.priced_by_iv else {}),
+            "stop": _tidy(order.stop), **_about_its_stop(order), "take_profit": _tidy(order.take_profit),
+            **({"take_profit_limit": _tidy(order.take_profit_limit)} if order.take_profit_limit else {}),
+            "placed": iso(order.placed), **_hedge_side(order), **_units(order)}
+
+
+def _about_its_stop(order: Order) -> dict:
+    if not order.stop:
+        return {}
+    return {"stop_goes_by": order.stop_goes_by, **({"stop_limit": _tidy(order.stop_limit)} if order.stop_limit else {}),
+            **({} if order.stop_whole_position is None else {"stop_whole_position": order.stop_whole_position})}
 
 
 def _asset(held: Coin | Position | Order) -> str:
@@ -195,6 +209,12 @@ def _about_positions(read: dict[str, Holdings]) -> list[str]:
     if closing := [_where(name, position) for name, position in held if position.being_closed]:
         warnings.append(f"Bybit is closing {', '.join(closing)} itself. It's being liquidated, or cut down to cover "
                         "another trader's loss.")
+    if shrinking := [_where(name, position) for name, position in held if position.can_only_shrink]:
+        warnings.append(f"Bybit only lets {', '.join(shrinking)} get smaller, because it's lowering how big a position "
+                        "can be.")
+    if any(getattr(position, change) for _, position in held for change in CHANGES):
+        warnings.append("At maintenance_margin_changes or leverage_changes, Bybit changes that itself, which can bring "
+                        "liquidation closer.")
     if any(position.is_option for _, position in held):
         warnings.append("An option's delta is for the whole position, in units of the asset, and is negative if it gains "
                         "when the asset falls. It isn't in exposure.")
@@ -208,6 +228,16 @@ def _about_orders(read: dict[str, Holdings]) -> list[str]:
         warnings.append("For a trailing stop, trigger is where it starts to trail, not where it closes.")
     if any(order.only_closes is False for order in orders):
         warnings.append("An order with only_closes false could open a position, add to one or reverse it.")
+    if any(order.may_borrow for order in orders):
+        warnings.append("Where may_borrow is shown, the order can borrow what the account doesn't have.")
+    if any((order.stop and order.stop_limit) or order.take_profit_limit for order in orders):
+        warnings.append("Where stop_limit or take_profit_limit is shown, it turns into a limit order at that price when it "
+                        "goes off, so it may not fill.")
+    if any(order.stop and order.stop_goes_by in OFF_THE_MARK for order in orders):
+        warnings.append("Where stop_goes_by is last or index, liquidation goes by the mark price, so the stop may not go "
+                        "off first.")
+    if any(order.stop and order.stop_whole_position is False for order in orders):
+        warnings.append("Where stop_whole_position is false, that stop only covers what its own order fills.")
     if any(order.whole_position for order in orders):
         warnings.append("Where whole_position is shown, Bybit closes at most its largest order size for that market, so "
                         "part of a very big position could stay open.")
@@ -241,6 +271,7 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
     limits: list[str] = []
     not_by_mark: list[str] = []
     by_margin: list[str] = []
+    unseen: list[str] = []
     for name, found in read.items():
         some_orders_unread = any(part.startswith("orders") for part in found.unread)
         for held in found.positions:
@@ -253,8 +284,10 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
                 late.append(where)
             if any(order.kind == "limit" for order in stops):
                 limits.append(where)
-            if held.liquidation is not None and any(order.trigger_goes_by in ("last", "index") for order in stops):
+            if held.liquidation is not None and any(order.trigger_goes_by in OFF_THE_MARK for order in stops):
                 not_by_mark.append(where)
+            if held.stop and not stops:
+                unseen.append(where)
             sizes = [_left(order, held) for order in stops]
             covered = sum(size or 0 for size in sizes)
             if (held.stop and not stops) or covered >= abs(held.size) * ALL_OF_IT:
@@ -286,6 +319,9 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
                         "goes by the mark price, so the stop may not go off first.")
     if limits:
         warnings.append(f"A stop for {', '.join(limits)} turns into a limit order when it goes off, so it may not fill.")
+    if unseen:
+        warnings.append(f"The stop attached to {', '.join(unseen)} isn't among the waiting orders, so we can't tell which "
+                        "price sets it off, or whether it turns into a limit order that may not fill.")
     if none:
         warnings.append(f"No stop was found for {', '.join(none)}: none is attached, and no waiting order that only closes "
                         "it would act as one. That may be what was wanted.")

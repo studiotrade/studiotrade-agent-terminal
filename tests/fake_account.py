@@ -32,7 +32,7 @@ PUBLIC = {
 
 def coin(name, equity, usd, **more):
     return {"coin": name, "equity": equity, "usdValue": usd, "walletBalance": "77777", "borrowAmount": "0.0",
-            "spotBorrow": "0", **more}
+            "spotBorrow": "0", "marginCollateral": True, "collateralSwitch": True, **more}
 
 
 def position(symbol="BTCUSDT", side="Sell", size="0.04", **more):
@@ -40,6 +40,7 @@ def position(symbol="BTCUSDT", side="Sell", size="0.04", **more):
     return {"symbol": symbol, "side": side, "size": size, "positionIdx": 0, "avgPrice": "71000", "markPrice": "70000",
             "liqPrice": "95000", "positionStatus": "Normal",
             "stopLoss": "73000", "takeProfit": "0.00", "trailingStop": "0", "unrealisedPnl": "40",
+            "isReduceOnly": False, "mmrSysUpdatedTime": "", "leverageSysUpdatedTime": "",
             **({"delta": ""} if symbol.count("-") > 1 else {}), "positionValue": "99999", **more}
 
 
@@ -47,7 +48,9 @@ def order(symbol="BTCUSDT", side="Buy", qty="0.04", **more):
     return {"orderId": "1", "orderLinkId": PLANTED, "symbol": symbol, "side": side, "positionIdx": 0, "qty": qty,
             "cumExecQty": "0.00", "price": "66000", "orderType": "Limit", "triggerPrice": "0.00", "stopOrderType": "UNKNOWN",
             "triggerBy": "UNKNOWN", "orderStatus": "Untriggered", "triggerDirection": 0, "marketUnit": "",
-            "reduceOnly": False, "closeOnTrigger": False, "stopLoss": "", "takeProfit": "",
+            "reduceOnly": False, "closeOnTrigger": False, "stopLoss": "", "takeProfit": "", "slLimitPrice": "0.00",
+            "tpLimitPrice": "", "slTriggerBy": "UNKNOWN", "tpTriggerBy": "UNKNOWN", "tpslMode": "", "isLeverage": "",
+            "placeType": "", "orderIv": "",
             "createdTime": "1798074000000", **more}
 
 

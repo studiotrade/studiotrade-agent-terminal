@@ -80,7 +80,9 @@ class WhatIsHeld(Base):
             "A liquidation price can be an estimate that moves with the rest of the account. Watch "
             "maintenance_margin_used_pct too.",
             "An option's delta is for the whole position, in units of the asset, and is negative if it gains when the asset "
-            "falls. It isn't in exposure."])
+            "falls. It isn't in exposure.",
+            "The stop attached to bybit:BTCUSDT short (main) isn't among the waiting orders, so we can't tell which price "
+            "sets it off, or whether it turns into a limit order that may not fill."])
 
     def test_nothing_held(self):
         self.exchange.wallet["coin"], self.exchange.funding = [], []
@@ -120,7 +122,8 @@ class WhatIsHeld(Base):
                                                      liqPrice="0.004", stopLoss="0.008", takeProfit="0.05",
                                                      trailingStop="0.001")]}
         self.exchange.orders = {"USDT": [order("1000PEPEUSDT", qty="3", cumExecQty="1", price="0.01", triggerPrice="0.02",
-                                               stopLoss="0.03", takeProfit="0.04", orderId="3")]}
+                                               stopLoss="0.03", takeProfit="0.04", orderId="3", slLimitPrice="0.05",
+                                               tpLimitPrice="0.06")]}
         answer = self.ask()
         held, waiting = answer["positions"][0], answer["orders"][0]
         self.assertEqual({key: held[key] for key in ("asset", "size", "size_in", "entry", "mark", "worth_usd", "liquidation",
@@ -129,9 +132,9 @@ class WhatIsHeld(Base):
                           "worth_usd": 0.03, "liquidation": 0.000004, "stop": 0.000008, "take_profit": 0.00005,
                           "trailing_stop_distance": 0.000001, "units": 1000})
         self.assertEqual({key: waiting[key] for key in ("size", "filled", "price", "trigger", "stop", "take_profit",
-                                                        "units")},
+                                                        "stop_limit", "take_profit_limit", "units")},
                          {"size": 3000, "filled": 1000, "price": 0.00001, "trigger": 0.00002, "stop": 0.00003,
-                          "take_profit": 0.00004, "units": 1000})
+                          "take_profit": 0.00004, "stop_limit": 0.00005, "take_profit_limit": 0.00006, "units": 1000})
         self.warned(answer, "Where units is shown, the venue trades in bundles of that many. Sizes and prices here are for "
                             "one.")
         self.assertEqual({row["asset"]: row["net_usd"] for row in answer["exposure"]},
@@ -170,6 +173,25 @@ class WhatIsHeld(Base):
             self.exchange.orders = {"spot": [order(symbol, "Sell", "2")]}
             waiting = self.ask()["orders"][0]
             self.assertEqual((waiting["size"], waiting["size_in"]), (2, size_in))
+
+    def test_an_order_that_may_borrow(self):
+        says = "Where may_borrow is shown, the order can borrow what the account doesn't have."
+        for kind, sent, borrows in (("spot", "1", True), ("spot", 1, True), ("spot", "0", False), ("spot", "", False), ("USDT", "1", False)):
+            self.exchange.orders = {kind: [order(isLeverage=sent)]}
+            answer = self.ask()
+            self.assertEqual(answer["orders"][0].get("may_borrow"), borrows or None)
+            (self.warned if borrows else self.not_warned)(answer, says)
+
+    def test_an_option_order_priced_by_volatility(self):
+        for sent, shown in (("iv", 0.6), ("price", None), ("", None)):
+            self.exchange.orders = {"option": [order(OPTION, placeType=sent, orderIv="0.6")]}
+            self.assertEqual(self.ask()["orders"][0].get("priced_by_iv"), shown)
+
+    def test_a_coin_that_doesnt_back_the_positions(self):
+        """Bybit only counts a coin if it takes that coin and the person has switched it on."""
+        for taken, switched_on, shown in ((True, True, None), (True, False, False), (False, True, False)):
+            self.exchange.wallet["coin"] = [coin("BTC", "1", "9", marginCollateral=taken, collateralSwitch=switched_on)]
+            self.assertIs(self.ask()["accounts"][0]["coins"][0].get("collateral"), shown)
 
     def test_the_biggest_exposure_comes_first(self):
         self.exchange.wallet["coin"] = [coin("PEPE", "1", "5"), coin("BTC", "-1", "-900"), coin("ETH", "1", "70")]
@@ -537,6 +559,40 @@ class Stops(Base):
         self.exchange.orders["USDT"] = [order(name, **{**STOP, "orderType": "Limit"}) for name in ("BTCUSDT", "TSLAUSDT")]
         self.warned(self.ask(), "A stop for bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) turns into")
 
+    def test_a_stop_attached_to_a_position_is_only_as_clear_as_its_order(self):
+        says = "isn't among the waiting orders, so we can't tell which price sets it off"
+        for attached, orders, warned in (("73000", [], True), ("73000", [order(**STOP)], False), ("", [], False),
+                                         ("73000", [order(**{**STOP, "stopOrderType": "TakeProfit"})], True)):
+            self.exchange.positions, self.exchange.orders = {"USDT": [position(stopLoss=attached)]}, {"USDT": orders}
+            (self.warned if warned else self.not_warned)(self.ask(), says)
+        self.exchange.positions, self.exchange.orders = {"USDT": [position(), position("TSLAUSDT")]}, {}
+        self.warned(self.ask(), "The stop attached to bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) isn't among")
+
+    def test_a_stop_attached_to_an_order_says_what_it_does(self):
+        limit = "Where stop_limit or take_profit_limit is shown, it turns into a limit order at that price when it goes off"
+        late = "Where stop_goes_by is last or index, liquidation goes by the mark price, so the stop may not go off first."
+        partly = "Where stop_whole_position is false, that stop only covers what its own order fills."
+        kept = {"stop": 62000, "stop_goes_by": "mark", "stop_whole_position": True}
+        for sent, shown, warned in (
+                ({"slTriggerBy": "MarkPrice", "tpslMode": "Full"}, kept, []),
+                ({"slTriggerBy": "LastPrice", "tpslMode": "Full"}, {**kept, "stop_goes_by": "last"}, [late]),
+                ({"slTriggerBy": "IndexPrice", "tpslMode": "Full"}, {**kept, "stop_goes_by": "index"}, [late]),
+                ({"slTriggerBy": "MarkPrice", "tpslMode": "Partial", "slLimitPrice": "61900"},
+                 {**kept, "stop_whole_position": False, "stop_limit": 61900}, [limit, partly]),
+                ({}, {"stop": 62000, "stop_goes_by": None}, [])):
+            self.exchange.orders = {"USDT": [order(stopLoss="62000", **sent)]}
+            answer = self.ask()
+            self.assertEqual({key: value for key, value in answer["orders"][0].items() if key.startswith("stop")}, shown)
+            for text in (limit, late, partly):
+                (self.warned if text in warned else self.not_warned)(answer, text)
+        self.exchange.orders = {"USDT": [order(takeProfit="80000", tpLimitPrice="80100", tpslMode="Partial",
+                                               slTriggerBy="LastPrice")]}
+        answer = self.ask()
+        self.assertEqual((answer["orders"][0]["take_profit"], answer["orders"][0]["take_profit_limit"]), (80000, 80100))
+        self.assertEqual([key for key in answer["orders"][0] if key.startswith("stop")], ["stop"])
+        self.warned(answer, limit)
+        self.not_warned(answer, late, partly)
+
     def test_a_big_position_is_written_out(self):
         self.exchange.positions = {"USDT": [position(stopLoss="", size="33333333333")]}
         self.exchange.orders = {"USDT": [order(**{**STOP, "qty": "11111111111.5"})]}
@@ -570,6 +626,45 @@ class Stops(Base):
         self.warned(self.ask(), "closing bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) itself")
         self.exchange.positions = {"USDT": [position()]}
         self.not_warned(self.ask(), "Bybit is closing")
+
+
+class CloseOnly(Base):
+    SAYS = "Bybit only lets bybit:BTCUSDT short (main) get smaller, because it's lowering how big a position can be."
+
+    def test_a_position_that_can_only_get_smaller(self):
+        soon = {"mmrSysUpdatedTime": "1797928320000", "leverageSysUpdatedTime": "1797931920000"}
+        self.exchange.positions = {"USDT": [position(isReduceOnly=True, **soon)]}
+        answer = self.ask()
+        self.assertEqual({key: answer["positions"][0][key] for key in (
+            "can_only_shrink", "maintenance_margin_changes", "leverage_changes")}, {
+            "can_only_shrink": True, "maintenance_margin_changes": "2026-12-22T08:32:00Z",
+            "leverage_changes": "2026-12-22T09:32:00Z"})
+        self.warned(answer, self.SAYS, "At maintenance_margin_changes or leverage_changes, Bybit changes that itself, which "
+                                       "can bring liquidation closer.")
+
+    def test_only_the_times_it_gives(self):
+        self.exchange.positions = {"USDT": [position(isReduceOnly=True, mmrSysUpdatedTime="1797928320000")]}
+        answer = self.ask()
+        self.assertNotIn("leverage_changes", answer["positions"][0])
+        self.warned(answer, "bring liquidation closer")
+        self.exchange.positions = {"USDT": [position(isReduceOnly=True)]}
+        answer = self.ask()
+        self.assertNotIn("maintenance_margin_changes", answer["positions"][0])
+        self.warned(answer, self.SAYS)
+        self.not_warned(answer, "bring liquidation closer")
+
+    def test_a_change_that_has_already_been_made_isnt_shown(self):
+        """Without isReduceOnly, Bybit's times are for the last change it made."""
+        self.exchange.positions = {"USDT": [position(**dict.fromkeys(("mmrSysUpdatedTime", "leverageSysUpdatedTime"),
+                                                                     "1797000000000"))]}
+        answer = self.ask()
+        self.assertEqual({"can_only_shrink", "maintenance_margin_changes", "leverage_changes"} & {*answer["positions"][0]},
+                         set())
+        self.not_warned(answer, "get smaller", "bring liquidation closer")
+
+    def test_two_of_them(self):
+        self.exchange.positions = {"USDT": [position(isReduceOnly=True), position("TSLAUSDT", isReduceOnly=True)]}
+        self.warned(self.ask(), "Bybit only lets bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) get smaller")
 
 
 class Net(Base):

@@ -229,6 +229,12 @@ class Positions(Base):
         self.assertIsNone(self.one("inverse", symbol="ETHUSD", unrealisedPnl="").profit_usd)
         self.assertIn("bybit:spot/ETHUSDC", self.one("inverse", symbol="ETHUSDH27").listed_as)
 
+    def test_a_position_without_the_newer_fields(self):
+        held = {name: value for name, value in position().items() if "Sys" not in name and name != "isReduceOnly"}
+        self.exchange.positions = {"USDT": [held]}
+        found = self.read()
+        self.assertEqual((found.unread, [one.can_only_shrink for one in found.positions]), ({}, [False]))
+
     def test_an_option(self):
         found = self.one("option", symbol="BTC-29JAN27-80000-C-USDT", side="Sell", size="0.1", markPrice="1000",
                          delta="0.02", liqPrice="")
@@ -268,6 +274,8 @@ class Orders(Base):
                 ("PartialStopLoss", 2, "stop_loss", "price_falls"), ("TakeProfit", 1, "take_profit", "price_rises"),
                 ("PartialTakeProfit", 1, "take_profit", "price_rises"), ("TrailingStop", 2, "trailing_stop", "price_falls"),
                 ("Stop", 0, "conditional", None), ("MmRateClose", 0, "margin_rate", None),
+                ("tpslOrder", 0, "take_profit_or_stop_loss", None),
+                ("BidirectionalTpslOrder", 0, "take_profit_or_stop_loss", None), ("OcoOrder", 0, "one_cancels_other", None),
                 (PLANTED, 0, "other", None), ("", 0, None, None),
                 (None, None, None, None)):
             found = self.one_order(stopOrderType=theirs, triggerDirection=direction)
@@ -298,7 +306,9 @@ class Orders(Base):
     def test_fields_bybit_only_promises_for_some_markets_can_be_missing(self):
         """Its guide has marketUnit for spot, triggerDirection for contracts and reduceOnly for all but spot."""
         for kind, missing in (("USDT", ["marketUnit"]), ("option", ["marketUnit", "triggerDirection", "triggerBy"]),
-                              ("spot", ["marketUnit", "triggerDirection", "triggerBy", "reduceOnly", "closeOnTrigger"])):
+                              ("spot", ["marketUnit", "triggerDirection", "triggerBy", "reduceOnly", "closeOnTrigger",
+                                        "tpslMode", "slTriggerBy", "slLimitPrice", "tpLimitPrice", "isLeverage", "placeType",
+                                        "orderIv"])):
             sent = {name: value for name, value in order().items() if name not in missing}
             self.exchange.orders = {kind: [sent]}
             found = self.read()

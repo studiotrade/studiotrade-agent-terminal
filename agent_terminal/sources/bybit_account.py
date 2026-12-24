@@ -35,8 +35,10 @@ SIGNS, SIDES = {"Buy": 1, "Sell": -1}, {"Buy": "buy", "Sell": "sell"}
 KINDS = {"Limit": "limit", "Market": "market"}
 TRIGGERS = {"": None, "UNKNOWN": None, "Stop": "conditional", "StopLoss": "stop_loss", "PartialStopLoss": "stop_loss",
             "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop",
-            "MmRateClose": "margin_rate"}
+            "MmRateClose": "margin_rate", "tpslOrder": "take_profit_or_stop_loss",
+            "BidirectionalTpslOrder": "take_profit_or_stop_loss", "OcoOrder": "one_cancels_other"}
 TRIGGER_PRICES: dict[Any, str] = {"LastPrice": "last", "MarkPrice": "mark", "IndexPrice": "index"}
+WHOLE_POSITION: dict[Any, bool] = {"Full": True, "Partial": False}
 DIRECTIONS = {1: "price_rises", 2: "price_falls"}
 HEDGE_SIDES: dict[Any, str] = {0: "", 1: "long", 2: "short"}
 CLOSED_BY = {"long": "Sell", "short": "Buy"}
@@ -170,7 +172,8 @@ class Reader:
         """Bybit gives the margin rate as a fraction. `equity` is what `usdValue` counts, after debts and open profit."""
         account = self._ask(BALANCES, accountType="UNIFIED")["list"][0]
         margin = number(account["accountMMRate"])
-        coins = [_coin(row["coin"], number(row["equity"]), number(row["usdValue"]), _borrowed(row))
+        coins = [_coin(row["coin"], number(row["equity"]), number(row["usdValue"]), _borrowed(row),
+                       False not in (row.get("marginCollateral"), row.get("collateralSwitch")))
                  for row in account["coin"]]
         return (number(account["totalEquity"]), number(account["totalAvailableBalance"]),
                 None if margin is None else margin * 100, [coin for coin in coins if coin.amount != 0 or coin.borrowed != 0])
@@ -203,8 +206,10 @@ class Reader:
         return list(found.values())
 
 
-def _coin(name: str, amount: float | None, worth: float | None = None, borrowed: float | None = None) -> Coin:
-    return Coin(coin=_name(name), amount=amount, worth_usd=worth, borrowed=borrowed, listed_as=_spot_markets(name))
+def _coin(name: str, amount: float | None, worth: float | None = None, borrowed: float | None = None,
+          is_collateral: bool = True) -> Coin:
+    return Coin(coin=_name(name), amount=amount, worth_usd=worth, borrowed=borrowed, is_collateral=is_collateral,
+                listed_as=_spot_markets(name))
 
 
 def _borrowed(row: dict) -> float | None:
@@ -216,7 +221,8 @@ def _borrowed(row: dict) -> float | None:
 def _position(category: str, row: dict) -> Position:
     """An inverse contract is worth one dollar, and its profit is in the coin. Only options come with a delta.
 
-    `positionValue` isn't used, because it's what the position was worth when it was opened.
+    `positionValue` isn't used, because it's what the position was worth when it was opened. Unless `isReduceOnly` is
+    true, the times when Bybit changes something are for the last change, which has already been made.
     """
     size, mark, profit = float(row["size"]), number(row["markPrice"]), number(row["unrealisedPnl"])
     size *= SIGNS[row["side"]] if size else 0
@@ -224,19 +230,22 @@ def _position(category: str, row: dict) -> Position:
     if inverse:
         profit = None if profit is None or mark is None else profit * mark
     worth = size if inverse else None if mark is None else size * mark
+    shrinks = row.get("isReduceOnly") is True
     return Position(market=f"bybit:{_name(row['symbol'])}", listed_as=_listed_as(category, row["symbol"]), size=size,
                     size_in="USD" if inverse else "", is_option=category == "option", entry=number(row["avgPrice"]),
                     mark=mark, worth_usd=worth, profit_usd=profit, liquidation=_level(row["liqPrice"]),
                     stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
                     trailing_stop_distance=_level(row["trailingStop"]),
                     delta=number(row["delta"]) if category == "option" else None,
-                    being_closed=row["positionStatus"] in ("Liq", "Adl"),
+                    being_closed=row["positionStatus"] in ("Liq", "Adl"), can_only_shrink=shrinks,
+                    maintenance_margin_changes=_moment(row.get("mmrSysUpdatedTime")) if shrinks else None,
+                    leverage_changes=_moment(row.get("leverageSysUpdatedTime")) if shrinks else None,
                     hedge_side=HEDGE_SIDES.get(row.get("positionIdx")))
 
 
 def _order(category: str, row: dict) -> Order:
     prefix = "spot/" if category == "spot" else ""
-    hedge_side, placed = HEDGE_SIDES.get(row.get("positionIdx")), number(row["createdTime"])
+    hedge_side = HEDGE_SIDES.get(row.get("positionIdx"))
     return Order(market=f"bybit:{prefix}{_name(row['symbol'])}", listed_as=_listed_as(category, row["symbol"]),
                  side=SIDES[row["side"]], kind=KINDS[row["orderType"]],
                  size=_level(row["qty"]), size_in=_sized_in(category, row),
@@ -248,7 +257,12 @@ def _order(category: str, row: dict) -> Order:
                  untriggered=row["orderStatus"] == "Untriggered",
                  only_closes=_only_closes(row, hedge_side), hedge_side=hedge_side,
                  stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
-                 placed=None if placed is None else placed / 1000)
+                 stop_limit=_level(row.get("slLimitPrice")), take_profit_limit=_level(row.get("tpLimitPrice")),
+                 stop_goes_by=TRIGGER_PRICES.get(row.get("slTriggerBy")),
+                 stop_whole_position=WHOLE_POSITION.get(row.get("tpslMode")),
+                 may_borrow=category == "spot" and str(row.get("isLeverage")) == "1",
+                 priced_by_iv=number(row.get("orderIv")) if row.get("placeType") == "iv" else None,
+                 placed=_moment(row["createdTime"]))
 
 
 def _only_closes(row: dict, hedge_side: str | None) -> bool | None:
@@ -290,6 +304,12 @@ def _name(text: str) -> str:
     if not re.fullmatch(r"[\w.-]+", text):
         raise TerminalError("source_error", "Bybit sent a name that isn't one.")
     return text
+
+
+def _moment(text: str | None) -> float | None:
+    """In seconds. Bybit gives milliseconds."""
+    milliseconds = _level(text)
+    return milliseconds and milliseconds / 1000
 
 
 def _level(text: str | None) -> float | None:
