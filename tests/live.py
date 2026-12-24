@@ -21,6 +21,7 @@ from agent_terminal.hours import us_session
 from agent_terminal.model import Chain, Happening, Kind, Market, Option, Side, Unit, from_iso, iso
 from agent_terminal.names import ONLY_ODDS
 from agent_terminal.sources import bybit, deribit, hyperliquid, load_sources
+from agent_terminal.sources.base import Source
 from agent_terminal.store import Store
 from agent_terminal.terminal import Terminal, load_config
 
@@ -351,9 +352,16 @@ def _venue_greeks(terminal: Terminal, market: Market, chain: Chain) -> Iterator[
             yield option, {"delta": theirs["delta"], "vega_per_iv_point": theirs["vega"], "theta_per_day": theirs["theta"]}
 
 
+def public_sources() -> dict[str, Source]:
+    """This prints what it finds, so it's never given the keys to anyone's account."""
+    settings = {name: {key: value for key, value in given.items() if key != "accounts"}
+                for name, given in load_config().items() if isinstance(given, dict)}
+    return load_sources(settings)[0]
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory() as folder:
-        terminal = Terminal(load_sources(load_config())[0], Store(Path(folder) / "live.db"))
+        terminal = Terminal(public_sources(), Store(Path(folder) / "live.db"))
         everything, changing = terminal.catalog.markets(), _split_or_paying(terminal)
         alpaca = terminal.sources["alpaca"]
         named = [] if alpaca.problem() else [alpaca.market_for(f"stock:{ticker}", "US", "") for ticker in SHARES]

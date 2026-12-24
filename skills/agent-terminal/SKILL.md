@@ -26,9 +26,9 @@ agent-terminal ratio BTC QQQ --limit 200                # bitcoin in QQQ shares
 agent-terminal options BTC                              # every expiry
 agent-terminal options BTC --expiry 2027-01-29 --around 60000 --strikes 5
 agent-terminal odds BTC                                 # every date with odds on it
-agent-terminal odds BTC --by 2026-12-31                 # odds of each level, beside options
+agent-terminal odds BTC --by 2026-12-31                 # odds of each level
 agent-terminal odds fed                                 # or boj, ecb, boe
-agent-terminal portfolio                                # what the person's Bybit accounts hold, and waiting orders
+agent-terminal portfolio                                # the person's Bybit accounts and waiting orders
 ```
 
 Never open `~/.agent-terminal/config.json`. It holds the person's keys.

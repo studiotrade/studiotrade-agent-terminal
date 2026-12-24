@@ -201,8 +201,8 @@ class WhatIsUnknown(Base):
         self.assertIn({"what": "balances on main", "why": "Couldn't reach Bybit."}, answer["missing"])
         self.assertEqual(sum(row["what"].startswith("orders in ") for row in answer["missing"]), 5)
         self.not_warned(answer, "Bybit left out", "No stop was found")
-        self.warned(answer, "No stop is attached to bybit:BTCUSDT (main), and not all of its account's orders could be read, "
-                            "so we don't know whether one is waiting.")
+        self.warned(answer, "No stop is attached to bybit:BTCUSDT (main), and not all of its account's orders could be "
+                            "read, so we don't know whether one is waiting.")
 
     def test_options_that_couldnt_be_read_arent_no_options(self):
         self.exchange.positions = {"USDT": [position()]}

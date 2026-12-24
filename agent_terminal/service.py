@@ -52,7 +52,12 @@ class Handler(BaseHTTPRequestHandler):
         name = urlsplit(self.path).path.removeprefix("/v1/")
         command = COMMANDS.get(name)
         if not command:
-            return self._send(404, {"error": "not_found", "message": f"Try /v1/ and one of: {', '.join(COMMANDS)}"})
+            offered = ", ".join(name for name, command in COMMANDS.items() if not command.private)
+            return self._send(404, {"error": "not_found", "message": f"Try /v1/ and one of: {offered}"})
+        if command.private:
+            return self._send(403, {"error": "private", "message": (
+                f"{name} shows a person's own account, and any program on this computer could ask here. "
+                f"Run it as a command instead: agent-terminal {name}")})
         if command.changes and not writing:
             return self._send(405, {"error": "use_post", "message": f"{name} needs a POST"})
         try:
