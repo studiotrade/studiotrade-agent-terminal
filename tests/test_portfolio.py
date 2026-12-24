@@ -157,7 +157,8 @@ class WhatIsUnknown(Base):
         answer = self.ask()
         self.assertEqual([row["asset"] for row in answer["exposure"]],
                          ["bybit:NEWUSDT", "ODD", "crypto:BTC", "bybit:SOL-29JAN27-80-C-USDT"])
-        self.assertEqual((answer["positions"][0]["size_in"], answer["orders"][0]["size_in"]), ("contracts", "contracts"))
+        for row in (answer["positions"][0], answer["orders"][0]):
+            self.assertEqual((row["asset"], row["size_in"], row.get("units")), ("bybit:NEWUSDT", "contracts", None))
         self.warned(answer, "We don't know which asset these are on, so they're under their own names and may belong with "
                             "another row: ODD, bybit:NEWUSDT, bybit:SOL-29JAN27-80-C-USDT.")
 

@@ -176,7 +176,7 @@ def _tied(held: Held, listed: dict[str, Market]) -> Held:
     market = next((listed[name] for name in held.listed_as if name in listed), None)
     if not market:
         return held
-    if isinstance(held, Coin) or market.id != held.market:
+    if isinstance(held, Coin):
         return replace(held, asset=market.asset)
     changed = {name: value / market.units for name in LEVELS if (value := getattr(held, name, None)) is not None}
     if not held.size_in:

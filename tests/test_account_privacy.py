@@ -93,7 +93,7 @@ class Nowhere(unittest.TestCase):
                 for where, shown in self.everything_shown(account_terminal(self.exchange)):
                     if where in ("mcp", "command line"):
                         self.assertIn("Something broke while reading the accounts: ValueError", shown)
-                        self.assertRegex(shown, r'"error\W+bug\W')
+                        self.assertRegex(shown, r'error\\?": \\?"bug\\?"')
                     self.clean(shown, (where, place))
 
     def test_the_real_way_out_to_the_internet(self):

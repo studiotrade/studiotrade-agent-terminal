@@ -94,6 +94,8 @@ breaks = [
     '''agent_terminal/watch.py wait: `began + CHECK_EVERY_SECONDS` became `began - CHECK_EVERY_SECONDS`''',
     '''agent_terminal/feed.py top: `'Answer'` became `'Answer~'`''',
     '''agent_terminal/feed.py top: `'Dated'` became `'Dated~'`''',
+    '''agent_terminal/feed.py top: `'Held'` became `'Held~'`''',
+    '''agent_terminal/feed.py top: without `Order`''',
     '''agent_terminal/feed.py listed: `'source_error'` became `'source_error~'`''',
     '''agent_terminal/watch.py Looks._look: `if market` is always True''',
     '''agent_terminal/portfolio.py _stops: `held.size > 0` became `held.size >= 0`''',

@@ -302,8 +302,8 @@ class Position:
     market: str
     listed_as: tuple[str, ...]
     size: float
-    size_in: str = ""
-    is_option: bool = False
+    size_in: str
+    is_option: bool
     entry: float | None = None
     mark: float | None = None
     worth_usd: float | None = None
@@ -326,7 +326,7 @@ class Order:
     side: str
     kind: str
     size: float | None
-    size_in: str = ""
+    size_in: str
     filled: float | None = None
     price: float | None = None
     trigger: float | None = None

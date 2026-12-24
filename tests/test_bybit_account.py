@@ -5,7 +5,7 @@ import traceback
 import unittest
 
 from agent_terminal.errors import TerminalError
-from agent_terminal.sources import bybit, bybit_account
+from agent_terminal.sources import base, bybit, bybit_account
 from agent_terminal.sources.bybit_account import BALANCES, FUNDING, KEY_INFO, ORDERS, POSITIONS, Login
 
 from .fake_account import (
@@ -117,7 +117,7 @@ class Settings(Base):
         for bad in (KEY, None, {}, {**good, "key": ""}, {**good, "secret": None}, {**good, "secret": ""},
                     {**good, "secret": 5}, {"key": KEY, "secret": SECRET},
                     {**good, "uid": ""}, {**good, "uid": True}, {**good, "uid": f"x{UID}"}, {**good, "key": 5}):
-            self.refused("needs a key, a secret and a uid", {"accounts": {"main": bad}})
+            self.refused("needs a key, a secret and a uid", {"accounts": {"main": bad}}, code="bad_config")
         self.assertEqual(self.exchange.asked, [])
 
     def test_a_uid_can_be_written_as_a_number(self):
@@ -131,6 +131,13 @@ class Settings(Base):
 
     def test_one_bad_account_doesnt_get_in_the_way_of_the_next(self):
         self.assertEqual(self.read({"accounts": {"half": {"key": KEY}, **SETTINGS["accounts"]}}).worth_usd, 20000)
+
+    def test_a_source_without_accounts_says_so(self):
+        source = base.Source({})
+        self.assertEqual(source.accounts(), [])
+        with self.assertRaisesRegex(TerminalError, "doesn't offer accounts for this") as caught:
+            source.holdings("main")
+        self.assertEqual(caught.exception.code, "not_available")
 
     def test_prices_dont_need_settings_that_make_sense(self):
         self.assertEqual(bybit.Source(KEY, self.exchange).accounts(), [])
@@ -345,6 +352,8 @@ class WhatBybitSaysIsNeverPassedOn(Base):
         self.assertEqual(set(known), set(bybit_account.TURNED_DOWN))
 
     def test_an_unknown_one_is_only_a_number(self):
+        self.exchange.trouble = {KEY_INFO: ValueError(PLANTED)}
+        self.assertEqual(str(self.refused("ValueError")), "Bybit's answer made no sense. (ValueError)")
         for code, says in ((99999, "Bybit turned it down with code 99999, which we don't know."),
                            (PLANTED, "Bybit's answer made no sense."), (None, "Bybit's answer made no sense.")):
             self.exchange.trouble = {KEY_INFO: {"retCode": code, "retMsg": PLANTED}}
