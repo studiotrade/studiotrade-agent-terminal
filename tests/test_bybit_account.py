@@ -256,6 +256,17 @@ class Orders(Base):
         self.assertEqual((found.only_closes, found.filled, found.price, found.placed), (None, None, None, None))
         self.assertIs(self.one_order().only_closes, False)
 
+    def test_fields_bybit_only_promises_for_some_markets_can_be_missing(self):
+        """Its guide has marketUnit for spot, triggerDirection for contracts and reduceOnly for all but spot."""
+        for kind, missing in (("USDT", ["marketUnit"]), ("option", ["marketUnit", "triggerDirection"]),
+                              ("spot", ["marketUnit", "triggerDirection", "reduceOnly", "closeOnTrigger"])):
+            sent = {name: value for name, value in order().items() if name not in missing}
+            self.exchange.orders = {kind: [sent]}
+            found = self.read()
+            self.assertEqual((found.unread, len(found.orders), found.orders[0].size), ({}, 1, 0.04), kind)
+            self.assertEqual((found.orders[0].triggers_when, found.orders[0].only_closes),
+                             (None, None if kind == "spot" else False))
+
     def test_only_an_order_with_a_trigger_can_have_gone_off(self):
         for trigger, status, gone_off in (("0", "New", False), ("73000", "Untriggered", False), ("73000", "New", True)):
             self.assertIs(self.one_order(triggerPrice=trigger, orderStatus=status).triggered, gone_off)

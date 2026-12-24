@@ -223,7 +223,7 @@ def _position(category: str, row: dict) -> Position:
 
 def _order(category: str, row: dict) -> Order:
     prefix = "spot/" if category == "spot" else ""
-    closes, placed = (row["reduceOnly"], row["closeOnTrigger"]), number(row["createdTime"])
+    closes, placed = (row.get("reduceOnly"), row.get("closeOnTrigger")), number(row["createdTime"])
     trigger = _level(row["triggerPrice"])
     return Order(market=f"bybit:{prefix}{_name(row['symbol'])}", listed_as=_listed_as(category, row["symbol"]),
                  side=SIDES[row["side"]], kind=KINDS[row["orderType"]],
@@ -231,7 +231,7 @@ def _order(category: str, row: dict) -> Order:
                  whole_position=number(row["qty"]) == 0, filled=number(row["cumExecQty"]),
                  price=_level(row["price"]), trigger=trigger,
                  trigger_type=TRIGGERS.get(row["stopOrderType"] or "", "other"),
-                 triggers_when=DIRECTIONS.get(row["triggerDirection"]),
+                 triggers_when=DIRECTIONS.get(row.get("triggerDirection", 0)),
                  triggered=trigger is not None and row["orderStatus"] != "Untriggered",
                  only_closes=True if True in closes else None if None in closes else False,
                  stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
@@ -242,10 +242,11 @@ def _sized_in(category: str, row: dict) -> str:
     """A spot order to buy at the market is sized in what it spends, unless it says otherwise."""
     if category == "inverse":
         return "USD"
-    spends = row["marketUnit"] == "quoteCoin" or (row["side"] == "Buy" and row["marketUnit"] != "baseCoin")
+    unit = row.get("marketUnit")
+    spends = unit == "quoteCoin" or (row["side"] == "Buy" and unit != "baseCoin")
     if category != "spot" or row["orderType"] != "Market" or not spends:
         return ""
-    return next((unit for unit in ("USDT", "USDC") if row["symbol"].endswith(unit)), "quote currency")
+    return next((coin for coin in ("USDT", "USDC") if row["symbol"].endswith(coin)), "quote currency")
 
 
 def _listed_as(category: str, symbol: str) -> tuple[str, ...]:
