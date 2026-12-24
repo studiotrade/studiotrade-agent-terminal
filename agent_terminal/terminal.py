@@ -30,6 +30,11 @@ def load_config() -> dict:
     raise TerminalError("bad_config", f"{path} isn't valid JSON: {problem}")
 
 
+def _last(market: Market) -> str:
+    """Includes the bundle, because the price is for one, and what counts as one can change with an update."""
+    return f"last:{market.id}:{market.units}"
+
+
 class Terminal:
     def __init__(self, sources: dict | None = None, store: Store | None = None,
                  now: Callable[[], float] = time.time) -> None:
@@ -98,8 +103,11 @@ class Terminal:
             return quote
         if quote.price is None or (not quote.price and market.kind not in NOT_TRADED):
             return TerminalError("no_price", "The venue has no price for this market right now")
-        self.store.save(f"last:{market.id}", {"price": tidy(quote.price), "time": iso(quote.time)}, self.now())
+        self.store.save(_last(market), {"price": tidy(quote.price), "time": iso(quote.time)}, self.now())
         return quote
+
+    def last_seen(self, market: Market) -> dict | None:
+        return self.store.load(_last(market))
 
     def quotes(self, markets: list[Market]) -> list[tuple[Market, Quote | Exception]]:
         with ThreadPoolExecutor(8) as pool:
