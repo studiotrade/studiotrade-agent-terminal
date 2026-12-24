@@ -288,9 +288,9 @@ class Coin:
 
     coin: str
     amount: float | None
+    is_collateral: bool
     worth_usd: float | None = None
     borrowed: float | None = None
-    is_collateral: bool = True
     listed_as: tuple[str, ...] = ()
     asset: str = ""
 
@@ -310,6 +310,7 @@ class Position:
     size_in: str
     is_option: bool
     being_closed: bool
+    can_only_shrink: bool
     entry: float | None = None
     mark: float | None = None
     worth_usd: float | None = None
@@ -319,7 +320,6 @@ class Position:
     take_profit: float | None = None
     trailing_stop_distance: float | None = None
     delta: float | None = None
-    can_only_shrink: bool = False
     maintenance_margin_changes: float | None = None
     leverage_changes: float | None = None
     hedge_side: str | None = None
@@ -348,6 +348,7 @@ class Order:
     size_in: str
     whole_position: bool
     untriggered: bool
+    may_borrow: bool
     filled: float | None = None
     price: float | None = None
     trigger: float | None = None
@@ -361,7 +362,6 @@ class Order:
     take_profit_limit: float | None = None
     stop_goes_by: str | None = None
     stop_whole_position: bool | None = None
-    may_borrow: bool = False
     priced_by_iv: float | None = None
     placed: float | None = None
     hedge_side: str | None = None

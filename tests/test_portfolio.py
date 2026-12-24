@@ -593,6 +593,8 @@ class Stops(Base):
         self.assertEqual([key for key in answer["orders"][0] if key.startswith("stop")], ["stop"])
         self.warned(answer, limit)
         self.not_warned(answer, late, partly)
+        self.exchange.orders = {"USDT": [order(slLimitPrice="61900")]}
+        self.not_warned(self.ask(), limit)
 
     def test_a_big_position_is_written_out(self):
         self.exchange.positions = {"USDT": [position(stopLoss="", size="33333333333")]}
@@ -662,6 +664,15 @@ class CloseOnly(Base):
         self.assertEqual({"can_only_shrink", "maintenance_margin_changes", "leverage_changes"} & {*answer["positions"][0]},
                          set())
         self.not_warned(answer, "get smaller", "bring liquidation closer")
+
+    def test_a_time_that_makes_no_sense_only_costs_that_account(self):
+        for time in ("mmrSysUpdatedTime", "leverageSysUpdatedTime"):
+            strange = page_of(position(isReduceOnly=True, **{time: "1e300"}))
+            self.exchange.trouble = {POSITIONS: lambda _, strange=strange:
+                                     strange if self.exchange.signed_by == "OTHERKEY" else None}
+            answer = self.ask(TWO_ACCOUNTS)
+            self.assertEqual([row["account"] for row in answer["accounts"]], ["main"])
+            self.assertEqual([row["what"] for row in answer["missing"]], ["account second on bybit"])
 
     def test_two_of_them(self):
         self.exchange.positions = {"USDT": [position(isReduceOnly=True), position("TSLAUSDT", isReduceOnly=True)]}

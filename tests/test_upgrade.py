@@ -111,6 +111,21 @@ class Watches(Upgrade):
                        "select target, market, rule, level, created, last_seen, last_price, newest from watches where id=1")
         self.assertEqual([event["watch"] for event in hear(self.start())["events"]], [7])
 
+    def test_it_waits_for_another_program_thats_already_stopping_one(self):
+        t, other = self.start(), self.open().db
+        self.addCleanup(other.close)
+        with other:
+            other.execute("update watches set done=null where id=1")
+        other.execute("begin immediate")
+        other.execute("update watches set done=1 where id=1")
+        late = threading.Thread(target=watch.stop_ones_for_a_bundle, args=(t,))
+        late.start()
+        late.join(0.3)
+        self.assertTrue(late.is_alive())
+        other.commit()
+        late.join()
+        self.assertEqual([event["watch"] for event in hear(t)["events"]], [1, 2])
+
     def test_two_programs_starting_at_once_say_so_once(self):
         together, problems = threading.Barrier(8), []
 
