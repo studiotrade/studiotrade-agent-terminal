@@ -224,15 +224,14 @@ def _position(category: str, row: dict) -> Position:
 def _order(category: str, row: dict) -> Order:
     prefix = "spot/" if category == "spot" else ""
     closes, placed = (row.get("reduceOnly"), row.get("closeOnTrigger")), number(row["createdTime"])
-    trigger = _level(row["triggerPrice"])
     return Order(market=f"bybit:{prefix}{_name(row['symbol'])}", listed_as=_listed_as(category, row["symbol"]),
                  side=SIDES[row["side"]], kind=KINDS[row["orderType"]],
                  size=_level(row["qty"]), size_in=_sized_in(category, row),
                  whole_position=number(row["qty"]) == 0, filled=number(row["cumExecQty"]),
-                 price=_level(row["price"]), trigger=trigger,
+                 price=_level(row["price"]), trigger=_level(row["triggerPrice"]),
                  trigger_type=TRIGGERS.get(row["stopOrderType"] or "", "other"),
                  triggers_when=DIRECTIONS.get(row.get("triggerDirection", 0)),
-                 triggered=trigger is not None and row["orderStatus"] != "Untriggered",
+                 untriggered=row["orderStatus"] == "Untriggered",
                  only_closes=True if True in closes else None if None in closes else False,
                  stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
                  placed=None if placed is None else placed / 1000)

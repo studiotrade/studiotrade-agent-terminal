@@ -267,9 +267,10 @@ class Orders(Base):
             self.assertEqual((found.orders[0].triggers_when, found.orders[0].only_closes),
                              (None, None if kind == "spot" else False))
 
-    def test_only_an_order_with_a_trigger_can_have_gone_off(self):
-        for trigger, status, gone_off in (("0", "New", False), ("73000", "Untriggered", False), ("73000", "New", True)):
-            self.assertIs(self.one_order(triggerPrice=trigger, orderStatus=status).triggered, gone_off)
+    def test_only_bybit_saying_so_means_an_order_hasnt_gone_off(self):
+        for trigger, status, waits in (("73000", "Untriggered", True), ("", "Untriggered", True), ("73000", "New", False),
+                                       ("", "PartiallyFilled", False), ("73000", "SomethingNew", False)):
+            self.assertIs(self.one_order(triggerPrice=trigger, orderStatus=status).untriggered, waits)
 
     def test_an_order_for_the_whole_position_has_no_size(self):
         """Bybit takes a size of 0 to mean all of it."""

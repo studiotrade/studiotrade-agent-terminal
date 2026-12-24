@@ -320,7 +320,10 @@ class Position:
 
 @dataclass(kw_only=True)
 class Order:
-    """One waiting order. `whole_position` ones have no size. `kind` is what it becomes once it's triggered."""
+    """One waiting order. `whole_position` ones have no size. `kind` is what it becomes once it's triggered.
+
+    `untriggered` is only true if the venue says so.
+    """
 
     market: str
     listed_as: tuple[str, ...]
@@ -329,7 +332,7 @@ class Order:
     size: float | None
     size_in: str
     whole_position: bool
-    triggered: bool
+    untriggered: bool
     filled: float | None = None
     price: float | None = None
     trigger: float | None = None

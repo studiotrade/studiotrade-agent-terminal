@@ -93,7 +93,7 @@ def _order(account: str, order: Order) -> dict:
             **({"whole_position": True} if order.whole_position else {}), "filled": _tidy(order.filled),
             "price": _tidy(order.price), "kind": order.kind,
             "trigger": _tidy(order.trigger), "trigger_type": order.trigger_type, "triggers_when": order.triggers_when,
-            **({"triggered": order.triggered} if order.trigger else {}),
+            **({"triggered": not order.untriggered} if order.trigger or order.trigger_type else {}),
             "only_closes": order.only_closes, "stop": _tidy(order.stop), "take_profit": _tidy(order.take_profit),
             "placed": iso(order.placed), **_units(order)}
 
@@ -255,11 +255,14 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
 
 
 def _stops(order: Order, held: Position) -> bool:
-    """Whether a waiting order would close a position that's losing. One that has gone off is only an ordinary order."""
+    """Whether an order is sure to close a position that's losing. One that has gone off is only an ordinary order.
+
+    One that's called a stop loss may come without a direction. One of a type we don't know never counts.
+    """
     closing, losing = ("sell", "price_falls") if held.size > 0 else ("buy", "price_rises")
-    return bool(order.market == held.market and order.side == closing and order.only_closes and not order.triggered and (
-        order.trigger_type == "stop_loss"
-        or (order.trigger_type in ("conditional", "other") and order.triggers_when == losing)))
+    goes_off: dict[str | None, tuple] = {"stop_loss": (losing, None), "conditional": (losing,)}
+    return bool(order.market == held.market and order.side == closing and order.only_closes and order.untriggered
+                and order.triggers_when in goes_off.get(order.trigger_type, ()))
 
 
 def _too_late(level: float | None, held: Position) -> bool:

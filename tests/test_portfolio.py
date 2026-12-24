@@ -260,18 +260,21 @@ class Stops(Base):
         self.warned(answer, self.NONE)
 
     def test_what_counts_as_a_stop(self):
-        for side, stopping, moves, against, with_it in (("Sell", "Buy", 1, "Buy", 2), ("Buy", "Sell", 2, "Sell", 1)):
+        for side, stopping, moves, with_it in (("Sell", "Buy", 1, 2), ("Buy", "Sell", 2, 1)):
             for counts, more in ((True, {}), (True, {"stopOrderType": "StopLoss"}),
                                  (True, {"qty": "0"}), (True, {"qty": "0.05", "cumExecQty": "0.01"}),
                                  (True, {"cumExecQty": ""}),
-                                 (True, {"stopOrderType": "SomethingNew"}),
+                                 (True, {"stopOrderType": "StopLoss", "triggerDirection": 0}),
+                                 (False, {"stopOrderType": "StopLoss", "triggerDirection": with_it}),
+                                 (False, {"stopOrderType": "PartialStopLoss", "triggerDirection": with_it}),
+                                 (False, {"stopOrderType": "SomethingNew"}), (False, {"orderStatus": "New"}),
+                                 (False, {"orderStatus": "PartiallyFilled", "triggerPrice": ""}),
                                  (True, {"reduceOnly": False, "closeOnTrigger": True}),
                                  (False, {"reduceOnly": False}), (False, {"triggerDirection": with_it}),
                                  (False, {"triggerDirection": 0}), (False, {"side": side}),
                                  (False, {"stopOrderType": "TakeProfit"}), (False, {"symbol": "BTCPERP"}),
                                  (False, {"stopOrderType": ""})):
                 with self.subTest(side=side, more=more):
-                    self.assertEqual(stopping, against)
                     self.exchange.positions = {"USDT": [position(side=side, stopLoss="")]}
                     self.exchange.orders = {"USDT": [order(**{**STOP, "side": stopping, "triggerDirection": moves, **more})]}
                     answer = self.ask()
@@ -310,6 +313,11 @@ class Stops(Base):
         answer = self.ask()
         self.assertIs(answer["orders"][0]["triggered"], True)
         self.warned(answer, self.NONE)
+
+    def test_one_without_a_trigger_price_can_still_be_seen_to_have_gone_off(self):
+        for status, gone_off in (("PartiallyFilled", True), ("Untriggered", False)):
+            self.exchange.orders = {"USDT": [order(**{**STOP, "triggerPrice": "", "orderStatus": status})]}
+            self.assertIs(self.ask()["orders"][0]["triggered"], gone_off)
 
     def test_one_that_trails_may_not_have_started(self):
         trailing = order(**{**STOP, "stopOrderType": "TrailingStop", "triggerPrice": "50000"})
