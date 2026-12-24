@@ -35,7 +35,8 @@ KINDS = {"Limit": "limit", "Market": "market"}
 TRIGGERS = {"": None, "UNKNOWN": None, "Stop": "conditional", "StopLoss": "stop_loss", "PartialStopLoss": "stop_loss",
             "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop"}
 DIRECTIONS = {1: "price_rises", 2: "price_falls"}
-HEDGE_SIDES, CLOSED_BY = {0: "", 1: "long", 2: "short"}, {"long": "Sell", "short": "Buy"}
+HEDGE_SIDES: dict[Any, str] = {0: "", 1: "long", 2: "short"}
+CLOSED_BY = {"long": "Sell", "short": "Buy"}
 
 TOO_MANY = "Bybit got too many requests at once. Ask again in a minute."
 BUSY = "Bybit had a problem of its own. Ask again in a minute."

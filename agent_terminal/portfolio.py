@@ -58,13 +58,12 @@ def _portfolio(terminal: "Terminal", only: str | None) -> dict:
         accounts.append(_account(venue, name, found))
         missing += [{"what": f"{part} on {name}", "why": why} for part, why in found.unread.items()]
     held = [(name, position) for name, found in read.items() for position in found.positions]
-    unread = {part for found in read.values() for part in found.unread}
     return terminal.answer({
         "accounts": accounts,
         "positions": [_position(name, position) for name, position in held if not position.is_option],
         "options": [_position(name, position) for name, position in held if position.is_option],
         "orders": [_order(name, order) for name, found in read.items() for order in found.orders],
-        "exposure": _exposure(list(read.values()), failed, unread),
+        "exposure": _exposure(list(read.values()), failed),
         "worth_usd": None if failed else _sum([found.worth_usd for found in read.values()]),
     }, _warnings(read, failed), missing)
 
@@ -126,13 +125,14 @@ def _sum(values: list[float | None]) -> float | None:
     return round(sum(known), 2) if len(known) == len(values) else None
 
 
-def _exposure(read: list[Holdings], failed: bool, unread: set[str]) -> list[dict]:
+def _exposure(read: list[Holdings], failed: bool) -> list[dict]:
     """Coins and positions together, biggest first. Options are named beside it, because we can't tell what they add.
 
-    There's no net figure if something wasn't read, because it could be on the other side.
+    Net needs the balances and every position that isn't an option, because one that wasn't read could be on the other side.
     """
-    all_options_read = not failed and OPTIONS not in unread
-    all_else_read = not failed and not any(part == "balances" or part.startswith("positions") for part in unread - {OPTIONS})
+    unread = {part for found in read for part in found.unread}
+    options_are_known = not failed and OPTIONS not in unread
+    net_is_known = not failed and not any(part == "balances" or part.startswith("positions") for part in unread - {OPTIONS})
     worth: dict[str, list[float | None]] = {}
     options: dict[str, list[str]] = {}
     for found in read:
@@ -147,10 +147,10 @@ def _exposure(read: list[Holdings], failed: bool, unread: set[str]) -> list[dict
     rows = []
     for asset in {**worth, **options}:
         values = worth.get(asset, [])
-        rows.append({"asset": asset, "long_usd": _sum([value if value is None else max(value, 0.0) for value in values]),
-                     "short_usd": _sum([value if value is None else min(value, 0.0) for value in values]),
-                     "net_usd": _sum(values) if all_else_read else None,
-                     "options_not_counted": sorted({*options.get(asset, [])}) if all_options_read else None})
+        rows.append({"asset": asset, "long_usd": _sum([value and max(value, 0.0) for value in values]),
+                     "short_usd": _sum([value and min(value, 0.0) for value in values]),
+                     "net_usd": _sum(values) if net_is_known else None,
+                     "options_not_counted": sorted({*options.get(asset, [])}) if options_are_known else None})
     return sorted(rows, key=lambda row: -abs(row["net_usd"] or 0))
 
 
@@ -274,7 +274,7 @@ def _stops(order: Order, held: Position) -> bool:
 
     One that's called a stop loss may come without a direction. One of a type we don't know never counts.
     """
-    closing, losing = ("sell", "price_falls") if held.size > 0 else ("buy", "price_rises")
+    closing, losing = ("sell", "price_falls") if held.is_long else ("buy", "price_rises")
     goes_off: dict[str | None, tuple] = {"stop_loss": (losing, None), "conditional": (losing,)}
     return bool(order.market == held.market and order.side == closing and order.only_closes and order.untriggered
                 and order.triggers_when in goes_off.get(order.trigger_type, ()))
@@ -283,7 +283,7 @@ def _stops(order: Order, held: Position) -> bool:
 def _too_late(level: float | None, held: Position) -> bool:
     """A liquidation price on the side where it gains can't be its own. It could belong to the other side of a hedge."""
     return level is not None and held.liquidation is not None and held.mark is not None and (
-        level <= held.liquidation < held.mark if held.size > 0 else level >= held.liquidation > held.mark)
+        level <= held.liquidation < held.mark if held.is_long else level >= held.liquidation > held.mark)
 
 
 def _left(order: Order, held: Position) -> float | None:
@@ -293,4 +293,4 @@ def _left(order: Order, held: Position) -> float | None:
 
 
 def _where(account: str, held: Position) -> str:
-    return f"{held.market} {'long' if held.size > 0 else 'short'} ({account})"
+    return f"{held.market} {'long' if held.is_long else 'short'} ({account})"

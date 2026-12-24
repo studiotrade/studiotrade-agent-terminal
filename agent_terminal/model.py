@@ -319,6 +319,10 @@ class Position:
     asset: str = ""
     units: float = 1.0
 
+    @property
+    def is_long(self) -> bool:
+        return self.size > 0
+
 
 @dataclass(kw_only=True)
 class Order:
@@ -351,7 +355,10 @@ class Order:
 
 @dataclass(kw_only=True)
 class Holdings:
-    """One account at one moment. `unread` says what couldn't be read, or not to the end, and why. Coins are None then."""
+    """One account at one moment. `unread` says what couldn't be read, or not to the end, and why.
+
+    `coins` or `funding_coins` is None if that part couldn't be read.
+    """
 
     time: float
     worth_usd: float | None
