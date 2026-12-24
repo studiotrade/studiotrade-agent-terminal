@@ -31,7 +31,7 @@ def price(terminal: "Terminal", target: str, futures: bool) -> dict:
     rows, missing, real = [], unsure, None
     for market, quote in terminal.quotes([m for m in markets if m not in skipped]):
         if isinstance(quote, Exception):
-            last = terminal.store.load(f"last:{market.id}")
+            last = terminal.last_seen(market)
             missing.append({"what": f"price on {market.id}", "why": say(quote), **({"last_seen": last} if last else {})})
         elif market.kind in REAL:
             real = _row(terminal, market, quote)

@@ -22,14 +22,17 @@ def listing(symbol, coin, quoted="USDT", **more):
 
 PUBLIC = {
     "linear": [listing("BTCUSDT", "BTC"), listing("BTCPERP", "BTC", "USDC"), listing("1000PEPEUSDT", "1000PEPE"),
+               listing("SHIB1000USDT", "SHIB1000"), listing("USDEUSDT", "USDE"),
                listing("TSLAUSDT", "TSLA", symbolType="stock", underlyingTicker="TSLA", marketRegion="US")],
-    "spot": [listing("BTCUSDT", "BTC"), listing("PEPEUSDT", "PEPE"), listing("ETHUSDC", "ETH", "USDC"),
-             listing("USDCUSDT", "USDC"),
+    "spot": [listing("BTCUSDT", "BTC"), listing("PEPEUSDT", "PEPE"), listing("SHIBUSDT", "SHIB"),
+             listing("ETHUSDC", "ETH", "USDC"),
+             listing("USDCUSDT", "USDC"), listing("USDEUSDT", "USDE"),
              listing("TSLAXUSDT", "TSLAX", symbolType="xstocks", xstockMultiplier="1.25")]}
 
 
-def coin(name, equity, usd):
-    return {"coin": name, "equity": equity, "usdValue": usd, "walletBalance": "77777"}
+def coin(name, equity, usd, **more):
+    return {"coin": name, "equity": equity, "usdValue": usd, "walletBalance": "77777", "borrowAmount": "0.0",
+            "spotBorrow": "0", "marginCollateral": True, "collateralSwitch": True, **more}
 
 
 def position(symbol="BTCUSDT", side="Sell", size="0.04", **more):
@@ -37,14 +40,18 @@ def position(symbol="BTCUSDT", side="Sell", size="0.04", **more):
     return {"symbol": symbol, "side": side, "size": size, "positionIdx": 0, "avgPrice": "71000", "markPrice": "70000",
             "liqPrice": "95000", "positionStatus": "Normal",
             "stopLoss": "73000", "takeProfit": "0.00", "trailingStop": "0", "unrealisedPnl": "40",
+            "isReduceOnly": False, "mmrSysUpdatedTime": "", "leverageSysUpdatedTime": "",
             **({"delta": ""} if symbol.count("-") > 1 else {}), "positionValue": "99999", **more}
 
 
 def order(symbol="BTCUSDT", side="Buy", qty="0.04", **more):
-    return {"orderId": "1", "orderLinkId": PLANTED, "symbol": symbol, "side": side, "qty": qty, "cumExecQty": "0.00",
-            "price": "66000", "orderType": "Limit", "triggerPrice": "0.00", "stopOrderType": "UNKNOWN",
-            "orderStatus": "Untriggered", "triggerDirection": 0, "marketUnit": "", "reduceOnly": False,
-            "closeOnTrigger": False, "stopLoss": "", "takeProfit": "", "createdTime": "1798074000000", **more}
+    return {"orderId": "1", "orderLinkId": PLANTED, "symbol": symbol, "side": side, "positionIdx": 0, "qty": qty,
+            "cumExecQty": "0.00", "price": "66000", "orderType": "Limit", "triggerPrice": "0.00", "stopOrderType": "UNKNOWN",
+            "triggerBy": "UNKNOWN", "orderStatus": "Untriggered", "triggerDirection": 0, "marketUnit": "",
+            "reduceOnly": False, "closeOnTrigger": False, "stopLoss": "", "takeProfit": "", "slLimitPrice": "0.00",
+            "tpLimitPrice": "", "slTriggerBy": "UNKNOWN", "tpTriggerBy": "UNKNOWN", "tpslMode": "", "isLeverage": "",
+            "placeType": "", "orderIv": "",
+            "createdTime": "1798074000000", **more}
 
 
 class Exchange:

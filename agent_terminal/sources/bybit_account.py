@@ -15,6 +15,7 @@ from urllib.parse import quote as escape
 from ..errors import TerminalError
 from ..model import Coin, Holdings, Order, Position, number
 from ..text import say
+from .base import Secrets
 
 KEY_INFO = "https://api.bybit.com/v5/user/query-api"
 BALANCES = "https://api.bybit.com/v5/account/wallet-balance"
@@ -30,11 +31,18 @@ CONTRACTS = {"USDT perps and futures": {"category": "linear", "settleCoin": "USD
              "USDC perps and futures": {"category": "linear", "settleCoin": "USDC"},
              "inverse contracts": {"category": "inverse"}, OPTIONS: {"category": "option"}}
 SPOT = {"spot": {"category": "spot"}}
+SPOT_PAID_IN = ("USDT", "USDC", "EUR", "BTC", "ETH", "SOL")
 SIGNS, SIDES = {"Buy": 1, "Sell": -1}, {"Buy": "buy", "Sell": "sell"}
 KINDS = {"Limit": "limit", "Market": "market"}
 TRIGGERS = {"": None, "UNKNOWN": None, "Stop": "conditional", "StopLoss": "stop_loss", "PartialStopLoss": "stop_loss",
-            "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop"}
+            "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop",
+            "MmRateClose": "margin_rate", "tpslOrder": "take_profit_or_stop_loss",
+            "BidirectionalTpslOrder": "take_profit_or_stop_loss", "OcoOrder": "one_cancels_other"}
+TRIGGER_PRICES: dict[Any, str] = {"LastPrice": "last", "MarkPrice": "mark", "IndexPrice": "index"}
+WHOLE_POSITION: dict[Any, bool] = {"Full": True, "Partial": False}
 DIRECTIONS = {1: "price_rises", 2: "price_falls"}
+HEDGE_SIDES: dict[Any, str] = {0: "", 1: "long", 2: "short"}
+CLOSED_BY = {"long": "Sell", "short": "Buy"}
 
 TOO_MANY = "Bybit got too many requests at once. Ask again in a minute."
 BUSY = "Bybit had a problem of its own. Ask again in a minute."
@@ -83,19 +91,26 @@ class Login:
                 "X-BAPI-SIGN": hmac.new(self._secret.encode(), signed, hashlib.sha256).hexdigest()}
 
 
-def logins(settings: Any) -> dict[str, Login | str]:
+def logins(settings: Any, secrets: Secrets) -> dict[str, Login | str]:
     """One for each account in the settings, or what's wrong with it. It never fails, because prices don't need it.
 
-    A name is only repeated once its details are complete. Until then it may be a key put in the wrong place.
+    A name is only repeated once its details are complete, and never if it's a key or a secret put in the wrong place.
     """
     accounts = settings.get("accounts") if isinstance(settings, dict) else None
+    accounts = accounts if isinstance(accounts, dict) else {}
+    own = Secrets(settings)
     found: dict[str, Login | str] = {}
-    for place, (name, details) in enumerate(accounts.items() if isinstance(accounts, dict) else (), 1):
+    for place, (name, details) in enumerate(accounts.items(), 1):
         key, secret, uid = map(details.get, ("key", "secret", "uid")) if isinstance(details, dict) else (None, None, None)
+        unnamed = f"number {place} in the settings file"
+        while unnamed in accounts:
+            unnamed += " (not its name)"
         same = next((other for other, login in found.items() if isinstance(login, Login) and login.belongs_to(uid)), None)
-        if not (key and isinstance(key, str) and secret and isinstance(secret, str) and str(uid).isdigit()):
-            found[f"number {place} in the settings file"] = "It needs a key, a secret and a uid in the settings file."
-        elif same:
+        if not (name and key and isinstance(key, str) and secret and isinstance(secret, str) and str(uid).isdigit()):
+            found[unnamed] = "It needs a name, a key, a secret and a uid."
+        elif name in own or name in secrets:
+            found[unnamed] = "Its name is a key or a secret from the settings file. Give it another name."
+        elif same is not None:
             found[name] = f"It has the same uid as {same} in the settings file, so it would be counted twice."
         else:
             found[name] = Login(key, secret, str(uid))
@@ -165,9 +180,11 @@ class Reader:
         """Bybit gives the margin rate as a fraction. `equity` is what `usdValue` counts, after debts and open profit."""
         account = self._ask(BALANCES, accountType="UNIFIED")["list"][0]
         margin = number(account["accountMMRate"])
-        coins = [_coin(row["coin"], number(row["equity"]), number(row["usdValue"])) for row in account["coin"]]
+        coins = [_coin(row["coin"], number(row["equity"]), number(row["usdValue"]), _borrowed(row),
+                       False not in (row.get("marginCollateral"), row.get("collateralSwitch")))
+                 for row in account["coin"]]
         return (number(account["totalEquity"]), number(account["totalAvailableBalance"]),
-                None if margin is None else margin * 100, [coin for coin in coins if coin.amount != 0])
+                None if margin is None else margin * 100, [coin for coin in coins if coin.amount != 0 or coin.borrowed != 0])
 
     def _funding(self) -> list[Coin]:
         rows = self._ask(FUNDING, accountType="FUND")["balance"]
@@ -175,7 +192,7 @@ class Reader:
 
     def _list(self, name: str, address: str, where: dict[str, str],
               make: Callable[[str, dict], Held]) -> list[Held]:
-        """Every page. If it can't get to the end, it says so. A row sent twice counts once."""
+        """Every page, even after an empty one. If it can't get to the end, it says so. A row sent twice counts once."""
         found: dict[tuple, Held] = {}
         cursors: list[str] = []
         try:
@@ -185,7 +202,7 @@ class Reader:
                 found |= {(row["symbol"], row.get("orderId"), row.get("positionIdx")): make(where["category"], row)
                           for row in page["list"]}
                 cursor = page["nextPageCursor"]
-                if not cursor or not page["list"]:
+                if not cursor or (cursor in cursors and not page["list"]):
                     break
                 if cursor in cursors:
                     raise TerminalError("source_error", "Bybit sent the same page again.")
@@ -197,14 +214,23 @@ class Reader:
         return list(found.values())
 
 
-def _coin(name: str, amount: float | None, worth: float | None = None) -> Coin:
-    return Coin(coin=_name(name), amount=amount, worth_usd=worth, listed_as=_spot_markets(name))
+def _coin(name: str, amount: float | None, worth: float | None = None, borrowed: float | None = None,
+          is_collateral: bool = True) -> Coin:
+    return Coin(coin=_name(name), amount=amount, worth_usd=worth, borrowed=borrowed, is_collateral=is_collateral,
+                listed_as=_spot_markets(name))
+
+
+def _borrowed(row: dict) -> float | None:
+    """`borrowAmount` is every loan and `spotBorrow` only some, so the bigger one is right if they disagree."""
+    given = [number(row.get("borrowAmount")), number(row.get("spotBorrow"))]
+    return max((amount for amount in given if amount is not None), default=None)
 
 
 def _position(category: str, row: dict) -> Position:
     """An inverse contract is worth one dollar, and its profit is in the coin. Only options come with a delta.
 
-    `positionValue` isn't used, because it's what the position was worth when it was opened.
+    `positionValue` isn't used, because it's what the position was worth when it was opened. Unless `isReduceOnly` is
+    true, the times when Bybit changes something are for the last change, which has already been made.
     """
     size, mark, profit = float(row["size"]), number(row["markPrice"]), number(row["unrealisedPnl"])
     size *= SIGNS[row["side"]] if size else 0
@@ -212,41 +238,61 @@ def _position(category: str, row: dict) -> Position:
     if inverse:
         profit = None if profit is None or mark is None else profit * mark
     worth = size if inverse else None if mark is None else size * mark
+    shrinks = row.get("isReduceOnly") is True
     return Position(market=f"bybit:{_name(row['symbol'])}", listed_as=_listed_as(category, row["symbol"]), size=size,
                     size_in="USD" if inverse else "", is_option=category == "option", entry=number(row["avgPrice"]),
                     mark=mark, worth_usd=worth, profit_usd=profit, liquidation=_level(row["liqPrice"]),
                     stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
                     trailing_stop_distance=_level(row["trailingStop"]),
                     delta=number(row["delta"]) if category == "option" else None,
-                    being_closed=row["positionStatus"] in ("Liq", "Adl"))
+                    being_closed=row["positionStatus"] in ("Liq", "Adl"), can_only_shrink=shrinks,
+                    maintenance_margin_changes=_moment(row.get("mmrSysUpdatedTime")) if shrinks else None,
+                    leverage_changes=_moment(row.get("leverageSysUpdatedTime")) if shrinks else None,
+                    hedge_side=HEDGE_SIDES.get(row.get("positionIdx")))
 
 
 def _order(category: str, row: dict) -> Order:
     prefix = "spot/" if category == "spot" else ""
-    closes, placed = (row.get("reduceOnly"), row.get("closeOnTrigger")), number(row["createdTime"])
-    trigger = _level(row["triggerPrice"])
+    hedge_side = HEDGE_SIDES.get(row.get("positionIdx"))
     return Order(market=f"bybit:{prefix}{_name(row['symbol'])}", listed_as=_listed_as(category, row["symbol"]),
                  side=SIDES[row["side"]], kind=KINDS[row["orderType"]],
                  size=_level(row["qty"]), size_in=_sized_in(category, row),
                  whole_position=number(row["qty"]) == 0, filled=number(row["cumExecQty"]),
-                 price=_level(row["price"]), trigger=trigger,
+                 price=_level(row["price"]), trigger=_level(row["triggerPrice"]),
                  trigger_type=TRIGGERS.get(row["stopOrderType"] or "", "other"),
                  triggers_when=DIRECTIONS.get(row.get("triggerDirection", 0)),
-                 triggered=trigger is not None and row["orderStatus"] != "Untriggered",
-                 only_closes=True if True in closes else None if None in closes else False,
+                 trigger_goes_by=TRIGGER_PRICES.get(row.get("triggerBy")),
+                 untriggered=row["orderStatus"] == "Untriggered",
+                 only_closes=_only_closes(row, hedge_side), hedge_side=hedge_side,
                  stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
-                 placed=None if placed is None else placed / 1000)
+                 stop_limit=_level(row.get("slLimitPrice")), take_profit_limit=_level(row.get("tpLimitPrice")),
+                 stop_goes_by=TRIGGER_PRICES.get(row.get("slTriggerBy")),
+                 stop_whole_position=WHOLE_POSITION.get(row.get("tpslMode")),
+                 may_borrow=category == "spot" and str(row.get("isLeverage")) == "1",
+                 priced_by_iv=number(row.get("orderIv")) if row.get("placeType") == "iv" else None,
+                 placed=_moment(row["createdTime"]))
+
+
+def _only_closes(row: dict, hedge_side: str | None) -> bool | None:
+    """On one side of a hedge, buying or selling settles it. Otherwise Bybit has to say it closes."""
+    if hedge_side:
+        return row["side"] == CLOSED_BY[hedge_side]
+    says = row.get("reduceOnly"), row.get("closeOnTrigger")
+    return True if True in says else None if None in (*says, hedge_side) else False
 
 
 def _sized_in(category: str, row: dict) -> str:
-    """A spot order to buy at the market is sized in what it spends, unless it says otherwise."""
-    if category == "inverse":
-        return "USD"
+    """A spot order to buy at the market is sized in what it spends, unless it says otherwise.
+
+    Empty means units of the asset. Our list of markets only has spot ones paid in dollar coins, so others are named here.
+    """
+    if category != "spot":
+        return "USD" if category == "inverse" else ""
+    paid_in = next((coin for coin in SPOT_PAID_IN if row["symbol"].endswith(coin)), "")
     unit = row.get("marketUnit")
-    spends = unit == "quoteCoin" or (row["side"] == "Buy" and unit != "baseCoin")
-    if category != "spot" or row["orderType"] != "Market" or not spends:
-        return ""
-    return next((coin for coin in ("USDT", "USDC") if row["symbol"].endswith(coin)), "quote currency")
+    if row["orderType"] == "Market" and (unit == "quoteCoin" or (row["side"] == "Buy" and unit != "baseCoin")):
+        return paid_in or "quote currency"
+    return row["symbol"].removesuffix(paid_in) if paid_in not in ("", "USDT", "USDC") else ""
 
 
 def _listed_as(category: str, symbol: str) -> tuple[str, ...]:
@@ -266,6 +312,12 @@ def _name(text: str) -> str:
     if not re.fullmatch(r"[\w.-]+", text):
         raise TerminalError("source_error", "Bybit sent a name that isn't one.")
     return text
+
+
+def _moment(text: str | None) -> float | None:
+    """In seconds. Bybit gives milliseconds."""
+    milliseconds = _level(text)
+    return milliseconds and milliseconds / 1000
 
 
 def _level(text: str | None) -> float | None:

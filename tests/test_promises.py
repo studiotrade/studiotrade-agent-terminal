@@ -46,6 +46,7 @@ FORBIDDEN = {
 ALLOWED = {
     "agent_terminal/net.py": {"urllib.request", "https://"},
     "agent_terminal/sources/__init__.py": {"importlib"},
+    "agent_terminal/sources/bybit_account.py": {*WITH_A_KEY},
 }
 
 
@@ -77,8 +78,8 @@ def broken_promises(name: str, code: str) -> list[str]:
     return [
         *(f"{name} imports {module}. Only use what comes with Python." for module in sorted(outside)),
         *(f"{name} uses {thing}. {FORBIDDEN[thing]}" for thing in sorted((used | calls(tree)) & set(FORBIDDEN) - allowed)),
-        *(f"{name} mentions {address}. Shipped code may only use the addresses in READ_ONLY and WITH_A_KEY, which "
-          "give out data and can't take an order." for address in sorted(addresses(tree) - allowed - set(WITH_A_KEY))
+        *(f"{name} mentions {address}. Shipped code may only use the addresses in READ_ONLY, which give out data and "
+          "can't take an order, or in ALLOWED." for address in sorted(addresses(tree) - allowed)
           if ".." in address or not address.startswith((*READ_ONLY, THIS_COMPUTER))),
     ]
 
@@ -107,6 +108,7 @@ class Promises(unittest.TestCase):
                          "account/transaction-log", "asset/", "asset/transfer/inter-transfer",
                          "asset/transfer/universal-transfer", "asset/withdraw/create", "user/",
                          "user/update-api", "user/create-sub-api", "user/query-api-key")),
+                     *(f"API = '{address}'" for address in WITH_A_KEY),
                      "API = 'https://api.bybit.com/v5/market/../order/create'",
                      "API = 'https://api.hyperliquid.xyz/exchange'",
                      "API = 'https://www.deribit.com/api/v2/public/auth'", "API = 'https://www.deribit.com/api/v2/private/buy'",
@@ -114,3 +116,6 @@ class Promises(unittest.TestCase):
                      "API = 'https://api.elections.kalshi.com/trade-api/v2/portfolio/orders'",
                      "API = 'https://clob.polymarket.com/order'"):
             self.assertTrue(broken_promises("agent_terminal/new.py", code), code)
+        for wrong in ("order/create", "position/list?a=b", "position/list/../trading-stop"):
+            code = f"API = 'https://api.bybit.com/v5/{wrong}'"
+            self.assertTrue(broken_promises("agent_terminal/sources/bybit_account.py", code), code)

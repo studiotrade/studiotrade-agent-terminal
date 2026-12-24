@@ -13,6 +13,7 @@ from .errors import TerminalError, what_broke
 from .hours import us_session
 from .model import Kind, Market, Quote, iso
 from .prices import busiest, old
+from .text import tidy
 
 if TYPE_CHECKING:
     from .terminal import Terminal
@@ -25,6 +26,7 @@ LOOK_FOR_NEWS_SECONDS = 0.5
 STOPPED_AFTER_SECONDS = 30
 AT_ONCE_ON_ONE_SOURCE = 8
 FASTEST_CLOCK_SECONDS = 60
+ONCE_TAKEN_FOR_ONE = {"bybit:SHIB1000PERP": ("SHIB", 1000), "bybit:SHIB1000USDT": ("SHIB", 1000)}
 
 
 class Worker(threading.local):
@@ -57,9 +59,10 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
     if (price >= level) if rule == "above" else (price <= level):
         raise TerminalError("already_there", f"{market.id} is already {rule} {level}: it's {price:.10g}", price=price)
     with terminal.store.db as db:
-        number = db.execute("insert into watches (target, market, rule, level, created, last_seen, last_price, newest) "
-                            "values (?,?,?,?,?,?,?,?)", (target, market.id, rule, level, now, now, price,
-                                                       max(now, _believable(quote.time or now, now)))).lastrowid
+        number = db.execute("insert into watches (target, market, rule, level, created, last_seen, last_price, newest, "
+                            "units) values (?,?,?,?,?,?,?,?,?)",
+                            (target, market.id, rule, level, now, now, price,
+                             max(now, _believable(quote.time or now, now)), market.units)).lastrowid
     warnings = [] if background(terminal)["checking"] else [
         "Nothing is checking this in the background. Start `agent-terminal serve`, or use watch wait, which checks while "
         "it waits."]
@@ -75,6 +78,29 @@ def add(terminal: "Terminal", target: str, above: float | None, below: float | N
                         "before now won't set it off.")
     return {"watch": number, "market": market.id, "kind": market.kind, "rule": f"{rule} {level}", "price_now": price,
             "warnings": warnings}
+
+
+def stop_ones_for_a_bundle(terminal: "Terminal") -> None:
+    with terminal.store.db as db:
+        db.execute("begin immediate")
+        for row in db.execute("select * from watches where done is null").fetchall():
+            _stop_if_for_a_bundle(terminal, row)
+
+
+def _stop_if_for_a_bundle(terminal: "Terminal", row: Row) -> bool:
+    """Versions up to 0.1.1 took some bundles for one coin, so a level from then is far too big. They didn't save `units`.
+
+    The level isn't changed, because an old program that's still running would then set it off by mistake.
+    """
+    if row["units"] is not None or row["market"] not in ONCE_TAKEN_FOR_ONE:
+        return False
+    coin, units = ONCE_TAKEN_FOR_ONE[row["market"]]
+    _change(terminal, row, done=terminal.now())
+    _tell(terminal, row, {"what": "stopped", "message": (
+        f"This version gives the price of one {coin}, not of {units:,}, so this watch was stopped. To keep it, "
+        f"restart `agent-terminal serve` if it's running, then watch {row['market']} {row['rule']} "
+        f"{tidy(row['level'] / units)} instead.")})
+    return True
 
 
 def show(terminal: "Terminal") -> dict:
@@ -249,7 +275,7 @@ def _check_one(terminal: "Terminal", row: Row, quote: Quote | Exception | None,
     with terminal.store.db as db:
         db.execute("begin immediate")
         latest = db.execute("select * from watches where id=? and done is null", (row["id"],)).fetchone()
-        if latest:
+        if latest and not _stop_if_for_a_bundle(terminal, latest):
             _decide(terminal, latest, quote, old_after)
 
 

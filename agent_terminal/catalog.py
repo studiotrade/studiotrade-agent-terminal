@@ -378,5 +378,6 @@ def _matches(words: list[str], text: str) -> bool:
 
 
 def _key(what: str, name: str) -> str:
-    """Includes what a market can be, so an update never reads anything saved in an older shape."""
-    return f"{what}:{name}:{'-'.join([*Market.__dataclass_fields__, *Kind])}"
+    """Includes the version and what a market can be, so an update never reads anything saved in an older shape or sense."""
+    from . import __version__
+    return f"{what}:{name}:{__version__}:{'-'.join([*Market.__dataclass_fields__, *Kind])}"

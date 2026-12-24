@@ -10,6 +10,28 @@ from ..net import fetch_json
 KEEP_SECONDS = 2
 
 
+class Secrets:
+    """Every key and secret in the settings, so an account that's named after one can be spotted. It can't show them."""
+
+    def __init__(self, settings: Any) -> None:
+        self._all: set[str] = set()
+        look_in = [("", settings)]
+        while look_in:
+            name, found = look_in.pop()
+            if isinstance(found, dict):
+                look_in += [(str(inner).lower(), value) for inner, value in found.items()]
+            elif isinstance(found, list):
+                look_in += [(name, value) for value in found]
+            elif isinstance(found, str | int) and name.endswith(("key", "secret", "token", "password")):
+                self._all.add(str(found).strip())
+
+    def __repr__(self) -> str:
+        return "Secrets(hidden)"
+
+    def __contains__(self, name: object) -> bool:
+        return str(name).strip() in self._all
+
+
 class Source:
     """What a source has to answer. Leave out anything it can't do, and give prices the way the venue does."""
 
@@ -18,6 +40,7 @@ class Source:
     about_history = ""
     trades_usdt_for_dollars = False
     knows_its_own_list = False
+    secrets = Secrets({})
 
     def __init__(self, config: dict, fetch: Callable[..., Any] = fetch_json) -> None:
         self.config = config

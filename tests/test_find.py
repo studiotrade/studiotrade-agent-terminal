@@ -165,9 +165,11 @@ class WhatPeopleType(unittest.TestCase):
 
     def test_bundles_are_only_what_looks_like_one(self):
         for ticker, one, units in (("1000PEPE", "PEPE", 1000), ("1000000MOG", "MOG", 1000000), ("kPEPE", "PEPE", 1000),
-                                   ("BTC", "BTC", 1), ("1INCH", "1INCH", 1), ("KAVA", "KAVA", 1), ("kPEPE2", "kPEPE2", 1),
-                                   ("1000PEPE-X", "1000PEPE-X", 1)):
+                                   ("SHIB1000", "SHIB", 1000), ("SHIB10000", "SHIB", 10000)):
             self.assertEqual(split_bundle(ticker), (one, units), ticker)
+        for name in ("BTC", "1INCH", "KAVA", "kPEPE2", "1000PEPE-X", "KODEX200", "TOP100", "BANANAS31", "LUNA2", "X21000",
+                     "1000", "SHIB1000X"):
+            self.assertEqual(split_bundle(name), (name, 1), name)
 
 
 class WhatFindingShows(unittest.TestCase):

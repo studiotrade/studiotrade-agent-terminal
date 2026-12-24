@@ -49,6 +49,10 @@ class Nowhere(unittest.TestCase):
         for secret in PRIVATE:
             self.assertNotIn(secret, shown, where)
 
+    def fetch_for_real(self, url, headers=None):
+        """Anything about an account goes the real way. Public lists stay invented."""
+        return self.exchange(url) if headers is None else net.fetch_json(url, headers=headers)
+
     def everything_shown(self, t):
         """Each way an answer or an error gets out."""
         try:
@@ -87,6 +91,34 @@ class Nowhere(unittest.TestCase):
             for where, shown in self.everything_shown(account_terminal(self.exchange, {"accounts": {"main": wrong}})):
                 self.clean(shown, (where, wrong))
 
+    def test_when_an_account_is_named_after_a_key_or_a_secret(self):
+        good = SETTINGS["accounts"]["main"]
+        for name in (KEY, SECRET):
+            for accounts in ({name: good}, {name: TWO_ACCOUNTS["accounts"]["second"], "main": good}):
+                t = account_terminal(self.exchange, {"accounts": accounts})
+                for where, shown in self.everything_shown(t):
+                    self.clean(shown, where)
+                asked = mcp.answer(t, {"id": 1, "method": "tools/call", "params": {
+                    "name": "portfolio", "arguments": {"account": "typo"}}})
+                self.assertIn("choices", json.dumps(asked))
+                self.clean(json.dumps(asked), "choices")
+
+    def test_a_key_or_a_secret_given_as_the_account(self):
+        """It may have spaces around it, or be mistyped, so nothing that was typed is repeated."""
+        t = account_terminal(self.exchange)
+        for typed in (KEY, SECRET, f" {KEY} ", f"{SECRET}\n", KEY.lower()):
+            with self.assertRaises(TerminalError) as caught:
+                t.portfolio(typed)
+            answer = mcp.answer(t, {"id": 1, "method": "tools/call", "params": {
+                "name": "portfolio", "arguments": {"account": typed}}})
+            with mock.patch.object(cli, "Terminal", return_value=t), \
+                    mock.patch("sys.argv", ["agent-terminal", "portfolio", "--account", typed]), \
+                    contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                cli.main()
+            for shown in (json.dumps(caught.exception.as_dict()), json.dumps(answer), out.getvalue() + err.getvalue()):
+                self.assertIn("no account with that name", shown)
+                self.assertNotIn(typed.strip(), shown)
+
     def test_it_says_where_our_own_code_broke(self):
         with self.assertRaisesRegex(TerminalError, r"reading the accounts: AttributeError in feed\.py on line \d+$"):
             portfolio(None, None)
@@ -106,22 +138,16 @@ class Nowhere(unittest.TestCase):
         """A venue's own words come back in the body of an error, and Python repeats a header it can't send."""
         refusal = urllib.error.HTTPError("https://api.bybit.com/" + UID, 401, PLANTED, http.client.HTTPMessage(),
                                          io.BytesIO(PLANTED.encode()))
-        for settings, breaks in ((SETTINGS, {"side_effect": refusal}), (SETTINGS, {"side_effect": OSError(PLANTED)}),
-                                 (SETTINGS, {"side_effect": ValueError(PLANTED)})):
-            def fetch(url, headers=None):
-                return self.exchange(url) if headers is None else net.fetch_json(url, headers=headers)
-            with mock.patch.object(net._opener, "open", **breaks):
-                for where, shown in self.everything_shown(account_terminal(fetch, settings)):
-                    self.clean(shown, (where, breaks))
         self.addCleanup(refusal.close)
+        for problem in (refusal, OSError(PLANTED), ValueError(PLANTED)):
+            with mock.patch.object(net._opener, "open", side_effect=problem):
+                for where, shown in self.everything_shown(account_terminal(self.fetch_for_real)):
+                    self.clean(shown, (where, problem))
 
     def test_a_key_that_cant_be_sent(self):
         settings = {"accounts": {"main": {"key": KEY + "\n", "secret": SECRET, "uid": UID}}}
-
-        def fetch(url, headers=None):
-            return self.exchange(url) if headers is None else net.fetch_json(url, headers=headers)
         with mock.patch("socket.create_connection", side_effect=AssertionError("nothing should be sent")):
-            for where, shown in self.everything_shown(account_terminal(fetch, settings)):
+            for where, shown in self.everything_shown(account_terminal(self.fetch_for_real, settings)):
                 self.clean(shown, where)
 
 

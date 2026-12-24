@@ -8,7 +8,7 @@ from unittest import mock
 from agent_terminal import __version__, mcp, watch
 from agent_terminal.commands import COMMANDS
 
-from .fakes import one_market
+from .fakes import one_market, only_says_where
 
 VERSION = "io.modelcontextprotocol/protocolVersion"
 SERVER = {"name": "studiotrade-agent-terminal", "version": __version__}
@@ -97,9 +97,9 @@ class Mcp(unittest.TestCase):
             {"type": "text", "text": '{"error": "bad_request", "message": "target is missing"}'}]})
         with mock.patch.object(t, "price", side_effect=KeyError("FAKEKEY")):
             broke = call({"arguments": {"target": "BTC"}})
-        said = json.loads(broke["content"][0]["text"])
-        self.assertEqual((broke["isError"], said["error"]), (True, "bug"))
-        self.assertRegex(said["message"], r"^Something broke: KeyError in commands\.py on line \d+$")
+        said = broke["content"][0]["text"]
+        self.assertEqual(broke, {"isError": True, "content": [{"type": "text", "text": said}]})
+        only_says_where(self, json.loads(said), "KeyError", "commands")
 
     def test_what_it_cant_do_is_refused_with_the_right_code(self):
         def call(**params):

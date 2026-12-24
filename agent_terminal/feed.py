@@ -24,7 +24,8 @@ Answer = TypeVar("Answer")
 Dated = TypeVar("Dated")
 Held = TypeVar("Held", Coin, Position, Order)
 SIZES = ("size", "filled")
-LEVELS = ("entry", "mark", "liquidation", "stop", "take_profit", "trailing_stop_distance", "price", "trigger")
+LEVELS = ("entry", "mark", "liquidation", "stop", "take_profit", "stop_limit", "take_profit_limit", "trailing_stop_distance",
+          "price", "trigger")
 
 
 def attempt(ask: Callable[[], Answer]) -> Answer | Exception:
@@ -167,7 +168,8 @@ def holdings(terminal: "Terminal", source: str, account: str) -> Holdings:
     listed = terminal.catalog.listed_on(source)
     found = _dated(terminal.sources[source].holdings(account))
     return replace(found, coins=found.coins and [_tied(coin, listed) for coin in found.coins],
-                   positions=[_tied(position, listed) for position in found.positions],
+                   positions=[_dated(_tied(position, listed), "maintenance_margin_changes", "leverage_changes")
+                              for position in found.positions],
                    orders=[_dated(_tied(order, listed), "placed") for order in found.orders])
 
 

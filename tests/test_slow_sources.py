@@ -379,7 +379,7 @@ class BrokenChecks(unittest.TestCase):
 
     def test_the_background_doesnt_look_healthy_while_its_checks_fail(self):
         with self.break_the_first():
-            self.assertRegex(self.look_after(), r"KeyError in watch\.py on line \d+")
+            self.assertRegex(self.look_after(), r"\AProblem while checking watches: KeyError in watch\.py on line \d+\n\Z")
         background = self.t.status()["background"]
         self.assertRegex(background.pop("problem"),
                          r"^The check at 2026-12-22T08:22:05Z failed: KeyError in watch\.py on line \d+$")

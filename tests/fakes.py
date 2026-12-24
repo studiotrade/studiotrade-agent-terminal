@@ -138,3 +138,9 @@ def one_market():
     t = terminal(bybit=[market("bybit:BTCUSDT", "crypto:BTC")])
     t.sources["bybit"].prices = {"bybit:BTCUSDT": 100.0}
     return t
+
+
+def only_says_where(case, answer, kind, file):
+    """The whole answer to an error nobody expected, so a field that quotes the error can't be added unnoticed."""
+    case.assertEqual({**answer, "message": "x"}, {"error": "bug", "message": "x"})
+    case.assertRegex(answer["message"], rf"\ASomething broke: {kind} in {file}\.py on line \d+\Z")

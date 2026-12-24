@@ -58,7 +58,7 @@ class KeepsChecking(unittest.TestCase):
                 contextlib.redirect_stdout(shown):
             service._look_after(t, rounds)
         self.assertEqual((checked.call_count, rounds.waited), (3, [5, 5, 5]))
-        self.assertRegex(shown.sent, r"KeyError in service\.py on line \d+")
+        self.assertRegex(shown.sent, r"\AProblem while checking watches: KeyError in service\.py on line \d+\n\Z")
 
     def test_only_alerts_handed_over_long_ago_are_forgotten(self):
         t = one_market()
