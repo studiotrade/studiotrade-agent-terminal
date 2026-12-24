@@ -296,7 +296,8 @@ class Coin:
 class Position:
     """One open position. `size` and `worth_usd` are negative for a short. An empty `size_in` means units of the asset.
 
-    `stop` and `take_profit` are the ones attached to it. `delta` is the venue's own figure.
+    `stop` and `take_profit` are the ones attached to it. `delta` is the venue's own figure. `hedge_side` is long or short
+    if one market can hold both at once, empty if it can't, and None if we don't know.
     """
 
     market: str
@@ -314,6 +315,7 @@ class Position:
     take_profit: float | None = None
     trailing_stop_distance: float | None = None
     delta: float | None = None
+    hedge_side: str | None = None
     asset: str = ""
     units: float = 1.0
 
@@ -322,7 +324,7 @@ class Position:
 class Order:
     """One waiting order. `whole_position` ones have no size. `kind` is what it becomes once it's triggered.
 
-    `untriggered` is only true if the venue says so.
+    `untriggered` is only true if the venue says so. `hedge_side` is the side it opens or closes, as on a position.
     """
 
     market: str
@@ -342,6 +344,7 @@ class Order:
     stop: float | None = None
     take_profit: float | None = None
     placed: float | None = None
+    hedge_side: str | None = None
     asset: str = ""
     units: float = 1.0
 

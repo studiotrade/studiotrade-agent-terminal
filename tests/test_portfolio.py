@@ -315,8 +315,8 @@ class Stops(Base):
             self.not_warned(self.ask(), "wasn't given")
 
     def test_a_stop_for_the_whole_position_has_a_largest_size(self):
-        says = ("Where whole_position is shown, Bybit closes at most its largest order size for that market, so part of a "
-                "very big position could stay open.")
+        says = ("Where whole_position is shown, Bybit closes at most its largest order size for that market, so part of "
+                "a very big position could stay open.")
         self.exchange.positions = {"USDT": [position(stopLoss="", size="1")]}
         for size, warned in (("0", True), ("1", False)):
             self.exchange.orders = {"USDT": [order(**{**STOP, "qty": size})]}
@@ -366,6 +366,27 @@ class Stops(Base):
                 self.warned(self.ask(), f"No stop was found for bybit:BTCUSDT {named} (main):",
                             f"Bybit gives no liquidation price for bybit:BTCUSDT {named} (main).",
                             "A liquidation price can be an estimate")
+
+    def test_a_stop_for_one_side_of_a_hedge_isnt_one_for_the_other(self):
+        """A closing order may come without reduceOnly, and the same order on the other side opens more."""
+        hedge = [position(side="Buy", positionIdx=1, stopLoss=""), position(positionIdx=2, stopLoss="")]
+        self.exchange.positions = {"USDT": hedge}
+        for side, moves, number, bare in (("Sell", 2, 1, ["short"]), ("Buy", 1, 2, ["long"]),
+                                          ("Sell", 2, 2, ["long", "short"]), ("Buy", 1, 1, ["long", "short"])):
+            for reduces in (True, False):
+                stop = {**STOP, "side": side, "triggerDirection": moves, "positionIdx": number, "reduceOnly": reduces}
+                self.exchange.orders = {"USDT": [order(**stop)]}
+                names = ", ".join(f"bybit:BTCUSDT {name} (main)" for name in bare)
+                self.warned(self.ask(), f"No stop was found for {names}: none is attached")
+
+    def test_the_side_of_a_hedge_is_shown_when_there_is_one(self):
+        for number, shown in ((1, {"hedge_side": "long"}), (2, {"hedge_side": "short"}), (0, {}),
+                              (None, {"hedge_side": None})):
+            self.exchange.positions = {"USDT": [position(positionIdx=number)]}
+            self.exchange.orders = {"USDT": [order(positionIdx=number)]}
+            answer = self.ask()
+            for row in (answer["positions"][0], answer["orders"][0]):
+                self.assertEqual({key: value for key, value in row.items() if key == "hedge_side"}, shown)
 
     def test_a_stop_past_the_liquidation_price_may_come_too_late(self):
         says = "is at or past the liquidation price, so Bybit could close it first"

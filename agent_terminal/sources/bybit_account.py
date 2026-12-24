@@ -35,6 +35,7 @@ KINDS = {"Limit": "limit", "Market": "market"}
 TRIGGERS = {"": None, "UNKNOWN": None, "Stop": "conditional", "StopLoss": "stop_loss", "PartialStopLoss": "stop_loss",
             "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop"}
 DIRECTIONS = {1: "price_rises", 2: "price_falls"}
+HEDGE_SIDES, CLOSED_BY = {0: "", 1: "long", 2: "short"}, {"long": "Sell", "short": "Buy"}
 
 TOO_MANY = "Bybit got too many requests at once. Ask again in a minute."
 BUSY = "Bybit had a problem of its own. Ask again in a minute."
@@ -218,12 +219,13 @@ def _position(category: str, row: dict) -> Position:
                     stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
                     trailing_stop_distance=_level(row["trailingStop"]),
                     delta=number(row["delta"]) if category == "option" else None,
-                    being_closed=row["positionStatus"] in ("Liq", "Adl"))
+                    being_closed=row["positionStatus"] in ("Liq", "Adl"),
+                    hedge_side=HEDGE_SIDES.get(row.get("positionIdx")))
 
 
 def _order(category: str, row: dict) -> Order:
     prefix = "spot/" if category == "spot" else ""
-    closes, placed = (row.get("reduceOnly"), row.get("closeOnTrigger")), number(row["createdTime"])
+    hedge_side, placed = HEDGE_SIDES.get(row.get("positionIdx")), number(row["createdTime"])
     return Order(market=f"bybit:{prefix}{_name(row['symbol'])}", listed_as=_listed_as(category, row["symbol"]),
                  side=SIDES[row["side"]], kind=KINDS[row["orderType"]],
                  size=_level(row["qty"]), size_in=_sized_in(category, row),
@@ -232,9 +234,17 @@ def _order(category: str, row: dict) -> Order:
                  trigger_type=TRIGGERS.get(row["stopOrderType"] or "", "other"),
                  triggers_when=DIRECTIONS.get(row.get("triggerDirection", 0)),
                  untriggered=row["orderStatus"] == "Untriggered",
-                 only_closes=True if True in closes else None if None in closes else False,
+                 only_closes=_only_closes(row, hedge_side), hedge_side=hedge_side,
                  stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
                  placed=None if placed is None else placed / 1000)
+
+
+def _only_closes(row: dict, hedge_side: str | None) -> bool | None:
+    """On one side of a hedge, buying or selling settles it. Otherwise Bybit has to say it closes."""
+    if hedge_side:
+        return row["side"] == CLOSED_BY[hedge_side]
+    says = row.get("reduceOnly"), row.get("closeOnTrigger")
+    return True if True in says else None if None in (*says, hedge_side) else False
 
 
 def _sized_in(category: str, row: dict) -> str:

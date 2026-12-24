@@ -84,7 +84,7 @@ def _position(account: str, held: Position) -> dict:
             "worth_usd": _tidy(held.worth_usd), "profit_usd": _tidy(held.profit_usd),
             **({"delta": held.delta} if held.is_option else {"liquidation": _tidy(held.liquidation)}),
             "stop": _tidy(held.stop), "take_profit": _tidy(held.take_profit),
-            **({"trailing_stop_distance": _tidy(trailing)} if trailing else {}), **_units(held)}
+            **({"trailing_stop_distance": _tidy(trailing)} if trailing else {}), **_hedge_side(held), **_units(held)}
 
 
 def _order(account: str, order: Order) -> dict:
@@ -95,7 +95,8 @@ def _order(account: str, order: Order) -> dict:
             "trigger": _tidy(order.trigger), "trigger_type": order.trigger_type, "triggers_when": order.triggers_when,
             **({"triggered": not order.untriggered} if order.trigger or order.trigger_type else {}),
             "only_closes": order.only_closes, "stop": _tidy(order.stop), "take_profit": _tidy(order.take_profit),
-            "placed": iso(order.placed), **_units(order)}
+            "placed": iso(order.placed), **_hedge_side(order),
+            **_units(order)}
 
 
 def _asset(held: Coin | Position | Order) -> str:
@@ -105,6 +106,10 @@ def _asset(held: Coin | Position | Order) -> str:
 
 def _size_in(held: Position | Order) -> str:
     return held.size_in or held.asset.partition(":")[2] or "contracts"
+
+
+def _hedge_side(held: Position | Order) -> dict:
+    return {} if held.hedge_side == "" else {"hedge_side": held.hedge_side}
 
 
 def _units(held: Position | Order) -> dict:
@@ -189,8 +194,8 @@ def _about_orders(read: dict[str, Holdings]) -> list[str]:
     if any(order.trigger_type == "trailing_stop" for order in orders):
         warnings.append("For a trailing stop, trigger is where it starts to trail, not where it closes.")
     if any(order.whole_position for order in orders):
-        warnings.append("Where whole_position is shown, Bybit closes at most its largest order size for that market, so part "
-                        "of a very big position could stay open.")
+        warnings.append("Where whole_position is shown, Bybit closes at most its largest order size for that market, so "
+                        "part of a very big position could stay open.")
     return warnings
 
 
@@ -248,8 +253,8 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
                                 "it doesn't stop a loss.")
     warnings = [*partly, *trailing]
     if unsized:
-        warnings.append(f"The size of a stop waiting for {', '.join(unsized)} wasn't given, so we can't tell how much of the "
-                        "position is covered.")
+        warnings.append(f"The size of a stop waiting for {', '.join(unsized)} wasn't given, so we can't tell how much of "
+                        "the position is covered.")
     if late:
         warnings.append(f"A stop for {', '.join(late)} is at or past the liquidation price, so Bybit could close it first.")
     if limits:

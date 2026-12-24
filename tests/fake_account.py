@@ -41,8 +41,8 @@ def position(symbol="BTCUSDT", side="Sell", size="0.04", **more):
 
 
 def order(symbol="BTCUSDT", side="Buy", qty="0.04", **more):
-    return {"orderId": "1", "orderLinkId": PLANTED, "symbol": symbol, "side": side, "qty": qty, "cumExecQty": "0.00",
-            "price": "66000", "orderType": "Limit", "triggerPrice": "0.00", "stopOrderType": "UNKNOWN",
+    return {"orderId": "1", "orderLinkId": PLANTED, "symbol": symbol, "side": side, "positionIdx": 0, "qty": qty,
+            "cumExecQty": "0.00", "price": "66000", "orderType": "Limit", "triggerPrice": "0.00", "stopOrderType": "UNKNOWN",
             "orderStatus": "Untriggered", "triggerDirection": 0, "marketUnit": "", "reduceOnly": False,
             "closeOnTrigger": False, "stopLoss": "", "takeProfit": "", "createdTime": "1798074000000", **more}
 

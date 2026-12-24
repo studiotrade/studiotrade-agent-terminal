@@ -256,6 +256,23 @@ class Orders(Base):
         self.assertEqual((found.only_closes, found.filled, found.price, found.placed), (None, None, None, None))
         self.assertIs(self.one_order().only_closes, False)
 
+    def test_one_side_of_a_hedge_settles_what_an_order_does(self):
+        for number, side, closes in ((1, "Sell", True), (2, "Buy", True), (1, "Buy", False), (2, "Sell", False)):
+            for flags in ({}, {"reduceOnly": True}, {"closeOnTrigger": True}, {"reduceOnly": None}):
+                found = self.one_order(positionIdx=number, side=side, **flags)
+                self.assertEqual((found.hedge_side, found.only_closes), ({1: "long", 2: "short"}[number], closes))
+
+    def test_a_side_of_a_hedge_that_isnt_given_isnt_guessed(self):
+        """Without it, an order that doesn't say it only closes could still be closing one side."""
+        for given in ({}, {"positionIdx": None}, {"positionIdx": 7}):
+            held, waiting = position(), order()
+            del held["positionIdx"], waiting["positionIdx"]
+            self.exchange.positions = {"USDT": [held | given]}
+            self.exchange.orders = {"USDT": [waiting | given, waiting | given | {"orderId": "2", "reduceOnly": True}]}
+            found = self.read()
+            self.assertEqual((found.unread, [one.hedge_side for one in (*found.positions, *found.orders)]), ({}, [None] * 3))
+            self.assertEqual([one.only_closes for one in found.orders], [None, True])
+
     def test_fields_bybit_only_promises_for_some_markets_can_be_missing(self):
         """Its guide has marketUnit for spot, triggerDirection for contracts and reduceOnly for all but spot."""
         for kind, missing in (("USDT", ["marketUnit"]), ("option", ["marketUnit", "triggerDirection"]),
@@ -351,7 +368,7 @@ class WholeLists(Base):
 
     def test_long_and_short_on_one_market_are_two_positions(self):
         self.exchange.positions = {"USDT": [position(positionIdx=1, side="Buy"), position(positionIdx=2)]}
-        self.assertEqual([p.size for p in self.read().positions], [0.04, -0.04])
+        self.assertEqual([(p.size, p.hedge_side) for p in self.read().positions], [(0.04, "long"), (-0.04, "short")])
 
 
 class WhatBybitSaysIsNeverPassedOn(Base):
