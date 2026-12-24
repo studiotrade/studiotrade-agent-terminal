@@ -50,11 +50,17 @@ def to_search(text: str) -> list[str]:
 
 
 def split_bundle(ticker: str) -> tuple[str, float]:
-    """Cheap tokens trade in bundles: 1000PEPE and kPEPE are both a thousand PEPE."""
+    """Cheap tokens trade in bundles: 1000PEPE, kPEPE and SHIB1000 are all a thousand.
+
+    A number at the end is often part of the name, as in KODEX200, so there it has to be a thousand or more.
+    """
     if re.fullmatch(r"k[A-Z]+", ticker):
         return ticker[1:], 1000.0
-    match = re.fullmatch(r"(10{2,})([A-Z]\w*)", ticker)
-    return (match[2], float(match[1])) if match else (ticker, 1.0)
+    if match := re.fullmatch(r"(10{2,})([A-Z]\w*)", ticker):
+        return match[2], float(match[1])
+    if match := re.fullmatch(r"([A-Z]+)(10{3,})", ticker):
+        return match[1], float(match[2])
+    return ticker, 1.0
 
 
 def with_a_dot(ticker: str) -> str:

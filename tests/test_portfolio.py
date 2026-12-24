@@ -122,6 +122,14 @@ class WhatIsHeld(Base):
                          {"stock:TSLA": 2000, "crypto:PEPE": 0.04})
         self.assertEqual(answer["accounts"][0]["coins"][0], {"coin": "TSLAX", "amount": 4, "worth_usd": 2000})
 
+    def test_a_bundle_named_with_the_number_last_nets_out_against_the_coin(self):
+        self.exchange.wallet["coin"] = [coin("SHIB", "1000000", "10")]
+        self.exchange.positions = {"USDT": [position("SHIB1000USDT", size="1000", markPrice="0.01")]}
+        answer = self.ask()
+        self.assertEqual([(row["asset"], row["net_usd"]) for row in answer["exposure"]], [("crypto:SHIB", 0)])
+        self.assertEqual([(row["size"], row["mark"], row["units"]) for row in answer["positions"]],
+                         [(-1000000, 0.00001, 1000)])
+
     def test_a_spot_buy_sized_in_dollars_isnt_turned_into_units(self):
         self.exchange.orders = {"spot": [order("TSLAXUSDT", qty="500", orderType="Market", price="0", triggerPrice="400")]}
         waiting = self.ask()["orders"][0]
