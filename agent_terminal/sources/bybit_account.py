@@ -93,15 +93,20 @@ class Login:
 def logins(settings: Any) -> dict[str, Login | str]:
     """One for each account in the settings, or what's wrong with it. It never fails, because prices don't need it.
 
-    A name is only repeated once its details are complete. Until then it may be a key put in the wrong place.
+    A name is only repeated once its details are complete, and never if it's a key or a secret put in the wrong place.
     """
     accounts = settings.get("accounts") if isinstance(settings, dict) else None
+    accounts = accounts if isinstance(accounts, dict) else {}
+    hidden = [details.get(part) for details in accounts.values() if isinstance(details, dict) for part in ("key", "secret")]
     found: dict[str, Login | str] = {}
-    for place, (name, details) in enumerate(accounts.items() if isinstance(accounts, dict) else (), 1):
+    for place, (name, details) in enumerate(accounts.items(), 1):
         key, secret, uid = map(details.get, ("key", "secret", "uid")) if isinstance(details, dict) else (None, None, None)
         same = next((other for other, login in found.items() if isinstance(login, Login) and login.belongs_to(uid)), None)
         if not (name and key and isinstance(key, str) and secret and isinstance(secret, str) and str(uid).isdigit()):
             found[f"number {place} in the settings file"] = "It needs a name, a key, a secret and a uid."
+        elif name in hidden:
+            found[f"number {place} in the settings file"] = (
+                "Its name is a key or a secret from the settings file. Give it another name.")
         elif same is not None:
             found[name] = f"It has the same uid as {same} in the settings file, so it would be counted twice."
         else:

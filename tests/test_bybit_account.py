@@ -117,6 +117,20 @@ class Settings(Base):
         self.assertEqual(bybit.Source(settings, self.exchange).accounts(),
                          ["main", *(f"number {place} in the settings file" for place in (2, 3, 4))])
 
+    def test_a_name_thats_a_key_or_a_secret_isnt_repeated_even_when_its_details_are_complete(self):
+        """Not its own, and not another account's, wherever in the file that one is and whatever is wrong with it."""
+        good, other = SETTINGS["accounts"]["main"], {"key": "OTHERKEY", "secret": "OTHERSECRET", "uid": "55"}
+        for name in (KEY, SECRET):
+            for accounts, place in (({name: good}, 1), ({name: other, "main": good}, 1), ({"main": good, name: other}, 2),
+                                    ({name: other, "half": {"key": KEY, "secret": SECRET}}, 1),
+                                    ({name: other, "odd": {"key": [KEY]}, "text": KEY, "main": good}, 1)):
+                called = f"number {place} in the settings file"
+                self.assertIn(called, bybit.Source({"accounts": accounts}, self.exchange).accounts())
+                self.assertNotIn(name, bybit.Source({"accounts": accounts}, self.exchange).accounts())
+                self.refused("Its name is a key or a secret from the settings file. Give it another name.",
+                             {"accounts": accounts}, "bad_config", called)
+        self.assertEqual(self.exchange.asked, [])
+
     def test_an_account_with_something_missing_isnt_asked_about(self):
         good = SETTINGS["accounts"]["main"]
         for bad in ({}, {**good, "key": ""}, {**good, "secret": None}, {**good, "secret": ""},

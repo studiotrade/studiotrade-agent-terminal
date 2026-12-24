@@ -91,6 +91,18 @@ class Nowhere(unittest.TestCase):
             for where, shown in self.everything_shown(account_terminal(self.exchange, {"accounts": {"main": wrong}})):
                 self.clean(shown, (where, wrong))
 
+    def test_when_an_account_is_named_after_a_key_or_a_secret(self):
+        good = SETTINGS["accounts"]["main"]
+        for name in (KEY, SECRET):
+            for accounts in ({name: good}, {name: TWO_ACCOUNTS["accounts"]["second"], "main": good}):
+                t = account_terminal(self.exchange, {"accounts": accounts})
+                for where, shown in self.everything_shown(t):
+                    self.clean(shown, where)
+                asked = mcp.answer(t, {"id": 1, "method": "tools/call", "params": {
+                    "name": "portfolio", "arguments": {"account": "typo"}}})
+                self.assertIn("choices", json.dumps(asked))
+                self.clean(json.dumps(asked), "choices")
+
     def test_it_says_where_our_own_code_broke(self):
         with self.assertRaisesRegex(TerminalError, r"reading the accounts: AttributeError in feed\.py on line \d+$"):
             portfolio(None, None)
