@@ -280,7 +280,7 @@ class Question:
 
 @dataclass(kw_only=True)
 class Coin:
-    """What an account has of one coin. It's negative when more is owed than held.
+    """What an account has of one coin. `amount` is negative when more is owed than held. `borrowed` is already taken off it.
 
     `listed_as` names markets that are on the same asset, best first. `feed` finds the asset from them, here and below.
     """
@@ -288,6 +288,7 @@ class Coin:
     coin: str
     amount: float | None
     worth_usd: float | None = None
+    borrowed: float | None = 0.0
     listed_as: tuple[str, ...] = ()
     asset: str = ""
 

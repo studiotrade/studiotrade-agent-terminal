@@ -98,6 +98,18 @@ class WhatIsHeld(Base):
         self.exchange.wallet["coin"] = [coin("BTC", "-0.1", "-7000")]
         self.assertEqual(self.ask()["exposure"][0]["short_usd"], -7000)
 
+    def test_a_borrowed_coin_is_shown_even_if_it_nets_to_nothing(self):
+        self.exchange.wallet["coin"] = [coin("BTC", "0", "0", borrowAmount="1", spotBorrow="1"),
+                                        coin("USDT", "20000", "20000")]
+        answer = self.ask()
+        self.assertEqual(answer["accounts"][0]["coins"], [
+            {"coin": "BTC", "amount": 0, "worth_usd": 0, "borrowed": 1},
+            {"coin": "USDT", "amount": 20000, "worth_usd": 20000}])
+        self.assertEqual(answer["exposure"], [])
+        self.warned(answer, "Where borrowed is shown, it's already taken off amount.")
+        self.exchange.wallet["coin"] = [coin("USDT", "5", "5")]
+        self.not_warned(self.ask(), "borrowed")
+
     def test_bundles_and_tokens_are_shown_for_one(self):
         self.exchange.wallet["coin"] = [coin("TSLAX", "4", "2000"), coin("PEPE", "1000", "0.01")]
         self.exchange.positions = {"USDT": [position("1000PEPEUSDT", "Buy", "3", avgPrice="0.02", markPrice="0.01",
@@ -422,7 +434,8 @@ class Stops(Base):
         says = ("A stop for bybit:BTCUSDT short (main) goes by the last traded price or an index, but liquidation goes by "
                 "the mark price, so the stop may not go off first.")
         for theirs, ours, warned in (("LastPrice", "last", True), ("IndexPrice", "index", True),
-                                     ("MarkPrice", "mark", False), ("UNKNOWN", None, False), ("", None, False), (None, None, False)):
+                                     ("MarkPrice", "mark", False), ("UNKNOWN", None, False), ("", None, False),
+                                     (None, None, False)):
             for level in ("95000", ""):
                 self.exchange.positions = {"USDT": [position(liqPrice=level)]}
                 self.exchange.orders = {"USDT": [order(**{**STOP, "triggerBy": theirs})]}

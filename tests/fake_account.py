@@ -30,8 +30,9 @@ PUBLIC = {
              listing("TSLAXUSDT", "TSLAX", symbolType="xstocks", xstockMultiplier="1.25")]}
 
 
-def coin(name, equity, usd):
-    return {"coin": name, "equity": equity, "usdValue": usd, "walletBalance": "77777"}
+def coin(name, equity, usd, **more):
+    return {"coin": name, "equity": equity, "usdValue": usd, "walletBalance": "77777", "borrowAmount": "0.0",
+            "spotBorrow": "0", **more}
 
 
 def position(symbol="BTCUSDT", side="Sell", size="0.04", **more):

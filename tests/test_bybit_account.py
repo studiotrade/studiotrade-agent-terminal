@@ -173,6 +173,20 @@ class Balances(Base):
         self.assertEqual([(c.coin, c.amount, c.worth_usd) for c in found.coins], [("ETH", None, None), ("SOL", -2, -300)])
         self.assertEqual([(c.coin, c.amount) for c in found.funding_coins], [("BTC", None)])
 
+    def test_whats_borrowed(self):
+        """Bybit counts both kinds of loan in borrowAmount, and only the ones from spot in spotBorrow."""
+        for both, spot, borrowed in (("3", "1", 3), ("", "1", 1), ("0", "1", 1), ("3", "", 3), ("0", "0", 0), ("0", "", 0),
+                                     ("", "", None), (None, None, None)):
+            self.exchange.wallet["coin"] = [coin("BTC", "2", "9", borrowAmount=both, spotBorrow=spot)]
+            self.assertEqual([one.borrowed for one in self.read().coins], [borrowed], (both, spot))
+        self.exchange.wallet["coin"] = [{"coin": "BTC", "equity": "2", "usdValue": "9"}]
+        self.assertEqual([one.borrowed for one in self.read().coins], [None])
+
+    def test_a_coin_with_nothing_left_is_kept_unless_nothing_is_owed(self):
+        for owed, kept in (("1", ["BTC"]), ("", ["BTC"]), ("0", [])):
+            self.exchange.wallet["coin"] = [coin("BTC", "0", "0", borrowAmount=owed, spotBorrow=owed)]
+            self.assertEqual([one.coin for one in self.read().coins], kept, owed)
+
     def test_the_time_is_when_the_oldest_part_was_true(self):
         self.exchange.trouble = {FUNDING: {"retCode": 0, "time": (READ_AT - 9) * 1000, "result": {"balance": []}}}
         self.assertEqual(self.read().time, READ_AT - 9)

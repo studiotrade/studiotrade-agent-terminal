@@ -168,9 +168,10 @@ class Reader:
         """Bybit gives the margin rate as a fraction. `equity` is what `usdValue` counts, after debts and open profit."""
         account = self._ask(BALANCES, accountType="UNIFIED")["list"][0]
         margin = number(account["accountMMRate"])
-        coins = [_coin(row["coin"], number(row["equity"]), number(row["usdValue"])) for row in account["coin"]]
+        coins = [_coin(row["coin"], number(row["equity"]), number(row["usdValue"]), _borrowed(row))
+                 for row in account["coin"]]
         return (number(account["totalEquity"]), number(account["totalAvailableBalance"]),
-                None if margin is None else margin * 100, [coin for coin in coins if coin.amount != 0])
+                None if margin is None else margin * 100, [coin for coin in coins if coin.amount != 0 or coin.borrowed != 0])
 
     def _funding(self) -> list[Coin]:
         rows = self._ask(FUNDING, accountType="FUND")["balance"]
@@ -200,8 +201,14 @@ class Reader:
         return list(found.values())
 
 
-def _coin(name: str, amount: float | None, worth: float | None = None) -> Coin:
-    return Coin(coin=_name(name), amount=amount, worth_usd=worth, listed_as=_spot_markets(name))
+def _coin(name: str, amount: float | None, worth: float | None = None, borrowed: float | None = 0.0) -> Coin:
+    return Coin(coin=_name(name), amount=amount, worth_usd=worth, borrowed=borrowed, listed_as=_spot_markets(name))
+
+
+def _borrowed(row: dict) -> float | None:
+    """`borrowAmount` is every loan and `spotBorrow` only some, so the bigger one is right if they disagree."""
+    given = [number(row.get("borrowAmount")), number(row.get("spotBorrow"))]
+    return max((amount for amount in given if amount is not None), default=None)
 
 
 def _position(category: str, row: dict) -> Position:

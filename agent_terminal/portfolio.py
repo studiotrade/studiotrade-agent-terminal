@@ -70,7 +70,8 @@ def _portfolio(terminal: "Terminal", only: str | None) -> dict:
 
 def _account(venue: str, name: str, found: Holdings) -> dict:
     return {"account": name, "venue": venue, "read": iso(found.time), **{key: _tidy(getattr(found, key)) for key in FIGURES},
-            "coins": found.coins and [{"coin": coin.coin, "amount": _tidy(coin.amount), "worth_usd": _tidy(coin.worth_usd)}
+            "coins": found.coins and [{"coin": coin.coin, "amount": _tidy(coin.amount), "worth_usd": _tidy(coin.worth_usd),
+                                       **({"borrowed": _tidy(coin.borrowed)} if coin.borrowed != 0 else {})}
                                       for coin in found.coins],
             "funding_coins": found.funding_coins and [{"coin": coin.coin, "amount": _tidy(coin.amount)}
                                                       for coin in found.funding_coins]}
@@ -126,6 +127,10 @@ def _sum(values: list[float | None]) -> float | None:
     return round(sum(known), 2) if len(known) == len(values) else None
 
 
+def _in_exposure(found: Holdings) -> list[Coin]:
+    return [coin for coin in found.coins or [] if coin.coin not in DOLLAR_COINS and coin.amount != 0]
+
+
 def _exposure(read: list[Holdings], failed: bool) -> list[dict]:
     """Coins and positions together, biggest first. Options are named beside it, because we can't tell what they add.
 
@@ -137,9 +142,8 @@ def _exposure(read: list[Holdings], failed: bool) -> list[dict]:
     worth: dict[str, list[float | None]] = {}
     options: dict[str, list[str]] = {}
     for found in read:
-        for coin in found.coins or []:
-            if coin.coin not in DOLLAR_COINS:
-                worth.setdefault(_asset(coin), []).append(coin.worth_usd)
+        for coin in _in_exposure(found):
+            worth.setdefault(_asset(coin), []).append(coin.worth_usd)
         for held in found.positions:
             if held.is_option:
                 options.setdefault(_asset(held), []).append(held.market)
@@ -165,6 +169,8 @@ def _warnings(read: dict[str, Holdings], failed: bool) -> list[str]:
         unknown = [key for key in FIGURES if getattr(found, key) is None]
         if unknown and found.coins is not None:
             warnings.append(f"Bybit left out {', '.join(unknown)} for {name}. It can do that on isolated margin.")
+    if any(coin.borrowed for found in read.values() for coin in found.coins or []):
+        warnings.append("Where borrowed is shown, it's already taken off amount.")
     return [*warnings, *_about_positions(read), *_about_stops(read), *_about_orders(read), *_about_names(read)]
 
 
@@ -204,7 +210,7 @@ def _about_names(read: dict[str, Holdings]) -> list[str]:
     contracts: list[Position | Order] = []
     for found in read.values():
         contracts += [*found.positions, *found.orders]
-    coins = [coin for found in read.values() for coin in found.coins or [] if coin.coin not in DOLLAR_COINS]
+    coins = [coin for found in read.values() for coin in _in_exposure(found)]
     warnings = []
     if any(_units(held) for held in contracts):
         warnings.append("Where units is shown, the venue trades in bundles of that many. Sizes and prices here are for one.")
