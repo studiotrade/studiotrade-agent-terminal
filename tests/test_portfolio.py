@@ -75,8 +75,8 @@ class WhatIsHeld(Base):
             "In positions, options and exposure, USDT and USDC are counted as one dollar.",
             "A liquidation price can be an estimate that moves with the rest of the account. Watch "
             "maintenance_margin_used_pct too.",
-            "Bybit doesn't say whether an option's delta is for one unit or the whole position, so it's passed on as given "
-            "and isn't in exposure."])
+            "An option's delta is for the whole position, in units of the asset, and is negative if it gains when the asset "
+            "falls. It isn't in exposure."])
 
     def test_nothing_held(self):
         self.exchange.wallet["coin"], self.exchange.funding = [], []
@@ -288,6 +288,15 @@ class Stops(Base):
             self.exchange.orders = {"USDT": [{**stop, "orderId": str(n)} for n in range(4)]}
             self.not_warned(self.ask(), "only cover", "No stop")
 
+    def test_a_partial_stop_is_still_mentioned_when_some_orders_werent_read(self):
+        self.exchange.positions = {"USDT": [position(stopLoss="", size="1")]}
+        self.exchange.orders = {"USDT": [order(**{**STOP, "qty": "0.4"})]}
+        self.exchange.trouble = {ORDERS: lambda given: {"retCode": 10016} if given["category"] == "spot" else None}
+        answer = self.ask()
+        self.warned(answer, "short (main) only cover 0.4 of 1, as far as we can tell. Some orders couldn't be read, so we "
+                            "don't know about the rest.")
+        self.not_warned(answer, "No stop is attached", "No other fixed stop")
+
     def test_a_stop_of_an_unknown_size_covers_nothing_we_can_count(self):
         self.exchange.positions = {"USDT": [position(stopLoss="", size="1")]}
         self.exchange.orders = {"USDT": [order(**{**STOP, "qty": ""})]}
@@ -330,15 +339,19 @@ class Stops(Base):
 
     def test_a_stop_past_the_liquidation_price_may_come_too_late(self):
         says = "is at or past the liquidation price, so Bybit could close it first"
-        for side, other, moves, stop, late in (("Sell", "Buy", 1, "95000", True), ("Sell", "Buy", 1, "94000", False),
-                                                 ("Buy", "Sell", 2, "95000", True), ("Buy", "Sell", 2, "96000", False)):
+        for side, other, moves, level, stop, late in (
+                ("Sell", "Buy", 1, "95000", "95000", True), ("Sell", "Buy", 1, "95000", "94000", False),
+                ("Buy", "Sell", 2, "45000", "45000", True), ("Buy", "Sell", 2, "45000", "46000", False),
+                ("Sell", "Buy", 1, "50000", "73000", False), ("Buy", "Sell", 2, "95000", "60000", False),
+                ("Sell", "Buy", 1, "70000", "73000", False), ("Buy", "Sell", 2, "70000", "60000", False)):
             waiting = order(**{**STOP, "side": other, "triggerDirection": moves, "triggerPrice": stop})
             for attached, orders in ((stop, []), ("", [waiting])):
-                self.exchange.positions = {"USDT": [position(side=side, stopLoss=attached)]}
+                self.exchange.positions = {"USDT": [position(side=side, stopLoss=attached, liqPrice=level)]}
                 self.exchange.orders = {"USDT": orders}
                 (self.warned if late else self.not_warned)(self.ask(), says)
-        self.exchange.positions = {"USDT": [position(liqPrice="")]}
-        self.not_warned(self.ask(), says)
+        for unknown in ("liqPrice", "markPrice"):
+            self.exchange.positions = {"USDT": [position(**{"stopLoss": "99000", unknown: ""})]}
+            self.not_warned(self.ask(), says)
         self.exchange.positions = {"USDT": [position(stopLoss="99000"), position("TSLAUSDT", stopLoss="99000")]}
         self.warned(self.ask(), "A stop for bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) is at or past")
 

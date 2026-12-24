@@ -79,7 +79,7 @@ Prices for the actual US shares come from [Alpaca](https://alpaca.markets), whic
 
 ### Your own Bybit account
 
-`portfolio` shows what you hold and which orders are waiting. Positions are linked to assets, so a bitcoin perpetual, an inverse contract and the coins themselves add up to one figure. Options are listed beside it and aren't added in, because Bybit doesn't say how its delta is counted.
+`portfolio` shows what you hold and which orders are waiting. Positions are linked to assets, so a bitcoin perpetual, an inverse contract and the coins themselves add up to one figure. Options are listed beside it with their delta, and aren't added in.
 
 1. Make an API key on Bybit that's read-only. Any other kind is refused.
 2. Put it in `~/.agent-terminal/config.json` yourself. `uid` is your account number, and you can add more than one account. Please don't paste a key into a chat.

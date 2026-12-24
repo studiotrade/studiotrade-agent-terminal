@@ -33,10 +33,11 @@ def coin(name, equity, usd):
 
 
 def position(symbol="BTCUSDT", side="Sell", size="0.04", **more):
+    """Only options come with a delta, whatever Bybit's guide says."""
     return {"symbol": symbol, "side": side, "size": size, "positionIdx": 0, "avgPrice": "71000", "markPrice": "70000",
             "liqPrice": "95000", "positionStatus": "Normal",
             "stopLoss": "73000", "takeProfit": "0.00", "trailingStop": "0", "unrealisedPnl": "40",
-            "delta": "", "positionValue": "99999", **more}
+            **({"delta": ""} if symbol.count("-") > 1 else {}), "positionValue": "99999", **more}
 
 
 def order(symbol="BTCUSDT", side="Buy", qty="0.04", **more):

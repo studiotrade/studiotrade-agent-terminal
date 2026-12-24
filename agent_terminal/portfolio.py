@@ -178,8 +178,8 @@ def _about_positions(read: dict[str, Holdings]) -> list[str]:
         warnings.append(f"Bybit is closing {', '.join(closing)} itself. It's being liquidated, or cut down to cover "
                         "another trader's loss.")
     if any(position.is_option for _, position in held):
-        warnings.append("Bybit doesn't say whether an option's delta is for one unit or the whole position, so it's passed "
-                        "on as given and isn't in exposure.")
+        warnings.append("An option's delta is for the whole position, in units of the asset, and is negative if it gains "
+                        "when the asset falls. It isn't in exposure.")
     return warnings
 
 
@@ -227,11 +227,13 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
             covered = sum(_left(order, held) for order in stops)
             if held.stop or covered >= abs(held.size) * ALL_OF_IT:
                 continue
-            if some_orders_unread:
-                unsure.append(where)
-            elif stops:
+            rest = ("Some orders couldn't be read, so we don't know about the rest." if some_orders_unread else
+                    "No other fixed stop covers the rest.")
+            if stops:
                 partly.append(f"The stops waiting for {where} only cover {covered:.15g} of {abs(held.size):.15g}, as far "
-                              "as we can tell. No other fixed stop covers the rest.")
+                              f"as we can tell. {rest}")
+            elif some_orders_unread:
+                unsure.append(where)
             elif not held.trailing_stop_distance:
                 none.append(where)
             if held.trailing_stop_distance:
@@ -261,8 +263,9 @@ def _stops(order: Order, held: Position) -> bool:
 
 
 def _too_late(level: float | None, held: Position) -> bool:
-    return level is not None and held.liquidation is not None and (
-        level <= held.liquidation if held.size > 0 else level >= held.liquidation)
+    """A liquidation price on the side where it gains can't be its own. It could belong to the other side of a hedge."""
+    return level is not None and held.liquidation is not None and held.mark is not None and (
+        level <= held.liquidation < held.mark if held.size > 0 else level >= held.liquidation > held.mark)
 
 
 def _left(order: Order, held: Position) -> float:

@@ -202,7 +202,7 @@ def _coin(name: str, amount: float | None, worth: float | None = None) -> Coin:
 
 
 def _position(category: str, row: dict) -> Position:
-    """An inverse contract is worth one dollar, and its profit is in the coin.
+    """An inverse contract is worth one dollar, and its profit is in the coin. Only options come with a delta.
 
     `positionValue` isn't used, because it's what the position was worth when it was opened.
     """
@@ -216,7 +216,8 @@ def _position(category: str, row: dict) -> Position:
                     size_in="USD" if inverse else "", is_option=category == "option", entry=number(row["avgPrice"]),
                     mark=mark, worth_usd=worth, profit_usd=profit, liquidation=_level(row["liqPrice"]),
                     stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
-                    trailing_stop_distance=_level(row["trailingStop"]), delta=number(row["delta"]),
+                    trailing_stop_distance=_level(row["trailingStop"]),
+                    delta=number(row["delta"]) if category == "option" else None,
                     being_closed=row["positionStatus"] in ("Liq", "Adl"))
 
 

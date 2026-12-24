@@ -103,7 +103,7 @@ def _look_after(terminal: "Terminal", stop: threading.Event) -> None:
             with contextlib.suppress(sqlite3.Error):
                 watch.couldnt_check(terminal, error)
             with contextlib.suppress(OSError):
-                print(f"Problem while checking watches: {type(error).__name__}: {error}", flush=True)
+                print(f"Problem while checking watches: {watch.in_words(error)}", flush=True)
         stop.wait(watch.CHECK_EVERY_SECONDS)
 
 
