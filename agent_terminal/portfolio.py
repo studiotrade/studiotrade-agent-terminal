@@ -188,6 +188,9 @@ def _about_orders(read: dict[str, Holdings]) -> list[str]:
     warnings = []
     if any(order.trigger_type == "trailing_stop" for order in orders):
         warnings.append("For a trailing stop, trigger is where it starts to trail, not where it closes.")
+    if any(order.whole_position for order in orders):
+        warnings.append("Where whole_position is shown, Bybit closes at most its largest order size for that market, so part "
+                        "of a very big position could stay open.")
     return warnings
 
 
@@ -211,6 +214,7 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
     unsure: list[str] = []
     trailing: list[str] = []
     partly: list[str] = []
+    unsized: list[str] = []
     late: list[str] = []
     limits: list[str] = []
     for name, found in read.items():
@@ -224,12 +228,15 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
                 late.append(where)
             if any(order.kind == "limit" for order in stops):
                 limits.append(where)
-            covered = sum(_left(order, held) for order in stops)
+            sizes = [_left(order, held) for order in stops]
+            covered = sum(size or 0 for size in sizes)
             if held.stop or covered >= abs(held.size) * ALL_OF_IT:
                 continue
             rest = ("Some orders couldn't be read, so we don't know about the rest." if some_orders_unread else
                     "No other fixed stop covers the rest.")
-            if stops:
+            if None in sizes:
+                unsized.append(where)
+            elif stops:
                 partly.append(f"The stops waiting for {where} only cover {covered:.15g} of {abs(held.size):.15g}, as far "
                               f"as we can tell. {rest}")
             elif some_orders_unread:
@@ -238,8 +245,11 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
                 none.append(where)
             if held.trailing_stop_distance:
                 trailing.append(f"{where} has a trailing stop, but we can't tell whether it has started. Until it does, "
-                                "nothing stops a loss.")
+                                "it doesn't stop a loss.")
     warnings = [*partly, *trailing]
+    if unsized:
+        warnings.append(f"The size of a stop waiting for {', '.join(unsized)} wasn't given, so we can't tell how much of the "
+                        "position is covered.")
     if late:
         warnings.append(f"A stop for {', '.join(late)} is at or past the liquidation price, so Bybit could close it first.")
     if limits:
@@ -271,8 +281,10 @@ def _too_late(level: float | None, held: Position) -> bool:
         level <= held.liquidation < held.mark if held.size > 0 else level >= held.liquidation > held.mark)
 
 
-def _left(order: Order, held: Position) -> float:
-    return abs(held.size) if order.whole_position else (order.size or 0) - (order.filled or 0)
+def _left(order: Order, held: Position) -> float | None:
+    if order.whole_position:
+        return abs(held.size)
+    return None if order.size is None else order.size - (order.filled or 0)
 
 
 def _where(account: str, held: Position) -> str:

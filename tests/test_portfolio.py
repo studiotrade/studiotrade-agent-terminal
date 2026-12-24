@@ -300,10 +300,29 @@ class Stops(Base):
                             "don't know about the rest.")
         self.not_warned(answer, "No stop is attached", "No other fixed stop")
 
-    def test_a_stop_of_an_unknown_size_covers_nothing_we_can_count(self):
+    def test_a_stop_of_an_unknown_size_isnt_a_stop_for_nothing(self):
+        says = ("The size of a stop waiting for bybit:BTCUSDT short (main) wasn't given, so we can't tell how much of the "
+                "position is covered.")
         self.exchange.positions = {"USDT": [position(stopLoss="", size="1")]}
-        self.exchange.orders = {"USDT": [order(**{**STOP, "qty": ""})]}
-        self.warned(self.ask(), "only cover 0 of 1")
+        for size in (None, ""):
+            unsized = order(**{**STOP, "qty": size})
+            for others in ([], [order(**{**STOP, "qty": "0.4", "orderId": "2"})]):
+                self.exchange.orders = {"USDT": [unsized, *others]}
+                answer = self.ask()
+                self.warned(answer, says)
+                self.not_warned(answer, "only cover", "No stop")
+            self.exchange.orders = {"USDT": [unsized, order(**{**STOP, "qty": "1", "orderId": "2"})]}
+            self.not_warned(self.ask(), "wasn't given")
+
+    def test_a_stop_for_the_whole_position_has_a_largest_size(self):
+        says = ("Where whole_position is shown, Bybit closes at most its largest order size for that market, so part of a "
+                "very big position could stay open.")
+        self.exchange.positions = {"USDT": [position(stopLoss="", size="1")]}
+        for size, warned in (("0", True), ("1", False)):
+            self.exchange.orders = {"USDT": [order(**{**STOP, "qty": size})]}
+            answer = self.ask()
+            (self.warned if warned else self.not_warned)(answer, says)
+            self.not_warned(answer, "only cover", "No stop")
 
     def test_a_stop_that_has_gone_off_no_longer_protects(self):
         """Bybit calls an order New once it has been triggered. A limit order can then sit there unfilled."""
@@ -321,8 +340,8 @@ class Stops(Base):
 
     def test_one_that_trails_may_not_have_started(self):
         trailing = order(**{**STOP, "stopOrderType": "TrailingStop", "triggerPrice": "50000"})
-        says = ("bybit:BTCUSDT short (main) has a trailing stop, but we can't tell whether it has started. Until it does, "
-                "nothing stops a loss.")
+        says = ("bybit:BTCUSDT short (main) has a trailing stop, but we can't tell whether it has started. Until it does, it "
+                "doesn't stop a loss.")
         for orders in ([trailing], []):
             self.exchange.positions = {"USDT": [position(stopLoss="", trailingStop="500")]}
             self.exchange.orders = {"USDT": orders}
@@ -330,7 +349,10 @@ class Stops(Base):
             self.assertEqual(answer["positions"][0]["trailing_stop_distance"], 500)
             self.warned(answer, says)
             self.not_warned(answer, "No stop was found for")
-        self.exchange.orders = {"USDT": [trailing, order(**{**STOP, "orderId": "2"})]}
+        self.exchange.positions = {"USDT": [position(stopLoss="", trailingStop="500", size="1")]}
+        self.exchange.orders = {"USDT": [trailing, order(**{**STOP, "orderId": "2", "qty": "0.4"})]}
+        self.warned(self.ask(), says, "only cover 0.4 of 1")
+        self.exchange.orders = {"USDT": [trailing, order(**{**STOP, "orderId": "2", "qty": "1"})]}
         self.not_warned(self.ask(), "has a trailing stop")
         self.exchange.positions = {"USDT": [position(trailingStop="500")]}
         self.not_warned(self.ask(), "has a trailing stop")
