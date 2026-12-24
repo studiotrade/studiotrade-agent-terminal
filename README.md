@@ -14,7 +14,7 @@ I built this because my own agents kept running into problems like these.
 
 ## How it works
 
-**It knows the difference between a thing and the places it trades.** Tesla is one asset. It has several markets: the shares themselves, perpetual futures on Bybit and Hyperliquid, and a token. Ask for Tesla and you get all of them side by side, compared with the real share price.
+**It knows the difference between a thing and the places it trades.** Tesla is one asset. It has several markets: the shares themselves, perpetual futures on venues like Bybit and Hyperliquid, and a token that trades on Bybit. Ask for Tesla and you get the ones it covers side by side, compared with the real share price.
 
 **Every price says where it came from and how old it is.** If something is old, missing or looks wrong, the answer says so in plain words.
 
