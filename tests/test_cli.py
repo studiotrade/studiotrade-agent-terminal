@@ -13,7 +13,7 @@ from agent_terminal import __version__, watch
 from agent_terminal.cli import main, parser
 from agent_terminal.commands import COMMANDS
 
-from .fakes import one_market
+from .fakes import one_market, only_says_where
 from .test_promises import ROOT
 
 INVENTED_KEYS = {"alpaca": {"key": "PK-INVENTED", "secret": "invented"}}
@@ -46,8 +46,8 @@ class CommandLine(unittest.TestCase):
         self.assertEqual((code, json.loads(shown)), (1, {"error": "not_found", "message": "No active watch 2"}))
         with mock.patch.object(t, "price", side_effect=KeyError("FAKEKEY")):
             code, shown = run("price BTC", t)
-        self.assertEqual((code, json.loads(shown)["error"]), (1, "bug"))
-        self.assertRegex(json.loads(shown)["message"], r"^Something broke: KeyError in commands\.py on line \d+$")
+        self.assertEqual(code, 1)
+        only_says_where(self, json.loads(shown), "KeyError", "commands")
         with mock.patch.object(t, "price", side_effect=KeyboardInterrupt):
             self.assertEqual(run("price BTC", t), (130, ""))
 

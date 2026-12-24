@@ -176,7 +176,8 @@ class WhatIsHeld(Base):
 
     def test_an_order_that_may_borrow(self):
         says = "Where may_borrow is shown, the order can borrow what the account doesn't have."
-        for kind, sent, borrows in (("spot", "1", True), ("spot", 1, True), ("spot", "0", False), ("spot", "", False), ("USDT", "1", False)):
+        for kind, sent, borrows in (("spot", "1", True), ("spot", 1, True), ("spot", "0", False), ("spot", "", False),
+                                    ("USDT", "1", False)):
             self.exchange.orders = {kind: [order(isLeverage=sent)]}
             answer = self.ask()
             self.assertEqual(answer["orders"][0].get("may_borrow"), borrows or None)
