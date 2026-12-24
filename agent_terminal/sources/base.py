@@ -4,7 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ..errors import TerminalError
-from ..model import Book, Candle, Chain, Event, Market, Question, Quote, Rate
+from ..model import Book, Candle, Chain, Event, Holdings, Market, Question, Quote, Rate
 from ..net import fetch_json
 
 KEEP_SECONDS = 2
@@ -71,6 +71,14 @@ class Source:
         `markets` are the ones this source lists for it.
         """
         return None
+
+    def accounts(self) -> list[str]:
+        """The names of the person's own accounts here, from the settings file."""
+        return []
+
+    def holdings(self, account: str) -> Holdings:
+        """What one of those accounts has right now. Errors must never hold a key or an account number."""
+        raise self.unsupported("accounts")
 
     def back_through(self, ask: Callable[[float], list[Rate]], limit: int) -> list[Rate]:
         """Venues only give a few hundred rates at a time, so ask for older ones until there are enough or none left.
