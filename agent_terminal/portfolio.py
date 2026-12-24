@@ -92,7 +92,8 @@ def _order(account: str, order: Order) -> dict:
             **({"whole_position": True} if order.whole_position else {}), "filled": _tidy(order.filled),
             "price": _tidy(order.price), "kind": order.kind,
             "trigger": _tidy(order.trigger), "trigger_type": order.trigger_type, "triggers_when": order.triggers_when,
-            **({"triggered": not order.untriggered} if order.trigger or order.trigger_type else {}),
+            **({"trigger_goes_by": order.trigger_goes_by, "triggered": not order.untriggered}
+               if order.trigger or order.trigger_type else {}),
             "only_closes": order.only_closes, "stop": _tidy(order.stop), "take_profit": _tidy(order.take_profit),
             "placed": iso(order.placed), **_hedge_side(order),
             **_units(order)}
@@ -222,6 +223,7 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
     unsized: list[str] = []
     late: list[str] = []
     limits: list[str] = []
+    not_by_mark: list[str] = []
     for name, found in read.items():
         some_orders_unread = any(part.startswith("orders") for part in found.unread)
         for held in found.positions:
@@ -233,6 +235,8 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
                 late.append(where)
             if any(order.kind == "limit" for order in stops):
                 limits.append(where)
+            if held.liquidation is not None and any(order.trigger_goes_by in ("last", "index") for order in stops):
+                not_by_mark.append(where)
             sizes = [_left(order, held) for order in stops]
             covered = sum(size or 0 for size in sizes)
             if held.stop or covered >= abs(held.size) * ALL_OF_IT:
@@ -257,6 +261,9 @@ def _about_stops(read: dict[str, Holdings]) -> list[str]:
                         "the position is covered.")
     if late:
         warnings.append(f"A stop for {', '.join(late)} is at or past the liquidation price, so Bybit could close it first.")
+    if not_by_mark:
+        warnings.append(f"A stop for {', '.join(not_by_mark)} goes by the last traded price or an index, but liquidation "
+                        "goes by the mark price, so the stop may not go off first.")
     if limits:
         warnings.append(f"A stop for {', '.join(limits)} turns into a limit order when it goes off, so it may not fill if "
                         "the price moves fast.")

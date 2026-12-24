@@ -418,6 +418,24 @@ class Stops(Base):
         self.exchange.positions = {"USDT": [position(stopLoss="99000"), position("TSLAUSDT", stopLoss="99000")]}
         self.warned(self.ask(), "A stop for bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) is at or past")
 
+    def test_which_price_sets_a_stop_off(self):
+        says = ("A stop for bybit:BTCUSDT short (main) goes by the last traded price or an index, but liquidation goes by "
+                "the mark price, so the stop may not go off first.")
+        for theirs, ours, warned in (("LastPrice", "last", True), ("IndexPrice", "index", True),
+                                     ("MarkPrice", "mark", False), ("UNKNOWN", None, False), ("", None, False), (None, None, False)):
+            for level in ("95000", ""):
+                self.exchange.positions = {"USDT": [position(liqPrice=level)]}
+                self.exchange.orders = {"USDT": [order(**{**STOP, "triggerBy": theirs})]}
+                answer = self.ask()
+                self.assertEqual(answer["orders"][0]["trigger_goes_by"], ours)
+                (self.warned if warned and level else self.not_warned)(answer, says)
+        self.exchange.orders = {"USDT": [order(triggerBy="LastPrice")]}
+        self.assertNotIn("trigger_goes_by", self.ask()["orders"][0])
+        names = ("BTCUSDT", "TSLAUSDT")
+        self.exchange.positions = {"USDT": [position(name) for name in names]}
+        self.exchange.orders = {"USDT": [order(name, **{**STOP, "triggerBy": "LastPrice"}) for name in names]}
+        self.warned(self.ask(), "A stop for bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) goes by the last")
+
     def test_a_stop_with_a_limit_may_not_fill(self):
         says = "turns into a limit order when it goes off, so it may not fill if the price moves fast"
         for kind, attached, price, warned in (("Limit", "", "73100", True), ("Limit", "73000", "73100", True),

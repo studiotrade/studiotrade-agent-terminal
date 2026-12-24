@@ -282,8 +282,8 @@ class Orders(Base):
 
     def test_fields_bybit_only_promises_for_some_markets_can_be_missing(self):
         """Its guide has marketUnit for spot, triggerDirection for contracts and reduceOnly for all but spot."""
-        for kind, missing in (("USDT", ["marketUnit"]), ("option", ["marketUnit", "triggerDirection"]),
-                              ("spot", ["marketUnit", "triggerDirection", "reduceOnly", "closeOnTrigger"])):
+        for kind, missing in (("USDT", ["marketUnit"]), ("option", ["marketUnit", "triggerDirection", "triggerBy"]),
+                              ("spot", ["marketUnit", "triggerDirection", "triggerBy", "reduceOnly", "closeOnTrigger"])):
             sent = {name: value for name, value in order().items() if name not in missing}
             self.exchange.orders = {kind: [sent]}
             found = self.read()

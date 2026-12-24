@@ -328,7 +328,8 @@ class Position:
 class Order:
     """One waiting order. `whole_position` ones have no size. `kind` is what it becomes once it's triggered.
 
-    `untriggered` is only true if the venue says so. `hedge_side` is the side it opens or closes, as on a position.
+    `untriggered` is only true if the venue says so. `trigger_goes_by` is last, mark or index. `hedge_side` is
+    the side it opens or closes, as on a position.
     """
 
     market: str
@@ -344,6 +345,7 @@ class Order:
     trigger: float | None = None
     trigger_type: str | None = None
     triggers_when: str | None = None
+    trigger_goes_by: str | None = None
     only_closes: bool | None = None
     stop: float | None = None
     take_profit: float | None = None

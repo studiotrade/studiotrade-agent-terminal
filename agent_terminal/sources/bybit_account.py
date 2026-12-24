@@ -34,6 +34,7 @@ SIGNS, SIDES = {"Buy": 1, "Sell": -1}, {"Buy": "buy", "Sell": "sell"}
 KINDS = {"Limit": "limit", "Market": "market"}
 TRIGGERS = {"": None, "UNKNOWN": None, "Stop": "conditional", "StopLoss": "stop_loss", "PartialStopLoss": "stop_loss",
             "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop"}
+TRIGGER_PRICES = {"LastPrice": "last", "MarkPrice": "mark", "IndexPrice": "index"}
 DIRECTIONS = {1: "price_rises", 2: "price_falls"}
 HEDGE_SIDES: dict[Any, str] = {0: "", 1: "long", 2: "short"}
 CLOSED_BY = {"long": "Sell", "short": "Buy"}
@@ -234,6 +235,7 @@ def _order(category: str, row: dict) -> Order:
                  price=_level(row["price"]), trigger=_level(row["triggerPrice"]),
                  trigger_type=TRIGGERS.get(row["stopOrderType"] or "", "other"),
                  triggers_when=DIRECTIONS.get(row.get("triggerDirection", 0)),
+                 trigger_goes_by=TRIGGER_PRICES.get(row.get("triggerBy") or ""),
                  untriggered=row["orderStatus"] == "Untriggered",
                  only_closes=_only_closes(row, hedge_side), hedge_side=hedge_side,
                  stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
