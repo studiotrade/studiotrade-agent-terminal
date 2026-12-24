@@ -1,6 +1,6 @@
 # For agents
 
-To use the terminal, read [the skill](skills/agent-terminal/SKILL.md). This page covers setup and changes.
+To use the terminal, read [the skill](skills/agent-terminal/SKILL.md).
 
 ## Set it up
 
@@ -37,14 +37,15 @@ These need a free Alpaca paper trading key. Ask the person you work for to:
 
 ## Add a source
 
-Copy `agent_terminal/sources/coinbase.py`, change it, give it its own `name`, and save it in `~/.agent-terminal/sources/`. It loads on the next command. Only do this when asked, because it runs with full access to the computer.
+Copy `agent_terminal/sources/coinbase.py`, change it, give it its own `name`, and save it in `~/.agent-terminal/sources/`. Only do this when asked, because it runs with full access to the computer.
 
 ## Change this code
 
 1. Make a branch for one thing.
 2. Run `python3 -m unittest`. If you changed a source, also run `python3 -m tests.live`, which compares it with the exchange.
 3. If you changed `agent_terminal/`, run `python3 -m tests.gaps <files>`. It breaks them on purpose and lists what no test notices.
-4. Open a pull request. Say plainly what changed, and paste real output.
+4. Open a pull request. Say plainly what changed, and paste real output. Never paste real output from an account: make it
+   up, and say so.
 
 GitHub runs the tests and a style check. When they pass, it's merged as one commit.
 
