@@ -153,5 +153,5 @@ class Settings(unittest.TestCase):
         self.assertEqual((code, answer["data_folder"]), (0, str(self.folder)))
         self.assertFalse(self.alpaca(answer)["ready"])
         self.assertEqual(answer["broken_sources"], [
-            {"source": "mine", "file": str(self.folder / "sources/mine.py"), "problem": "KeyError: 'mine'"}])
+            {"source": "mine", "file": str(self.folder / "sources/mine.py"), "problem": "KeyError on line 1"}])
         self.assertTrue((self.folder / "terminal.db").exists())

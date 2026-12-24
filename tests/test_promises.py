@@ -79,7 +79,7 @@ def broken_promises(name: str, code: str) -> list[str]:
         *(f"{name} uses {thing}. {FORBIDDEN[thing]}" for thing in sorted((used | calls(tree)) & set(FORBIDDEN) - allowed)),
         *(f"{name} mentions {address}. Shipped code may only use the addresses in READ_ONLY and WITH_A_KEY, which "
           "give out data and can't take an order." for address in sorted(addresses(tree) - allowed - set(WITH_A_KEY))
-          if not address.startswith((*READ_ONLY, THIS_COMPUTER))),
+          if ".." in address or not address.startswith((*READ_ONLY, THIS_COMPUTER))),
     ]
 
 
@@ -107,6 +107,7 @@ class Promises(unittest.TestCase):
                          "account/transaction-log", "asset/", "asset/transfer/inter-transfer",
                          "asset/transfer/universal-transfer", "asset/withdraw/create", "user/",
                          "user/update-api", "user/create-sub-api", "user/query-api-key")),
+                     "API = 'https://api.bybit.com/v5/market/../order/create'",
                      "API = 'https://api.hyperliquid.xyz/exchange'",
                      "API = 'https://www.deribit.com/api/v2/public/auth'", "API = 'https://www.deribit.com/api/v2/private/buy'",
                      "API = f'https://paper-api.alpaca.markets/v2/orders/{number}'", "API = 'wss://example.com'",

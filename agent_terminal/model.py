@@ -313,13 +313,14 @@ class Position:
     take_profit: float | None = None
     trailing_stop_distance: float | None = None
     delta: float | None = None
+    being_closed: bool = False
     asset: str = ""
     units: float = 1.0
 
 
 @dataclass(kw_only=True)
 class Order:
-    """One waiting order. With no `size` it's for the whole position. `kind` is what it becomes once it's triggered."""
+    """One waiting order. `whole_position` ones have no size. `kind` is what it becomes once it's triggered."""
 
     market: str
     listed_as: tuple[str, ...]
@@ -327,11 +328,13 @@ class Order:
     kind: str
     size: float | None
     size_in: str
+    whole_position: bool = False
     filled: float | None = None
     price: float | None = None
     trigger: float | None = None
     trigger_type: str | None = None
     triggers_when: str | None = None
+    triggered: bool = False
     only_closes: bool | None = None
     stop: float | None = None
     take_profit: float | None = None
@@ -352,7 +355,6 @@ class Holdings:
     funding_coins: list[Coin] | None
     positions: list[Position]
     orders: list[Order]
-    all_options_read: bool
     unread: dict[str, str]
 
 

@@ -26,7 +26,8 @@ def load_config() -> dict:
     try:
         return json.loads(path.read_text())
     except ValueError as error:
-        raise TerminalError("bad_config", f"{path} isn't valid JSON: {error}") from None
+        problem = str(error)
+    raise TerminalError("bad_config", f"{path} isn't valid JSON: {problem}")
 
 
 class Terminal:

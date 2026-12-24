@@ -22,11 +22,11 @@ agent-terminal price DVOL                               # bitcoin's expected vol
 agent-terminal history TSLA --interval 1h --limit 48    # 1m 5m 15m 1h 4h 1d
 agent-terminal history BTC --funding --limit 30
 agent-terminal book TSLA --usd 20000                    # what $20,000 would cost, or use --size
-agent-terminal ratio BTC QQQ --limit 200                # bitcoin in QQQ shares
+agent-terminal ratio BTC QQQ --limit 200
 agent-terminal options BTC                              # every expiry
 agent-terminal options BTC --expiry 2027-01-29 --around 60000 --strikes 5
 agent-terminal odds BTC                                 # every date with odds on it
-agent-terminal odds BTC --by 2026-12-31                 # odds of each level
+agent-terminal odds BTC --by 2026-12-31
 agent-terminal odds fed                                 # or boj, ecb, boe
 agent-terminal portfolio                                # the person's Bybit accounts and waiting orders
 ```
@@ -37,7 +37,7 @@ You can name an asset (`TSLA`, `stock:STX`) or one market (`bybit:TSLAUSDT`). If
 
 `history` uses `real` if it can, or the busiest market. Each row's `time` is when it starts.
 
-In `book`, compare `average_usd` between markets. `cost_pct` starts from each market's own middle price, before fees, so don't rank markets by it.
+In `book`, compare `average_usd` between markets. `cost_pct` starts from each market's own middle price, before fees, so don't rank markets by it. `perp` and `future` are contracts. You don't own the asset.
 
 ## Options
 

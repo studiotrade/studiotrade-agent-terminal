@@ -84,10 +84,14 @@ class Login:
 
 
 def logins(settings: Any) -> dict[str, Login | str]:
-    """One for each account in the settings, or what's wrong with it. It never fails, because prices don't need it."""
+    """One for each account in the settings, or what's wrong with it. It never fails, because prices don't need it.
+
+    A name with no details under it may be a key put in the wrong place, so it isn't repeated.
+    """
     accounts = settings.get("accounts") if isinstance(settings, dict) else None
     found: dict[str, Login | str] = {}
-    for name, details in accounts.items() if isinstance(accounts, dict) else ():
+    for place, (name, details) in enumerate(accounts.items() if isinstance(accounts, dict) else (), 1):
+        name = name if isinstance(details, dict) else f"number {place}"
         key, secret, uid = map(details.get, ("key", "secret", "uid")) if isinstance(details, dict) else (None, None, None)
         same = next((other for other, login in found.items() if isinstance(login, Login) and login.belongs_to(uid)), None)
         if not (key and isinstance(key, str) and secret and isinstance(secret, str) and str(uid).isdigit()):
@@ -121,8 +125,7 @@ class Reader:
         return Holdings(
             time=min(self.times), worth_usd=worth, free_usd=free, maintenance_margin_used_pct=margin, coins=coins,
             funding_coins=funding.result(), positions=[held for part in positions for held in part.result() if held.size],
-            orders=[order for part in orders for order in part.result()], unread=dict(sorted(self.unread.items())),
-            all_options_read=f"positions in {OPTIONS}" not in self.unread)
+            orders=[order for part in orders for order in part.result()], unread=dict(sorted(self.unread.items())))
 
     def _check_key(self) -> None:
         about = self._ask(KEY_INFO)
@@ -214,18 +217,22 @@ def _position(category: str, row: dict) -> Position:
                     size_in="USD" if inverse else "", is_option=category == "option", entry=number(row["avgPrice"]),
                     mark=mark, worth_usd=worth, profit_usd=profit, liquidation=_level(row["liqPrice"]),
                     stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
-                    trailing_stop_distance=_level(row["trailingStop"]), delta=number(row["delta"]))
+                    trailing_stop_distance=_level(row["trailingStop"]), delta=number(row["delta"]),
+                    being_closed=row["positionStatus"] in ("Liq", "Adl"))
 
 
 def _order(category: str, row: dict) -> Order:
     prefix = "spot/" if category == "spot" else ""
     closes, placed = (row["reduceOnly"], row["closeOnTrigger"]), number(row["createdTime"])
+    trigger = _level(row["triggerPrice"])
     return Order(market=f"bybit:{prefix}{_name(row['symbol'])}", listed_as=_listed_as(category, row["symbol"]),
                  side=SIDES[row["side"]], kind=KINDS[row["orderType"]],
-                 size=_level(row["qty"]), size_in=_sized_in(category, row), filled=number(row["cumExecQty"]),
-                 price=_level(row["price"]), trigger=_level(row["triggerPrice"]),
+                 size=_level(row["qty"]), size_in=_sized_in(category, row),
+                 whole_position=number(row["qty"]) == 0, filled=number(row["cumExecQty"]),
+                 price=_level(row["price"]), trigger=trigger,
                  trigger_type=TRIGGERS.get(row["stopOrderType"] or "", "other"),
                  triggers_when=DIRECTIONS.get(row["triggerDirection"]),
+                 triggered=trigger is not None and row["orderStatus"] != "Untriggered",
                  only_closes=True if True in closes else None if None in closes else False,
                  stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
                  placed=None if placed is None else placed / 1000)

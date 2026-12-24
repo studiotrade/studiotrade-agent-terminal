@@ -112,9 +112,13 @@ class Settings(Base):
                                 ({"accounts": KEY}, [])):
             self.assertEqual(bybit.Source(settings, self.exchange).accounts(), names)
 
+    def test_a_key_put_where_a_name_belongs_isnt_repeated(self):
+        settings = {"accounts": {**SETTINGS["accounts"], KEY: SECRET, UID: None}}
+        self.assertEqual(bybit.Source(settings, self.exchange).accounts(), ["main", "number 2", "number 3"])
+
     def test_an_account_with_something_missing_isnt_asked_about(self):
         good = SETTINGS["accounts"]["main"]
-        for bad in (KEY, None, {}, {**good, "key": ""}, {**good, "secret": None}, {**good, "secret": ""},
+        for bad in ({}, {**good, "key": ""}, {**good, "secret": None}, {**good, "secret": ""},
                     {**good, "secret": 5}, {"key": KEY, "secret": SECRET},
                     {**good, "uid": ""}, {**good, "uid": True}, {**good, "uid": f"x{UID}"}, {**good, "key": 5}):
             self.refused("needs a key, a secret and a uid", {"accounts": {"main": bad}}, code="bad_config")
@@ -220,14 +224,6 @@ class Positions(Base):
         self.assertEqual(found.unread, {
             "positions in USDT perps and futures": "It sent something unexpected (KeyError)."})
 
-    def test_whether_all_options_were_read(self):
-        self.assertTrue(self.read().all_options_read)
-        self.exchange.trouble = {ORDERS: ValueError()}
-        self.assertTrue(self.read().all_options_read)
-        for kind, all_read in (("option", False), ("linear", True)):
-            self.exchange.trouble = {POSITIONS: lambda given, kind=kind: ValueError() if given["category"] == kind else None}
-            self.assertIs(self.read().all_options_read, all_read)
-
 
 class Orders(Base):
     def test_a_limit_order(self):
@@ -260,7 +256,9 @@ class Orders(Base):
 
     def test_an_order_for_the_whole_position_has_no_size(self):
         """Bybit takes a size of 0 to mean all of it."""
-        self.assertIsNone(self.one_order(qty="0").size)
+        for size, whole in (("0", True), ("", False), ("2", False)):
+            made = self.one_order(qty=size)
+            self.assertEqual((made.size, made.whole_position), (2 if size == "2" else None, whole))
 
     def test_a_spot_market_buy_is_sized_in_what_it_spends(self):
         for side, kind, unit, symbol, spends in (

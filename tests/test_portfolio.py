@@ -179,7 +179,8 @@ class WhatIsUnknown(Base):
         self.exchange.positions = {"USDT": [position(liqPrice=""), position("TSLAUSDT", liqPrice="")]}
         answer = self.ask()
         self.assertIsNone(answer["positions"][0]["liquidation"])
-        self.warned(answer, "Bybit gives no liquidation price for bybit:BTCUSDT (main), bybit:TSLAUSDT (main). That doesn't "
+        self.warned(answer, "Bybit gives no liquidation price for bybit:BTCUSDT short (main), bybit:TSLAUSDT short "
+                            "(main). That doesn't "
                             "mean it can't be liquidated. Watch maintenance_margin_used_pct.")
         self.not_warned(answer, "can be an estimate")
 
@@ -189,7 +190,7 @@ class WhatIsUnknown(Base):
         self.assertEqual(([row["account"] for row in answer["accounts"]], answer["worth_usd"]), (["main", "second"], 40000))
         self.assertEqual([row["account"] for row in answer["positions"]], ["main", "second"])
         self.assertEqual(answer["exposure"][0]["net_usd"], -5600)
-        self.warned(answer, "bybit:BTCUSDT (main), bybit:BTCUSDT (second)")
+        self.warned(answer, "bybit:BTCUSDT short (main), bybit:BTCUSDT short (second)")
 
     def test_an_account_that_cant_be_read_isnt_zero(self):
         self.exchange.positions = {"option": [position(OPTION)]}
@@ -220,7 +221,8 @@ class WhatIsUnknown(Base):
         self.assertIn({"what": "balances on main", "why": "Couldn't reach Bybit."}, answer["missing"])
         self.assertEqual(sum(row["what"].startswith("orders in ") for row in answer["missing"]), 5)
         self.not_warned(answer, "Bybit left out", "No stop was found")
-        self.warned(answer, "No stop is attached to bybit:BTCUSDT (main), bybit:TSLAUSDT (main), and not all of its "
+        self.warned(answer, "No stop is attached to bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main), and "
+                            "not all of its "
                             "account's orders could be read, so we don't know whether one is waiting.")
 
     def test_options_that_couldnt_be_read_arent_no_options(self):
@@ -247,7 +249,8 @@ class WhatIsUnknown(Base):
 
 
 class Stops(Base):
-    NONE = ("No stop was found for bybit:BTCUSDT (main): none is attached, and no waiting order that only closes it would "
+    NONE = ("No stop was found for bybit:BTCUSDT short (main): none is attached, and no waiting order that only "
+            "closes it would "
             "act as one. That may be what was wanted.")
 
     def test_a_position_without_one_is_pointed_out(self):
@@ -259,7 +262,7 @@ class Stops(Base):
     def test_what_counts_as_a_stop(self):
         for side, stopping, moves, against, with_it in (("Sell", "Buy", 1, "Buy", 2), ("Buy", "Sell", 2, "Sell", 1)):
             for counts, more in ((True, {}), (True, {"stopOrderType": "StopLoss"}),
-                                 (True, {"stopOrderType": "TrailingStop", "triggerDirection": 0}),
+                                 (True, {"qty": "0"}), (True, {"qty": "0.05", "cumExecQty": "0.01"}),
                                  (True, {"stopOrderType": "SomethingNew"}),
                                  (True, {"reduceOnly": False, "closeOnTrigger": True}),
                                  (False, {"reduceOnly": False}), (False, {"triggerDirection": with_it}),
@@ -272,11 +275,55 @@ class Stops(Base):
                     self.exchange.orders = {"USDT": [order(**{**STOP, "side": stopping, "triggerDirection": moves, **more})]}
                     (self.not_warned if counts else self.warned)(self.ask(), "No stop was found for")
 
-    def test_one_that_trails_is_a_stop(self):
-        self.exchange.positions = {"USDT": [position(stopLoss="", trailingStop="500")]}
+    def test_stops_for_part_of_a_position_say_how_much(self):
+        self.exchange.positions = {"USDT": [position(stopLoss="", size="1")]}
+        for size, filled, type_ in (("0.3", "0", "Stop"), ("0.5", "0.2", "PartialStopLoss")):
+            stop = order(**{**STOP, "qty": size, "cumExecQty": filled, "stopOrderType": type_})
+            self.exchange.orders = {"USDT": [stop]}
+            self.warned(self.ask(), "The stops waiting for bybit:BTCUSDT short (main) only cover 0.3 of 1, as far as we can "
+                                    "tell. Nothing covers the rest.")
+            self.exchange.orders = {"USDT": [{**stop, "orderId": str(n)} for n in range(4)]}
+            self.not_warned(self.ask(), "only cover", "No stop")
+
+    def test_a_stop_of_an_unknown_size_covers_nothing_we_can_count(self):
+        self.exchange.positions = {"USDT": [position(stopLoss="", size="1")]}
+        self.exchange.orders = {"USDT": [order(**{**STOP, "qty": ""})]}
+        self.warned(self.ask(), "only cover 0 of 1")
+
+    def test_a_stop_that_has_gone_off_no_longer_protects(self):
+        """Bybit calls an order New once it has been triggered. A limit order can then sit there unfilled."""
+        self.exchange.positions = {"USDT": [position(stopLoss="")]}
+        gone_off = order(**{**STOP, "orderType": "Limit", "price": "73100", "orderStatus": "New"})
+        self.exchange.orders = {"USDT": [gone_off]}
         answer = self.ask()
-        self.assertEqual(answer["positions"][0]["trailing_stop_distance"], 500)
-        self.not_warned(answer, "No stop was found for")
+        self.assertIs(answer["orders"][0]["triggered"], True)
+        self.warned(answer, self.NONE)
+
+    def test_one_that_trails_may_not_have_started(self):
+        trailing = order(**{**STOP, "stopOrderType": "TrailingStop", "triggerPrice": "50000"})
+        says = ("bybit:BTCUSDT short (main) has a trailing stop, but we can't tell whether it has started. Until it does, "
+                "nothing stops a loss.")
+        for orders in ([trailing], []):
+            self.exchange.positions = {"USDT": [position(stopLoss="", trailingStop="500")]}
+            self.exchange.orders = {"USDT": orders}
+            answer = self.ask()
+            self.assertEqual(answer["positions"][0]["trailing_stop_distance"], 500)
+            self.warned(answer, says)
+            self.not_warned(answer, "No stop was found for")
+        self.exchange.orders = {"USDT": [trailing, order(**{**STOP, "orderId": "2"})]}
+        self.not_warned(self.ask(), "has a trailing stop")
+        self.exchange.positions = {"USDT": [position(trailingStop="500")]}
+        self.not_warned(self.ask(), "has a trailing stop")
+
+    def test_a_long_and_a_short_in_one_market_are_told_apart(self):
+        long, short = position(side="Buy", positionIdx=1), position(positionIdx=2)
+        for bare, covered, named in ((long, short, "long"), (short, long, "short")):
+            bare = {**bare, "stopLoss": "", "liqPrice": ""}
+            for rows in ([bare, covered], [covered, bare]):
+                self.exchange.positions = {"USDT": rows}
+                self.warned(self.ask(), f"No stop was found for bybit:BTCUSDT {named} (main):",
+                            f"Bybit gives no liquidation price for bybit:BTCUSDT {named} (main).",
+                            "A liquidation price can be an estimate")
 
     def test_another_accounts_stop_doesnt_count(self):
         self.exchange.positions = {"USDT": [position(stopLoss="")]}
@@ -290,15 +337,51 @@ class Stops(Base):
         self.not_warned(self.ask(), "No stop was found for")
 
     def test_orders_that_need_explaining(self):
-        self.exchange.orders = {"USDT": [order(**{**STOP, "qty": "0"})]}
-        self.warned(self.ask(), "An order with a size of null is for the whole position.")
+        for size, whole in (("0", True), ("", False), ("1", False)):
+            self.exchange.orders = {"USDT": [order(**{**STOP, "qty": size})]}
+            self.assertEqual(self.ask()["orders"][0].get("whole_position", False), whole)
         self.exchange.orders = {"USDT": [order(**{**STOP, "stopOrderType": "TrailingStop"})]}
         answer = self.ask()
         self.warned(answer, "For a trailing stop, trigger is where it starts to trail, not where it closes.")
-        self.not_warned(answer, "size of null")
+
+    def test_a_position_bybit_is_closing_itself(self):
+        self.exchange.positions = {"USDT": [position(), position("TSLAUSDT", positionStatus="Liq")]}
+        self.warned(self.ask(), "Bybit is closing bybit:TSLAUSDT short (main) itself, to cut its own risk.")
+        self.exchange.positions = {"USDT": [position(positionStatus="Adl")]}
+        self.warned(self.ask(), "Bybit is closing bybit:BTCUSDT short (main) itself")
+        self.exchange.positions = {"USDT": [position()]}
+        self.not_warned(self.ask(), "Bybit is closing")
+
+
+class Net(Base):
+    """What wasn't read could be on the other side, so there's no net figure without all of it."""
+
+    def test_it_needs_every_list_of_positions_and_the_balances(self):
+        self.exchange.wallet["coin"] = [coin("BTC", "1", "70000")]
+        self.assertEqual(self.ask()["exposure"][0]["net_usd"], 70000)
+        for address, given, net in ((POSITIONS, {"category": "inverse"}, None), (POSITIONS, {"category": "option"}, 70000),
+                                    (ORDERS, {"category": "inverse"}, 70000)):
+            self.exchange.trouble = {address: lambda asked, given=given: {"retCode": 10016} if given.items() <= asked.items()
+                                     else None}
+            answer = self.ask()
+            self.assertEqual((answer["exposure"][0]["long_usd"], answer["exposure"][0]["net_usd"]), (70000, net))
+            self.warned(answer, "If net_usd or options_not_counted is null, that's why.")
+        self.exchange.positions = {"inverse": [position("BTCUSD", size="100")]}
+        self.exchange.trouble = {BALANCES: {"retCode": 10016}}
+        self.assertIsNone(self.ask()["exposure"][0]["net_usd"])
+
+    def test_it_needs_every_account(self):
+        self.exchange.wallet["coin"] = [coin("BTC", "1", "70000")]
+        self.exchange.trouble = {KEY_INFO: lambda _: {"retCode": 10016} if self.exchange.signed_by == "OTHERKEY" else None}
+        self.assertIsNone(self.ask(TWO_ACCOUNTS)["exposure"][0]["net_usd"])
 
 
 class Accounts(Base):
+    def test_an_empty_name_isnt_every_account(self):
+        with self.assertRaises(TerminalError) as caught:
+            self.ask(account="")
+        self.assertEqual(caught.exception.code, "not_found")
+
     def test_no_accounts_says_how_to_add_one(self):
         with self.assertRaises(TerminalError) as caught:
             self.ask({"accounts": {}})
