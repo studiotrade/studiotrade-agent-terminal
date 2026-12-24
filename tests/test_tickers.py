@@ -56,8 +56,12 @@ class CommodityOrShare(unittest.TestCase):
                     answer = ask(code)
                     self.assertEqual(answer.get("asset") or answer["found"][0]["asset"], asset)
                     self.assertEqual(self.shares_mentioned(answer), [
-                        {"what": f"{share}, the US share called {code.upper()}",
+                        {"what": f"whether you meant {share}, the US share called {code.upper()}",
                          "why": f"This is {asset}. If you meant the share, ask for stock:{code.upper()}."}])
+
+    def test_a_watch_says_it_in_a_sentence(self):
+        self.assertIn("Couldn't find out whether you meant Colgate-Palmolive, the US share called CL. This is commodity:WTI. "
+                      "If you meant the share, ask for stock:CL.", watch.add(self.t, "CL", above=99, below=None)["warnings"])
 
     def test_a_plain_name_means_the_commodity(self):
         for asked in ("WTI", "BRENT", "GOLD", "XAU", "commodity:WTI", "bybit:CLUSDT", "CLUSDT"):

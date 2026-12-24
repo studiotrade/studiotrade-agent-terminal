@@ -198,7 +198,7 @@ class Catalog:
         """
         ticker = target.strip().upper()
         if ticker in KNOWN_SHARES and called == [asset_name("commodity", ticker)]:
-            return {}, [{"what": f"{KNOWN_SHARES[ticker]}, the US share called {ticker}",
+            return {}, [{"what": f"whether you meant {KNOWN_SHARES[ticker]}, the US share called {ticker}",
                          "why": f"This is {called[0]}. If you meant the share, ask for stock:{ticker}."}]
         asset, coins = f"stock:{ticker}", [name.partition(":")[2] for name in called if name.startswith("crypto:")]
         symbols = {market.symbol.upper() for name in called for market in self.assets()[name]}
