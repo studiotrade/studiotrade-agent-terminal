@@ -9,7 +9,6 @@ import hmac
 import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from typing import Any, TypeVar
 from urllib.parse import quote as escape
 
@@ -24,13 +23,15 @@ POSITIONS = "https://api.bybit.com/v5/position/list"
 ORDERS = "https://api.bybit.com/v5/order/realtime"
 
 GOOD_FOR_MILLISECONDS = "5000"
-MOST_POSITIONS, MOST_ORDERS, MOST_PAGES = 200, 50, 100
+ROWS_ON_A_PAGE = {POSITIONS: 200, ORDERS: 50}
+MOST_PAGES = 100
 OPTIONS = "options"
 CONTRACTS = {"USDT perps and futures": {"category": "linear", "settleCoin": "USDT"},
              "USDC perps and futures": {"category": "linear", "settleCoin": "USDC"},
              "inverse contracts": {"category": "inverse"}, OPTIONS: {"category": "option"}}
 SPOT = {"spot": {"category": "spot"}}
-SIGNS = {"Buy": 1, "Sell": -1}
+SIGNS, SIDES = {"Buy": 1, "Sell": -1}, {"Buy": "buy", "Sell": "sell"}
+KINDS = {"Limit": "limit", "Market": "market"}
 TRIGGERS = {"": None, "UNKNOWN": None, "Stop": "conditional", "StopLoss": "stop_loss", "PartialStopLoss": "stop_loss",
             "TakeProfit": "take_profit", "PartialTakeProfit": "take_profit", "TrailingStop": "trailing_stop"}
 DIRECTIONS = {1: "price_rises", 2: "price_falls"}
@@ -112,10 +113,10 @@ class Reader:
         with ThreadPoolExecutor(8) as pool:
             balances = pool.submit(self._part, "balances", self._balances)
             funding = pool.submit(self._part, "Funding account coins", self._funding)
-            positions = [pool.submit(self._list, f"positions in {name}", POSITIONS, partial(_position, where["category"]),
-                                     limit=MOST_POSITIONS, **where) for name, where in CONTRACTS.items()]
-            orders = [pool.submit(self._list, f"orders in {name}", ORDERS, partial(_order, where["category"]),
-                                  limit=MOST_ORDERS, **where) for name, where in (CONTRACTS | SPOT).items()]
+            positions = [pool.submit(self._list, f"positions in {name}", POSITIONS, where, _position)
+                         for name, where in CONTRACTS.items()]
+            orders = [pool.submit(self._list, f"orders in {name}", ORDERS, where, _order)
+                      for name, where in (CONTRACTS | SPOT).items()]
         worth, free, margin, coins = balances.result() or (None, None, None, None)
         return Holdings(
             time=min(self.times), worth_usd=worth, free_usd=free, maintenance_margin_used_pct=margin, coins=coins,
@@ -170,14 +171,17 @@ class Reader:
         rows = self._ask(FUNDING, accountType="FUND")["balance"]
         return [coin for row in rows if (coin := _coin(row["coin"], number(row["walletBalance"]))).amount != 0]
 
-    def _list(self, name: str, address: str, make: Callable[[dict], Held], **query: Any) -> list[Held]:
+    def _list(self, name: str, address: str, where: dict[str, str],
+              make: Callable[[str, dict], Held]) -> list[Held]:
         """Every page. If it can't get to the end, it says so. A row sent twice counts once."""
         found: dict[tuple, Held] = {}
         cursors: list[str] = []
         try:
             while True:
-                page = self._ask(address, **query, **({"cursor": cursors[-1]} if cursors else {}))
-                found |= {(row["symbol"], row.get("orderId"), row.get("positionIdx")): make(row) for row in page["list"]}
+                page = self._ask(address, **where, limit=ROWS_ON_A_PAGE[address],
+                                 **({"cursor": cursors[-1]} if cursors else {}))
+                found |= {(row["symbol"], row.get("orderId"), row.get("positionIdx")): make(where["category"], row)
+                          for row in page["list"]}
                 cursor = page["nextPageCursor"]
                 if not cursor or not page["list"]:
                     break
@@ -210,14 +214,14 @@ def _position(category: str, row: dict) -> Position:
                     size_in="USD" if inverse else "", is_option=category == "option", entry=number(row["avgPrice"]),
                     mark=mark, worth_usd=worth, profit_usd=profit, liquidation=_level(row["liqPrice"]),
                     stop=_level(row["stopLoss"]), take_profit=_level(row["takeProfit"]),
-                    trailing_stop=_level(row["trailingStop"]), delta=number(row["delta"]))
+                    trailing_stop_distance=_level(row["trailingStop"]), delta=number(row["delta"]))
 
 
 def _order(category: str, row: dict) -> Order:
     prefix = "spot/" if category == "spot" else ""
     closes, placed = (row["reduceOnly"], row["closeOnTrigger"]), number(row["createdTime"])
     return Order(market=f"bybit:{prefix}{_name(row['symbol'])}", listed_as=_listed_as(category, row["symbol"]),
-                 side={"Buy": "buy", "Sell": "sell"}[row["side"]], kind={"Limit": "limit", "Market": "market"}[row["orderType"]],
+                 side=SIDES[row["side"]], kind=KINDS[row["orderType"]],
                  size=_level(row["qty"]), size_in=_sized_in(category, row), filled=number(row["cumExecQty"]),
                  price=_level(row["price"]), trigger=_level(row["triggerPrice"]),
                  trigger_type=TRIGGERS.get(row["stopOrderType"] or "", "other"),

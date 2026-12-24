@@ -311,7 +311,7 @@ class Position:
     liquidation: float | None = None
     stop: float | None = None
     take_profit: float | None = None
-    trailing_stop: float | None = None
+    trailing_stop_distance: float | None = None
     delta: float | None = None
     asset: str = ""
     units: float = 1.0

@@ -103,9 +103,9 @@ class Promises(unittest.TestCase):
                      *(f"API = 'https://api.bybit.com/v5/{path}'" for path in (
                          "order/cancel", "order/cancel-all", "order/amend", "order/create-batch", "order/realtime/../create",
                          "position/set-leverage", "position/trading-stop", "position/list/../trading-stop",
-                         "position/list?a=b", "position/", "order/", "account/", "account/set-margin-mode", "account/transaction-log", "asset/",
-                         "asset/transfer/inter-transfer", "asset/transfer/universal-transfer", "asset/withdraw/create",
-                         "user/", "user/update-api", "user/create-sub-api", "user/query-api-key")),
+                         "position/list?a=b", "position/", "order/", "account/", "account/set-margin-mode",
+                         "account/transaction-log", "asset/", "asset/transfer/inter-transfer",
+                         "asset/transfer/universal-transfer", "asset/withdraw/create", "user/", "user/update-api", "user/create-sub-api", "user/query-api-key")),
                      "API = 'https://api.hyperliquid.xyz/exchange'",
                      "API = 'https://www.deribit.com/api/v2/public/auth'", "API = 'https://www.deribit.com/api/v2/private/buy'",
                      "API = f'https://paper-api.alpaca.markets/v2/orders/{number}'", "API = 'wss://example.com'",

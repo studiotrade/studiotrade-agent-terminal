@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, TypeVar
 
 from .errors import TerminalError
-from .model import Book, Candle, Chain, Event, Market, Question, Quote, Rate, iso
+from .model import Book, Candle, Chain, Coin, Event, Holdings, Market, Order, Position, Question, Quote, Rate, iso
 from .sources.base import Source
 from .text import say
 
@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 LINE_TIMES = ("ends", "time", "counting_since", "may_end_earlier")
 Answer = TypeVar("Answer")
 Dated = TypeVar("Dated")
+Held = TypeVar("Held", Coin, Position, Order)
+SIZES = ("size", "filled")
+LEVELS = ("entry", "mark", "liquidation", "stop", "take_profit", "trailing_stop_distance", "price", "trigger")
 
 
 def attempt(ask: Callable[[], Answer]) -> Answer | Exception:
@@ -152,3 +155,30 @@ def events(terminal: "Terminal", market: Market) -> list[Event]:
     if found:
         terminal.note(market.source)
     return found
+
+
+def accounts(terminal: "Terminal") -> list[tuple[str, str]]:
+    """The source and name of every account in the settings."""
+    return [(source.name, account) for source in terminal.sources.values() for account in source.accounts()]
+
+
+def holdings(terminal: "Terminal", source: str, account: str) -> Holdings:
+    """What an account has, tied to assets. Nothing about it is saved, so status never hears how this went."""
+    listed = terminal.catalog.listed_on(source)
+    found = _dated(terminal.sources[source].holdings(account))
+    return replace(found, coins=found.coins and [_tied(coin, listed) for coin in found.coins],
+                   positions=[_tied(position, listed) for position in found.positions],
+                   orders=[_dated(_tied(order, listed), "placed") for order in found.orders])
+
+
+def _tied(held: Held, listed: dict[str, Market]) -> Held:
+    """Adds its asset, and turns bundles into one. A coin's amount and a size in dollars stay as they are."""
+    market = next((listed[name] for name in held.listed_as if name in listed), None)
+    if not market:
+        return held
+    if isinstance(held, Coin) or market.id != held.market:
+        return replace(held, asset=market.asset)
+    changed = {name: value / market.units for name in LEVELS if (value := getattr(held, name, None)) is not None}
+    if not held.size_in:
+        changed |= {name: value * market.units for name in SIZES if (value := getattr(held, name, None)) is not None}
+    return replace(held, asset=market.asset, units=market.units, **changed)

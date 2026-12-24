@@ -166,9 +166,9 @@ class Balances(Base):
 class Positions(Base):
     def test_a_short(self):
         found = self.one()
-        self.assertEqual((found.market, found.size, found.size_in, found.entry, found.mark, found.worth_usd, found.profit_usd),
-                         ("bybit:BTCUSDT", -0.04, "", 71000, 70000, -2800, 40))
-        self.assertEqual((found.liquidation, found.stop, found.take_profit, found.trailing_stop, found.is_option),
+        self.assertEqual((found.market, found.size, found.size_in, found.entry, found.mark, found.worth_usd,
+                          found.profit_usd), ("bybit:BTCUSDT", -0.04, "", 71000, 70000, -2800, 40))
+        self.assertEqual((found.liquidation, found.stop, found.take_profit, found.trailing_stop_distance, found.is_option),
                          (95000, 73000, None, None, False))
 
     def test_a_long_with_everything_empty(self):
@@ -176,12 +176,12 @@ class Positions(Base):
                          avgPrice="", markPrice="")
         self.assertEqual((found.size, found.worth_usd, found.profit_usd, found.entry, found.mark, found.liquidation),
                          (0.04, None, None, None, None, None))
-        self.assertEqual((found.stop, found.take_profit, found.trailing_stop), (None, 80000, 500))
+        self.assertEqual((found.stop, found.take_profit, found.trailing_stop_distance), (None, 80000, 500))
 
     def test_inverse_is_sized_in_dollars_and_paid_in_the_coin(self):
         """The numbers are the ones in Bybit's documentation, where a short of 300 dollars is losing."""
-        found = self.one("inverse", symbol="BTCUSD", side="Sell", size="300", avgPrice="27464.50441675", markPrice="28224.50",
-                         liqPrice="", stopLoss="0.00", unrealisedPnl="-0.00029413")
+        found = self.one("inverse", symbol="BTCUSD", side="Sell", size="300", avgPrice="27464.50441675",
+                         markPrice="28224.50", liqPrice="", stopLoss="0.00", unrealisedPnl="-0.00029413")
         self.assertEqual((found.market, found.size, found.size_in, found.worth_usd), ("bybit:BTCUSD", -300, "USD", -300))
         self.assertAlmostEqual(found.profit_usd, -8.3017, 4)
         self.assertIn("bybit:spot/BTCUSDT", found.listed_as)
@@ -225,15 +225,16 @@ class Orders(Base):
     def test_a_stop(self):
         found = self.one_order(orderType="Market", price="0", triggerPrice="73000", stopOrderType="StopLoss",
                                triggerDirection=1, closeOnTrigger=True, stopLoss="1", takeProfit="2")
-        self.assertEqual((found.kind, found.price, found.trigger, found.trigger_type, found.triggers_when, found.only_closes),
-                         ("market", None, 73000, "stop_loss", "price_rises", True))
+        self.assertEqual((found.kind, found.price, found.trigger, found.trigger_type, found.triggers_when,
+                          found.only_closes), ("market", None, 73000, "stop_loss", "price_rises", True))
         self.assertEqual((found.stop, found.take_profit), (1, 2))
 
     def test_what_sets_an_order_off(self):
         for theirs, direction, ours, when in (
                 ("PartialStopLoss", 2, "stop_loss", "price_falls"), ("TakeProfit", 1, "take_profit", "price_rises"),
                 ("PartialTakeProfit", 1, "take_profit", "price_rises"), ("TrailingStop", 2, "trailing_stop", "price_falls"),
-                ("Stop", 0, "conditional", None), (PLANTED, 0, "other", None), ("", 0, None, None), (None, None, None, None)):
+                ("Stop", 0, "conditional", None), (PLANTED, 0, "other", None), ("", 0, None, None),
+                (None, None, None, None)):
             found = self.one_order(stopOrderType=theirs, triggerDirection=direction)
             self.assertEqual((found.trigger_type, found.triggers_when), (ours, when), theirs)
 
@@ -266,7 +267,8 @@ class WholeLists(Base):
         self.read()
         linear = [{"category": "linear", "settleCoin": "USDT"}, {"category": "linear", "settleCoin": "USDC"}]
         rest = [{"category": "inverse"}, {"category": "option"}]
-        for address, limit, kinds in ((POSITIONS, "200", linear + rest), (ORDERS, "50", [*linear, *rest, {"category": "spot"}])):
+        for address, limit, kinds in ((POSITIONS, "200", linear + rest),
+                                      (ORDERS, "50", [*linear, *rest, {"category": "spot"}])):
             asked = [given for where, given in self.exchange.asked if where == address]
             self.assertCountEqual(asked, [{**kind, "limit": limit} for kind in kinds])
 
