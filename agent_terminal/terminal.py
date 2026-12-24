@@ -44,6 +44,7 @@ class Terminal:
         self.sources, self.now = sources, now
         self.store = store or Store()
         self.catalog = Catalog(self)
+        watch.stop_ones_for_a_bundle(self)
 
     def find(self, text: str) -> dict:
         """The asset and every market it trades on."""
