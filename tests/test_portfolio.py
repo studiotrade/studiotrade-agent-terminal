@@ -312,6 +312,10 @@ class Stops(Base):
                 self.not_warned(answer, "only cover", "No stop")
             self.exchange.orders = {"USDT": [unsized, order(**{**STOP, "qty": "1", "orderId": "2"})]}
             self.not_warned(self.ask(), "wasn't given")
+        names = ("BTCUSDT", "TSLAUSDT")
+        self.exchange.positions = {"USDT": [position(name, stopLoss="") for name in names]}
+        self.exchange.orders = {"USDT": [order(name, **{**STOP, "qty": ""}) for name in names]}
+        self.warned(self.ask(), "waiting for bybit:BTCUSDT short (main), bybit:TSLAUSDT short (main) wasn't given")
 
     def test_a_stop_for_the_whole_position_has_a_largest_size(self):
         says = ("Where whole_position is shown, Bybit closes at most its largest order size for that market, so part of "
@@ -321,7 +325,7 @@ class Stops(Base):
             self.exchange.orders = {"USDT": [order(**{**STOP, "qty": size})]}
             answer = self.ask()
             (self.warned if warned else self.not_warned)(answer, says)
-            self.not_warned(answer, "only cover", "No stop")
+            self.not_warned(answer, "only cover", "No stop", "wasn't given")
 
     def test_a_stop_that_has_gone_off_no_longer_protects(self):
         """Bybit calls an order New once it has been triggered. A limit order can then sit there unfilled."""
@@ -332,10 +336,11 @@ class Stops(Base):
         self.assertIs(answer["orders"][0]["triggered"], True)
         self.warned(answer, self.NONE)
 
-    def test_one_without_a_trigger_price_can_still_be_seen_to_have_gone_off(self):
-        for status, gone_off in (("PartiallyFilled", True), ("Untriggered", False)):
-            self.exchange.orders = {"USDT": [order(**{**STOP, "triggerPrice": "", "orderStatus": status})]}
-            self.assertIs(self.ask()["orders"][0]["triggered"], gone_off)
+    def test_one_without_a_trigger_price_or_a_type_can_still_be_seen_to_have_gone_off(self):
+        for left_out in ("triggerPrice", "stopOrderType"):
+            for status, gone_off in (("PartiallyFilled", True), ("Untriggered", False)):
+                self.exchange.orders = {"USDT": [order(**{**STOP, left_out: "", "orderStatus": status})]}
+                self.assertIs(self.ask()["orders"][0]["triggered"], gone_off)
 
     def test_one_that_trails_may_not_have_started(self):
         trailing = order(**{**STOP, "stopOrderType": "TrailingStop", "triggerPrice": "50000"})
